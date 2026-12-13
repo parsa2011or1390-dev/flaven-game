@@ -313,7 +313,9 @@
       targetEyeHeight: 1.55,
       hp: 100,
       ammo: 5,
-      alive: true
+      alive: true,
+      lastThrowAt: 0,
+      lastPickupRequestAt: 0
     };
 
     const otherMeshes = new Map();
@@ -355,6 +357,21 @@
       }
     }
 
+    function tryPickupBalls(now) {
+      if (!me.alive || !me.id) return;
+      if (now - me.lastThrowAt < 600) return;
+      if (now - me.lastPickupRequestAt < 180) return;
+
+      for (const [id, mesh] of ballMeshes.entries()) {
+        const horizDist = Math.hypot(mesh.position.x - me.x, mesh.position.z - me.z);
+        if (horizDist <= 2.1 && mesh.position.y <= 1.2) {
+          me.lastPickupRequestAt = now;
+          socket.emit('pickupBall', id);
+          break;
+        }
+      }
+    }
+
     const keys = new Set();
     window.addEventListener('keydown', (e) => {
       keys.add(e.code);
@@ -384,6 +401,7 @@
 
     function throwBall() {
       if (!me.alive || me.ammo <= 0 || !me.id) return;
+      me.lastThrowAt = performance.now();
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
       const speed = 18;
       socket.emit('throwBall', {
@@ -607,6 +625,8 @@
         const resolved = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
         me.x = resolved.x;
         me.z = resolved.z;
+
+        tryPickupBalls(now);
 
         me.eyeHeight += (me.targetEyeHeight - me.eyeHeight) * Math.min(1, dt * 14);
         camera.position.set(me.x, me.eyeHeight, me.z);
