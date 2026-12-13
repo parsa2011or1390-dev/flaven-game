@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="icon" href="data:," />
   <title>Flaven 3D</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -65,7 +66,6 @@
       pointer-events: none;
       text-align: center;
     }
-    /* کنترل لمسی برای موبایل */
     #touch-controls {
       position: fixed;
       inset: 0;
@@ -186,7 +186,6 @@
       saveLocal();
     });
 
-    // صحنه Three.js
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x161c28);
     scene.fog = new THREE.Fog(0x161c28, 22, 55);
@@ -206,7 +205,6 @@
     dirLight.position.set(12, 20, 10);
     scene.add(dirLight);
 
-    // زمین و شبکه
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
       new THREE.MeshStandardMaterial({ color: 0x263042, roughness: 0.9 })
@@ -217,7 +215,6 @@
     const grid = new THREE.GridHelper(40, 40, 0x3b4963, 0x1e2636);
     scene.add(grid);
 
-    // پناهگاه‌ها
     const BUNKER_WALL_HEIGHT = 1.15;
     const BUNKER_HALF_SIZE = 1.6;
     const WALL_THICKNESS = 0.25;
@@ -281,31 +278,21 @@
       const minDist = WALL_THICKNESS / 2 + PLAYER_RADIUS;
 
       for (const bunker of bunkers) {
+        if (Math.hypot(x - bunker.x, z - bunker.z) > half + 2.5) continue;
+
         const prevLocal = toLocal(prevX, prevZ, bunker);
         let { lx, lz } = toLocal(x, z, bunker);
 
-        if (Math.abs(lx) <= half + minDist) {
-          const targetLz = prevLocal.lz <= -half ? -half - minDist : -half + minDist;
-          const crossedFront =
-            (prevLocal.lz <= -half - minDist && lz > -half - minDist) ||
-            (prevLocal.lz >= -half + minDist && lz < -half + minDist);
-          if (crossedFront || Math.abs(lz - (-half)) < minDist) lz = targetLz;
+        if (Math.abs(lx) <= half + minDist && Math.abs(lz - (-half)) < minDist) {
+          lz = prevLocal.lz <= -half ? -half - minDist : -half + minDist;
         }
 
-        if (lz >= -half - minDist && lz <= half) {
-          const targetLx = prevLocal.lx <= -half ? -half - minDist : -half + minDist;
-          const crossedLeft =
-            (prevLocal.lx <= -half - minDist && lx > -half - minDist) ||
-            (prevLocal.lx >= -half + minDist && lx < -half + minDist);
-          if (crossedLeft || Math.abs(lx - (-half)) < minDist) lx = targetLx;
+        if (lz >= -half - minDist && lz <= half && Math.abs(lx - (-half)) < minDist) {
+          lx = prevLocal.lx <= -half ? -half - minDist : -half + minDist;
         }
 
-        if (lz >= -half - minDist && lz <= half) {
-          const targetLx = prevLocal.lx >= half ? half + minDist : half - minDist;
-          const crossedRight =
-            (prevLocal.lx >= half + minDist && lx < half + minDist) ||
-            (prevLocal.lx <= half - minDist && lx > half - minDist);
-          if (crossedRight || Math.abs(lx - half) < minDist) lx = targetLx;
+        if (lz >= -half - minDist && lz <= half && Math.abs(lx - half) < minDist) {
+          lx = prevLocal.lx >= half ? half + minDist : half - minDist;
         }
 
         const world = toWorld(lx, lz, bunker);
@@ -316,7 +303,6 @@
       return { x, z };
     }
 
-    // وضعیت بازیکن محلی (دوربین اول‌شخص واقعی)
     const me = {
       id: null,
       x: 0,
@@ -327,8 +313,7 @@
       targetEyeHeight: 1.55,
       hp: 100,
       ammo: 5,
-      alive: true,
-      needsSnap: false
+      alive: true
     };
 
     const otherMeshes = new Map();
@@ -370,7 +355,6 @@
       }
     }
 
-    // ورودی کیبورد و ماوس
     const keys = new Set();
     window.addEventListener('keydown', (e) => {
       keys.add(e.code);
@@ -379,6 +363,7 @@
       }
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
+    window.addEventListener('blur', () => keys.clear());
 
     lockBtn.addEventListener('click', () => {
       renderer.domElement.requestPointerLock?.();
@@ -417,7 +402,6 @@
       }
     });
 
-    // کنترل لمسی موبایل
     const stickEl = document.getElementById('stick');
     const lookAreaEl = document.getElementById('look-area');
     const fireBtn = document.getElementById('fire-btn');
@@ -495,7 +479,6 @@
       me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
     });
 
-    // Socket.IO
     const socket = io();
 
     socket.on('initState', (data) => {
@@ -546,7 +529,6 @@
         me.hp = p.hp ?? 100;
         me.ammo = p.ammo ?? 5;
         me.alive = true;
-        me.needsSnap = true;
         hpEl.textContent = me.hp;
         ammoEl.textContent = me.ammo;
         msgEl.textContent = 'دوباره وارد بازی شدی!';
@@ -567,16 +549,7 @@
       const activeIds = new Set();
 
       for (const p of sync.players || []) {
-        if (p.id === me.id) {
-          // فقط وقتی سرور موقعیت را کاملاً اصلاح بزرگ می‌دهد (مثلاً ورود به پناهگاه اشغال‌شده)
-          const drift = Math.hypot(p.x - me.x, p.z - me.z);
-          if (drift > 1.35 || me.needsSnap) {
-            me.x = p.x;
-            me.z = p.z;
-            me.needsSnap = false;
-          }
-          continue;
-        }
+        if (p.id === me.id) continue;
 
         activeIds.add(p.id);
         let mesh = otherMeshes.get(p.id);
@@ -596,7 +569,6 @@
       }
     });
 
-    // حلقه اصلی رندر و حرکت
     let lastTime = performance.now();
     let lastSend = 0;
 
@@ -624,14 +596,13 @@
         const sinY = Math.sin(me.yaw);
         const cosY = Math.cos(me.yaw);
 
-        // جهت جلوی دوربین در صفحه XZ برابر (-sinY, -cosY) و جهت راست برابر (cosY, -sinY) است
         const vx = (-sinY * forward + cosY * strafe) * speed;
         const vz = (-cosY * forward - sinY * strafe) * speed;
 
         const prevX = me.x;
         const prevZ = me.z;
-        let nextX = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.x + vx * dt));
-        let nextZ = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.z + vz * dt));
+        const nextX = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.x + vx * dt));
+        const nextZ = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.z + vz * dt));
 
         const resolved = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
         me.x = resolved.x;
@@ -641,7 +612,7 @@
         camera.position.set(me.x, me.eyeHeight, me.z);
         camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
 
-        if (now - lastSend >= 33 && me.id) {
+        if (now - lastSend >= 40 && me.id) {
           lastSend = now;
           socket.emit('updateState', {
             x: me.x,
@@ -652,7 +623,6 @@
         }
       }
 
-      // نرم‌سازی حرکت سایر بازیکنان
       for (const [id, target] of otherTargets.entries()) {
         const mesh = otherMeshes.get(id);
         if (!mesh) continue;
