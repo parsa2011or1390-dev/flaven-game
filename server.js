@@ -10,16 +10,11 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/three', express.static(path.join(__dirname, 'node_modules/three')));
 
-// پناهگاه‌ها: سمت دیواره‌دار به سمت مرکز (0, 0) و پشت (+Z محلی) باز برای ورود/خروج
+// ۳ پناهگاه در قالب مثلث متعادل رو به مرکز (0, 0)
 const RAW_BUNKERS = [
-  { id: 'b1', x: 0, z: -9 },
-  { id: 'b2', x: 9, z: 0 },
-  { id: 'b3', x: 0, z: 9 },
-  { id: 'b4', x: -9, z: 0 },
-  { id: 'b5', x: -6.5, z: -6.5 },
-  { id: 'b6', x: 6.5, z: -6.5 },
-  { id: 'b7', x: 6.5, z: 6.5 },
-  { id: 'b8', x: -6.5, z: 6.5 }
+  { id: 'b1', x: 0, z: -8.5 },
+  { id: 'b2', x: 7.5, z: 5.5 },
+  { id: 'b3', x: -7.5, z: 5.5 }
 ];
 
 const BUNKERS = RAW_BUNKERS.map((b) => ({
@@ -63,8 +58,7 @@ function isInsideBunkerZone(x, z, bunker) {
   return Math.abs(lx) <= BUNKER_HALF_SIZE && Math.abs(lz) <= BUNKER_HALF_SIZE;
 }
 
-// برخورد با ۳ دیواره: جلو (lz = -half)، چپ (lx = -half)، راست (lx = +half)
-// پشت (lz = +half) باز است تا بازیکن از پشت وارد شود
+// برخورد نرم با ۳ دیواره هر پناهگاه
 function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ) {
   let x = nextX;
   let z = nextZ;
@@ -72,43 +66,25 @@ function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ) {
   const minDist = WALL_THICKNESS / 2 + PLAYER_RADIUS;
 
   for (const bunker of BUNKERS) {
+    // اگر بازیکن نزدیک این پناهگاه نیست، از آن رد شو
+    if (Math.hypot(x - bunker.x, z - bunker.z) > half + 2.5) continue;
+
     const prevLocal = toLocal(prevX, prevZ, bunker);
     let { lx, lz } = toLocal(x, z, bunker);
 
     // دیواره جلو (lz = -half)
-    if (Math.abs(lx) <= half + minDist) {
-      const targetLz = prevLocal.lz <= -half ? -half - minDist : -half + minDist;
-      const crossedFront =
-        (prevLocal.lz <= -half - minDist && lz > -half - minDist) ||
-        (prevLocal.lz >= -half + minDist && lz < -half + minDist);
-
-      if (crossedFront || Math.abs(lz - (-half)) < minDist) {
-        lz = targetLz;
-      }
+    if (Math.abs(lx) <= half + minDist && Math.abs(lz - (-half)) < minDist) {
+      lz = prevLocal.lz <= -half ? -half - minDist : -half + minDist;
     }
 
     // دیواره چپ (lx = -half)
-    if (lz >= -half - minDist && lz <= half) {
-      const targetLx = prevLocal.lx <= -half ? -half - minDist : -half + minDist;
-      const crossedLeft =
-        (prevLocal.lx <= -half - minDist && lx > -half - minDist) ||
-        (prevLocal.lx >= -half + minDist && lx < -half + minDist);
-
-      if (crossedLeft || Math.abs(lx - (-half)) < minDist) {
-        lx = targetLx;
-      }
+    if (lz >= -half - minDist && lz <= half && Math.abs(lx - (-half)) < minDist) {
+      lx = prevLocal.lx <= -half ? -half - minDist : -half + minDist;
     }
 
     // دیواره راست (lx = +half)
-    if (lz >= -half - minDist && lz <= half) {
-      const targetLx = prevLocal.lx >= half ? half + minDist : half - minDist;
-      const crossedRight =
-        (prevLocal.lx >= half + minDist && lx < half + minDist) ||
-        (prevLocal.lx <= half - minDist && lx > half - minDist);
-
-      if (crossedRight || Math.abs(lx - half) < minDist) {
-        lx = targetLx;
-      }
+    if (lz >= -half - minDist && lz <= half && Math.abs(lx - half) < minDist) {
+      lx = prevLocal.lx >= half ? half + minDist : half - minDist;
     }
 
     const world = toWorld(lx, lz, bunker);
@@ -206,7 +182,6 @@ io.on('connection', (socket) => {
       );
 
       if (someoneInside) {
-        // اگر پناهگاه توسط فرد دیگری اشغال شده، اجازه ورود به داخلش داده نمی‌شود
         nextX = p.x;
         nextZ = p.z;
         p.currentBunkerId = getPlayerBunker(nextX, nextZ)?.id || null;
