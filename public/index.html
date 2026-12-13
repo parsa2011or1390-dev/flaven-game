@@ -581,8 +581,8 @@
         let forward = moveVec.z;
         let strafe = moveVec.x;
 
-        if (keys.has('KeyW') || keys.has('ArrowUp')) forward -= 1;
-        if (keys.has('KeyS') || keys.has('ArrowDown')) forward += 1;
+        if (keys.has('KeyW') || keys.has('ArrowUp')) forward += 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown')) forward -= 1;
         if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
         if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
 
