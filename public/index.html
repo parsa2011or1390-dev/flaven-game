@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Flaven 3D</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #12151c;
+      color: #f3f4f6;
+      font-family: Tahoma, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hud-box {
+      position: absolute;
+      background: rgba(15, 20, 30, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      backdrop-filter: blur(4px);
+    }
+    #stats { top: 14px; right: 14px; display: flex; gap: 16px; }
+    #controls-top { top: 14px; left: 14px; display: flex; gap: 8px; pointer-events: auto; }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      margin: -5px 0 0 -5px;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      border-radius: 50%;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #msg {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(17, 24, 39, 0.85);
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      z-index: 10;
+      pointer-events: none;
+      text-align: center;
+    }
+    /* کنترل لمسی برای موبایل */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      pointer-events: none;
+      display: none;
+    }
+    .touch-pad {
+      position: absolute;
+      bottom: 24px;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #stick { left: 24px; }
+    #look-area {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 55%;
+      height: 100%;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #fire-btn {
+      position: absolute;
+      bottom: 36px;
+      left: 165px;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: rgba(220, 38, 38, 0.82);
+      font-size: 13px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #crouch-btn {
+      position: absolute;
+      bottom: 118px;
+      left: 174px;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(55, 65, 81, 0.85);
+      font-size: 11px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      #touch-controls { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div id="stats" class="hud-box">
+      <div>جان: <strong id="hp-val">100</strong></div>
+      <div>توپ: <strong id="ammo-val">5</strong></div>
+      <div>حذف‌ها: <strong id="kills-val">0</strong></div>
+    </div>
+    <div id="controls-top" class="hud-box">
+      <button id="lock-btn">قفل ماوس (اول‌شخص)</button>
+      <button id="sens-btn">حساسیت: نرمال</button>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="msg">WASD یا کلیدهای جهت‌دار برای حرکت • ماوس برای چرخش • کلیک برای پرتاب توپ • C برای نشستن</div>
+
+  <div id="touch-controls">
+    <div id="look-area"></div>
+    <div id="stick" class="touch-pad"></div>
+    <button id="crouch-btn">نشستن</button>
+    <button id="fire-btn">پرتاب</button>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/three/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const STORAGE_KEY = 'flaven_save_v1';
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const state = {
+      kills: Number(saved.kills) || 0,
+      sensIndex: Number(saved.sensIndex) || 1
+    };
+    const sensitivities = [0.0014, 0.0022, 0.0034];
+    const sensNames = ['کم', 'نرمال', 'زیاد'];
+
+    const hpEl = document.getElementById('hp-val');
+    const ammoEl = document.getElementById('ammo-val');
+    const killsEl = document.getElementById('kills-val');
+    const msgEl = document.getElementById('msg');
+    const lockBtn = document.getElementById('lock-btn');
+    const sensBtn = document.getElementById('sens-btn');
+
+    killsEl.textContent = state.kills;
+    sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    sensBtn.addEventListener('click', () => {
+      state.sensIndex = (state.sensIndex + 1) % sensitivities.length;
+      sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
+      saveLocal();
+    });
+
+    // صحنه Three.js
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x161c28);
+    scene.fog = new THREE.Fog(0x161c28, 22, 55);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.rotation.order = 'YXZ';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1f2937, 1.1);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(12, 20, 10);
+    scene.add(dirLight);
+
+    // زمین و شبکه
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({ color: 0x263042, roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(40, 40, 0x3b4963, 0x1e2636);
+    scene.add(grid);
+
+    // پناهگاه‌ها
+    const BUNKER_WALL_HEIGHT = 1.15;
+    const BUNKER_HALF_SIZE = 1.6;
+    const WALL_THICKNESS = 0.25;
+    const PLAYER_RADIUS = 0.42;
+    const ARENA_LIMIT = 18;
+
+    let bunkers = [];
+    const bunkerMeshes = new Map();
+
+    function buildBunkers(bunkerList) {
+      bunkers = bunkerList;
+      for (const group of bunkerMeshes.values()) {
+        scene.remove(group);
+      }
+      bunkerMeshes.clear();
+
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 });
+      const frontGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS, BUNKER_WALL_HEIGHT, WALL_THICKNESS);
+      const sideGeo = new THREE.BoxGeometry(WALL_THICKNESS, BUNKER_WALL_HEIGHT, BUNKER_HALF_SIZE * 2);
+
+      for (const b of bunkers) {
+        const group = new THREE.Group();
+        group.position.set(b.x, 0, b.z);
+        group.rotation.y = b.rotY;
+
+        const frontWall = new THREE.Mesh(frontGeo, wallMat);
+        frontWall.position.set(0, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
+        group.add(frontWall);
+
+        const leftWall = new THREE.Mesh(sideGeo, wallMat);
+        leftWall.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
+        group.add(leftWall);
+
+        const rightWall = new THREE.Mesh(sideGeo, wallMat);
+        rightWall.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
+        group.add(rightWall);
+
+        scene.add(group);
+        bunkerMeshes.set(b.id, group);
+      }
+    }
+
+    function toLocal(x, z, bunker) {
+      const dx = x - bunker.x;
+      const dz = z - bunker.z;
+      const c = Math.cos(bunker.rotY);
+      const s = Math.sin(bunker.rotY);
+      return { lx: dx * c - dz * s, lz: dx * s + dz * c };
+    }
+
+    function toWorld(lx, lz, bunker) {
+      const c = Math.cos(bunker.rotY);
+      const s = Math.sin(bunker.rotY);
+      return { x: bunker.x + (lx * c + lz * s), z: bunker.z + (-lx * s + lz * c) };
+    }
+
+    function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ) {
+      let x = nextX;
+      let z = nextZ;
+      const half = BUNKER_HALF_SIZE;
+      const minDist = WALL_THICKNESS / 2 + PLAYER_RADIUS;
+
+      for (const bunker of bunkers) {
+        const prevLocal = toLocal(prevX, prevZ, bunker);
+        let { lx, lz } = toLocal(x, z, bunker);
+
+        if (Math.abs(lx) <= half + minDist) {
+          const targetLz = prevLocal.lz <= -half ? -half - minDist : -half + minDist;
+          const crossedFront =
+            (prevLocal.lz <= -half - minDist && lz > -half - minDist) ||
+            (prevLocal.lz >= -half + minDist && lz < -half + minDist);
+          if (crossedFront || Math.abs(lz - (-half)) < minDist) lz = targetLz;
+        }
+
+        if (lz >= -half - minDist && lz <= half) {
+          const targetLx = prevLocal.lx <= -half ? -half - minDist : -half + minDist;
+          const crossedLeft =
+            (prevLocal.lx <= -half - minDist && lx > -half - minDist) ||
+            (prevLocal.lx >= -half + minDist && lx < -half + minDist);
+          if (crossedLeft || Math.abs(lx - (-half)) < minDist) lx = targetLx;
+        }
+
+        if (lz >= -half - minDist && lz <= half) {
+          const targetLx = prevLocal.lx >= half ? half + minDist : half - minDist;
+          const crossedRight =
+            (prevLocal.lx >= half + minDist && lx < half + minDist) ||
+            (prevLocal.lx <= half - minDist && lx > half - minDist);
+          if (crossedRight || Math.abs(lx - half) < minDist) lx = targetLx;
+        }
+
+        const world = toWorld(lx, lz, bunker);
+        x = world.x;
+        z = world.z;
+      }
+
+      return { x, z };
+    }
+
+    // وضعیت بازیکن محلی (دوربین اول‌شخص واقعی)
+    const me = {
+      id: null,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+      eyeHeight: 1.55,
+      targetEyeHeight: 1.55,
+      hp: 100,
+      ammo: 5,
+      alive: true,
+      needsSnap: false
+    };
+
+    const otherMeshes = new Map();
+    const otherTargets = new Map();
+    const ballMeshes = new Map();
+
+    function createOtherPlayerMesh(colorStr) {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.35, 0.9, 4, 10),
+        new THREE.MeshStandardMaterial({ color: colorStr || 0x38bdf8 })
+      );
+      body.position.y = 0.8;
+      group.add(body);
+      scene.add(group);
+      return group;
+    }
+
+    function updateBallMeshes(ballList) {
+      const seen = new Set();
+      for (const b of ballList) {
+        seen.add(b.id);
+        let mesh = ballMeshes.get(b.id);
+        if (!mesh) {
+          mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22, 12, 12),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+          );
+          scene.add(mesh);
+          ballMeshes.set(b.id, mesh);
+        }
+        mesh.position.set(b.x, b.y, b.z);
+      }
+      for (const [id, mesh] of ballMeshes.entries()) {
+        if (!seen.has(id)) {
+          scene.remove(mesh);
+          ballMeshes.delete(id);
+        }
+      }
+    }
+
+    // ورودی کیبورد و ماوس
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => {
+      keys.add(e.code);
+      if (e.code === 'KeyC') {
+        me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
+      }
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    lockBtn.addEventListener('click', () => {
+      renderer.domElement.requestPointerLock?.();
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === renderer.domElement;
+      lockBtn.textContent = locked ? 'ماوس قفل شد (ESC برای آزادسازی)' : 'قفل ماوس (اول‌شخص)';
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== renderer.domElement || !me.alive) return;
+      const sens = sensitivities[state.sensIndex];
+      me.yaw -= e.movementX * sens;
+      me.pitch -= e.movementY * sens;
+      me.pitch = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, me.pitch));
+    });
+
+    function throwBall() {
+      if (!me.alive || me.ammo <= 0 || !me.id) return;
+      const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
+      const speed = 18;
+      socket.emit('throwBall', {
+        x: me.x + dir.x * 0.6,
+        y: me.eyeHeight + dir.y * 0.3,
+        z: me.z + dir.z * 0.6,
+        vx: dir.x * speed,
+        vy: dir.y * speed + 2.2,
+        vz: dir.z * speed
+      });
+    }
+
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && document.pointerLockElement === renderer.domElement) {
+        throwBall();
+      }
+    });
+
+    // کنترل لمسی موبایل
+    const stickEl = document.getElementById('stick');
+    const lookAreaEl = document.getElementById('look-area');
+    const fireBtn = document.getElementById('fire-btn');
+    const crouchBtn = document.getElementById('crouch-btn');
+    let stickTouchId = null;
+    let lookTouchId = null;
+    let lastLookX = 0;
+    let lastLookY = 0;
+    const moveVec = { x: 0, z: 0 };
+
+    stickEl.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      stickTouchId = t.identifier;
+    }, { passive: true });
+
+    stickEl.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === stickTouchId) {
+          const rect = stickEl.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const dx = Math.max(-45, Math.min(45, t.clientX - cx));
+          const dy = Math.max(-45, Math.min(45, t.clientY - cy));
+          moveVec.x = dx / 45;
+          moveVec.z = dy / 45;
+        }
+      }
+    }, { passive: true });
+
+    function resetStick(e) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === stickTouchId) {
+          stickTouchId = null;
+          moveVec.x = 0;
+          moveVec.z = 0;
+        }
+      }
+    }
+    stickEl.addEventListener('touchend', resetStick);
+    stickEl.addEventListener('touchcancel', resetStick);
+
+    lookAreaEl.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      lookTouchId = t.identifier;
+      lastLookX = t.clientX;
+      lastLookY = t.clientY;
+    }, { passive: true });
+
+    lookAreaEl.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId && me.alive) {
+          const sens = sensitivities[state.sensIndex] * 1.6;
+          me.yaw -= (t.clientX - lastLookX) * sens * 220;
+          me.pitch -= (t.clientY - lastLookY) * sens * 220;
+          me.pitch = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, me.pitch));
+          lastLookX = t.clientX;
+          lastLookY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    lookAreaEl.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    });
+
+    fireBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      throwBall();
+    });
+
+    crouchBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
+    });
+
+    // Socket.IO
+    const socket = io();
+
+    socket.on('initState', (data) => {
+      me.id = data.id;
+      buildBunkers(data.bunkers || []);
+      const selfData = data.players?.[me.id];
+      if (selfData) {
+        me.x = selfData.x;
+        me.z = selfData.z;
+        me.yaw = selfData.yaw || 0;
+        me.eyeHeight = selfData.eyeHeight || 1.55;
+        me.targetEyeHeight = me.eyeHeight;
+        me.hp = selfData.hp ?? 100;
+        me.ammo = selfData.ammo ?? 5;
+        hpEl.textContent = me.hp;
+        ammoEl.textContent = me.ammo;
+      }
+      updateBallMeshes(data.balls || []);
+    });
+
+    socket.on('bunkersUpdate', (list) => {
+      bunkers = list || [];
+    });
+
+    socket.on('ammoUpdate', (ammo) => {
+      me.ammo = ammo;
+      ammoEl.textContent = ammo;
+    });
+
+    socket.on('playerHit', ({ targetId, hp }) => {
+      if (targetId === me.id) {
+        me.hp = hp;
+        hpEl.textContent = hp;
+        if (hp <= 0) {
+          me.alive = false;
+          msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
+        }
+      }
+    });
+
+    socket.on('playerRespawn', (p) => {
+      if (p.id === me.id) {
+        me.x = p.x;
+        me.z = p.z;
+        me.yaw = p.yaw || 0;
+        me.eyeHeight = p.eyeHeight || 1.55;
+        me.targetEyeHeight = me.eyeHeight;
+        me.hp = p.hp ?? 100;
+        me.ammo = p.ammo ?? 5;
+        me.alive = true;
+        me.needsSnap = true;
+        hpEl.textContent = me.hp;
+        ammoEl.textContent = me.ammo;
+        msgEl.textContent = 'دوباره وارد بازی شدی!';
+      }
+    });
+
+    socket.on('playerLeft', (id) => {
+      const mesh = otherMeshes.get(id);
+      if (mesh) {
+        scene.remove(mesh);
+        otherMeshes.delete(id);
+      }
+      otherTargets.delete(id);
+    });
+
+    socket.on('worldSync', (sync) => {
+      updateBallMeshes(sync.balls || []);
+      const activeIds = new Set();
+
+      for (const p of sync.players || []) {
+        if (p.id === me.id) {
+          // فقط وقتی سرور موقعیت را کاملاً اصلاح بزرگ می‌دهد (مثلاً ورود به پناهگاه اشغال‌شده)
+          const drift = Math.hypot(p.x - me.x, p.z - me.z);
+          if (drift > 1.35 || me.needsSnap) {
+            me.x = p.x;
+            me.z = p.z;
+            me.needsSnap = false;
+          }
+          continue;
+        }
+
+        activeIds.add(p.id);
+        let mesh = otherMeshes.get(p.id);
+        if (!mesh) {
+          mesh = createOtherPlayerMesh(p.color);
+          otherMeshes.set(p.id, mesh);
+        }
+        otherTargets.set(p.id, { x: p.x, z: p.z, yaw: p.yaw || 0 });
+      }
+
+      for (const [id, mesh] of otherMeshes.entries()) {
+        if (!activeIds.has(id)) {
+          scene.remove(mesh);
+          otherMeshes.delete(id);
+          otherTargets.delete(id);
+        }
+      }
+    });
+
+    // حلقه اصلی رندر و حرکت
+    let lastTime = performance.now();
+    let lastSend = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (me.alive) {
+        let forward = moveVec.z;
+        let strafe = moveVec.x;
+
+        if (keys.has('KeyW') || keys.has('ArrowUp')) forward -= 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown')) forward += 1;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
+
+        const len = Math.hypot(forward, strafe);
+        if (len > 1) {
+          forward /= len;
+          strafe /= len;
+        }
+
+        const speed = 6.2;
+        const sinY = Math.sin(me.yaw);
+        const cosY = Math.cos(me.yaw);
+
+        // جهت جلوی دوربین در صفحه XZ برابر (-sinY, -cosY) و جهت راست برابر (cosY, -sinY) است
+        const vx = (-sinY * forward + cosY * strafe) * speed;
+        const vz = (-cosY * forward - sinY * strafe) * speed;
+
+        const prevX = me.x;
+        const prevZ = me.z;
+        let nextX = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.x + vx * dt));
+        let nextZ = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.z + vz * dt));
+
+        const resolved = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
+        me.x = resolved.x;
+        me.z = resolved.z;
+
+        me.eyeHeight += (me.targetEyeHeight - me.eyeHeight) * Math.min(1, dt * 14);
+        camera.position.set(me.x, me.eyeHeight, me.z);
+        camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
+
+        if (now - lastSend >= 33 && me.id) {
+          lastSend = now;
+          socket.emit('updateState', {
+            x: me.x,
+            z: me.z,
+            yaw: me.yaw,
+            eyeHeight: me.eyeHeight
+          });
+        }
+      }
+
+      // نرم‌سازی حرکت سایر بازیکنان
+      for (const [id, target] of otherTargets.entries()) {
+        const mesh = otherMeshes.get(id);
+        if (!mesh) continue;
+        mesh.position.x += (target.x - mesh.position.x) * Math.min(1, dt * 15);
+        mesh.position.z += (target.z - mesh.position.z) * Math.min(1, dt * 15);
+        mesh.rotation.y = target.yaw;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
