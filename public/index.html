@@ -42,7 +42,7 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
-      min-width: 112px;
+      min-width: 118px;
     }
     #controls-top {
       top: 14px;
@@ -299,6 +299,7 @@
       <div>جان: <strong id="hp-val">100</strong></div>
       <div>توپ: <strong id="ammo-val">5</strong></div>
       <div>حذف‌ها: <strong id="kills-val">0</strong></div>
+      <div>نشستن: <strong id="crouch-val">0%</strong></div>
     </div>
     <div id="controls-top" class="hud-box">
       <button id="sens-btn">حساسیت: نرمال</button>
@@ -318,7 +319,7 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">کلیک روی صفحه = قفل ماوس • ESC = خروج • WASD حرکت • کلیک پرتاب • E توپ • F چراغ • Enter چت</div>
+  <div id="msg">اسکرول = تنظیم نشستن • کلیک = قفل/پرتاب • ESC = خروج • WASD حرکت • E توپ • F چراغ</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -349,9 +350,15 @@
     const sensitivities = [0.0014, 0.0022, 0.0034];
     const sensNames = ['کم', 'نرمال', 'زیاد'];
 
+    const EYE_STAND = 1.55;
+    const EYE_CROUCH = 0.62;
+    const BODY_SCALE_STAND = 1.0;
+    const BODY_SCALE_CROUCH = 0.45;
+
     const hpEl = document.getElementById('hp-val');
     const ammoEl = document.getElementById('ammo-val');
     const killsEl = document.getElementById('kills-val');
+    const crouchEl = document.getElementById('crouch-val');
     const msgEl = document.getElementById('msg');
     const sensBtn = document.getElementById('sens-btn');
 
@@ -928,14 +935,16 @@
       return { x, z };
     }
 
+    // crouchRatio: 0 = ایستاده کامل، 1 = کاملاً نشسته
     const me = {
       id: null,
       x: 0,
       z: 0,
       yaw: 0,
       pitch: 0,
-      eyeHeight: 1.55,
-      targetEyeHeight: 1.55,
+      crouchRatio: 0,
+      targetCrouchRatio: 0,
+      eyeHeight: EYE_STAND,
       hp: 100,
       ammo: 5,
       alive: true,
@@ -943,6 +952,17 @@
       lastThrowAt: 0,
       lastPickupRequestAt: 0
     };
+
+    function syncCrouchHud() {
+      const pct = Math.round(Math.max(0, Math.min(1, me.targetCrouchRatio)) * 100);
+      crouchEl.textContent = `${pct}%`;
+    }
+    syncCrouchHud();
+
+    function setCrouchRatio(nextRatio) {
+      me.targetCrouchRatio = Math.max(0, Math.min(1, nextRatio));
+      syncCrouchHud();
+    }
 
     const otherMeshes = new Map();
     const otherTargets = new Map();
@@ -984,6 +1004,9 @@
 
     function createOtherPlayerMesh(colorStr) {
       const group = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      group.add(bodyPivot);
+
       const blueMat = new THREE.MeshStandardMaterial({ color: colorStr || 0x2563eb, roughness: 0.45 });
       const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 });
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
@@ -993,31 +1016,40 @@
         blueMat
       );
       torso.position.y = 0.68;
-      group.add(torso);
+      bodyPivot.add(torso);
 
       const collar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.26, 0.3, 0.14, 14),
         whiteMat
       );
       collar.position.y = 1.06;
-      group.add(collar);
+      bodyPivot.add(collar);
 
       const head = new THREE.Mesh(
         new THREE.SphereGeometry(0.23, 14, 14),
         whiteMat
       );
       head.position.y = 1.32;
-      group.add(head);
+      bodyPivot.add(head);
 
       const crest = new THREE.Mesh(
         new THREE.SphereGeometry(0.11, 12, 12),
         darkMat
       );
       crest.position.set(0, 1.56, 0.04);
-      group.add(crest);
+      bodyPivot.add(crest);
 
+      group.userData.bodyPivot = bodyPivot;
       scene.add(group);
       return group;
+    }
+
+    function applyCharacterCrouchScale(mesh, crouchRatio) {
+      const bodyPivot = mesh?.userData?.bodyPivot;
+      if (!bodyPivot) return;
+      const r = Math.max(0, Math.min(1, Number(crouchRatio) || 0));
+      const scaleY = BODY_SCALE_STAND + (BODY_SCALE_CROUCH - BODY_SCALE_STAND) * r;
+      bodyPivot.scale.y = scaleY;
     }
 
     function updateBallMeshes(ballList) {
@@ -1132,7 +1164,7 @@
 
       keys.add(e.code);
       if (e.code === 'KeyC') {
-        me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
+        setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
       } else if (e.code === 'KeyE') {
         pickupNearestBall();
       } else if (e.code === 'KeyF') {
@@ -1142,12 +1174,21 @@
     window.addEventListener('keyup', (e) => keys.delete(e.code));
     window.addEventListener('blur', () => keys.clear());
 
+    // اسکرول ماوس برای تنظیم پیوسته میزان نشستن
+    window.addEventListener('wheel', (e) => {
+      if (!me.joined || !me.alive || isTyping()) return;
+      if (e.target.closest('#chat-messages')) return;
+      e.preventDefault();
+      const step = Math.sign(e.deltaY) * 0.14;
+      setCrouchRatio(me.targetCrouchRatio + step);
+    }, { passive: false });
+
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === renderer.domElement;
       if (!locked && me.joined && !isTyping() && !msgEl.textContent.startsWith('حذف شدی!')) {
         msgEl.textContent = 'ماوس آزاد شد (ESC) • روی صفحه کلیک کن تا قفل شود';
       } else if (locked && me.joined && !getNearestWallSwitch()) {
-        msgEl.textContent = 'WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ • ESC خروج';
+        msgEl.textContent = 'اسکرول = تنظیم نشستن • کلیک = پرتاب • ESC = خروج • WASD حرکت • E توپ • F چراغ';
       }
     });
 
@@ -1261,7 +1302,7 @@
 
     crouchBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
+      setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
     });
 
     pickupBtn.addEventListener('touchstart', (e) => {
@@ -1316,12 +1357,17 @@
         me.x = selfData.x;
         me.z = selfData.z;
         me.yaw = selfData.yaw || 0;
-        me.eyeHeight = selfData.eyeHeight || 1.55;
-        me.targetEyeHeight = me.eyeHeight;
+        const initRatio = typeof selfData.crouchRatio === 'number'
+          ? Math.max(0, Math.min(1, selfData.crouchRatio))
+          : 0;
+        me.crouchRatio = initRatio;
+        me.targetCrouchRatio = initRatio;
+        me.eyeHeight = EYE_STAND + (EYE_CROUCH - EYE_STAND) * initRatio;
         me.hp = selfData.hp ?? 100;
         me.ammo = selfData.ammo ?? 5;
         hpEl.textContent = me.hp;
         ammoEl.textContent = me.ammo;
+        syncCrouchHud();
       }
       updateBallMeshes(data.balls || []);
       if (me.joined && state.playerName) {
@@ -1365,13 +1411,15 @@
         me.x = p.x;
         me.z = p.z;
         me.yaw = p.yaw || 0;
-        me.eyeHeight = p.eyeHeight || 1.55;
-        me.targetEyeHeight = me.eyeHeight;
+        me.crouchRatio = 0;
+        me.targetCrouchRatio = 0;
+        me.eyeHeight = EYE_STAND;
         me.hp = p.hp ?? 100;
         me.ammo = p.ammo ?? 5;
         me.alive = true;
         hpEl.textContent = me.hp;
         ammoEl.textContent = me.ammo;
+        syncCrouchHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
       }
     });
@@ -1401,7 +1449,12 @@
           mesh = createOtherPlayerMesh(p.color);
           otherMeshes.set(p.id, mesh);
         }
-        otherTargets.set(p.id, { x: p.x, z: p.z, yaw: p.yaw || 0 });
+        otherTargets.set(p.id, {
+          x: p.x,
+          z: p.z,
+          yaw: p.yaw || 0,
+          crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0
+        });
       }
 
       for (const [id, mesh] of otherMeshes.entries()) {
@@ -1436,7 +1489,9 @@
           strafe /= len;
         }
 
-        const speed = 6.2;
+        // وقتی نشسته است کمی آرام‌تر حرکت می‌کند
+        const crouchFactor = 1 - me.crouchRatio * 0.35;
+        const speed = 6.2 * crouchFactor;
         const sinY = Math.sin(me.yaw);
         const cosY = Math.cos(me.yaw);
 
@@ -1457,10 +1512,13 @@
         if (nearSwitch && !msgEl.dataset.override) {
           msgEl.textContent = `کنار کلید دیواری! F را بزن تا چراغ برای همه ${lightsOn ? 'خاموش' : 'روشن'} شود`;
         } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید دیواری!')) {
-          msgEl.textContent = 'کلیک روی صفحه = قفل ماوس • ESC = خروج • WASD حرکت • کلیک پرتاب • E توپ • F چراغ';
+          msgEl.textContent = 'اسکرول = تنظیم نشستن • کلیک = پرتاب • ESC = خروج • WASD حرکت • E توپ • F چراغ';
         }
 
-        me.eyeHeight += (me.targetEyeHeight - me.eyeHeight) * Math.min(1, dt * 14);
+        const smooth = Math.min(1, dt * 15);
+        me.crouchRatio += (me.targetCrouchRatio - me.crouchRatio) * smooth;
+        me.eyeHeight = EYE_STAND + (EYE_CROUCH - EYE_STAND) * me.crouchRatio;
+
         camera.position.set(me.x, me.eyeHeight, me.z);
         camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
 
@@ -1470,7 +1528,8 @@
             x: me.x,
             z: me.z,
             yaw: me.yaw,
-            eyeHeight: me.eyeHeight
+            eyeHeight: me.eyeHeight,
+            crouchRatio: me.crouchRatio
           });
         }
       }
@@ -1478,9 +1537,14 @@
       for (const [id, target] of otherTargets.entries()) {
         const mesh = otherMeshes.get(id);
         if (!mesh) continue;
-        mesh.position.x += (target.x - mesh.position.x) * Math.min(1, dt * 15);
-        mesh.position.z += (target.z - mesh.position.z) * Math.min(1, dt * 15);
+        const lerpRate = Math.min(1, dt * 15);
+        mesh.position.x += (target.x - mesh.position.x) * lerpRate;
+        mesh.position.z += (target.z - mesh.position.z) * lerpRate;
         mesh.rotation.y = target.yaw;
+        const currentRatio = mesh.userData.crouchRatio ?? 0;
+        const nextRatio = currentRatio + ((target.crouchRatio ?? 0) - currentRatio) * lerpRate;
+        mesh.userData.crouchRatio = nextRatio;
+        applyCharacterCrouchScale(mesh, nextRatio);
       }
 
       renderer.render(scene, camera);
