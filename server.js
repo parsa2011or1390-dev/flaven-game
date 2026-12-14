@@ -435,6 +435,63 @@ function spawnGroundBall(weaponId, x, z) {
   });
 }
 
+function computeKnockbackDir(proj, target) {
+  const vx = Number(proj.vx) || 0;
+  const vz = Number(proj.vz) || 0;
+  const hLen = Math.hypot(vx, vz);
+  if (hLen > 0.25) {
+    return { kx: vx / hLen, kz: vz / hLen };
+  }
+  const dx = target.x - proj.x;
+  const dz = target.z - proj.z;
+  const dLen = Math.hypot(dx, dz) || 1;
+  return { kx: dx / dLen, kz: dz / dLen };
+}
+
+function applyDamageToPlayer(target, attacker, dmg, proj, now) {
+  if (!target || !target.alive) return;
+  const wasAlive = target.alive;
+  target.hp = Math.max(0, target.hp - dmg);
+  target.hitFlashUntil = now + 220;
+
+  const kb = computeKnockbackDir(proj, target);
+  const strength = proj.kind === 'ball'
+    ? (proj.weaponId === 'heavy_ball' ? 1.05 : 0.72)
+    : (proj.weaponId === 'shotgun' ? 0.95 : 0.58);
+
+  if (attacker) awardCoins(attacker, 2);
+
+  io.emit('playerHit', {
+    targetId: target.id,
+    attackerId: attacker ? attacker.id : proj.ownerId,
+    hp: target.hp,
+    weaponId: proj.weaponId,
+    damage: dmg,
+    knockback: {
+      x: kb.kx * strength,
+      z: kb.kz * strength,
+      hop: 0.24 * Math.min(1.3, strength)
+    }
+  });
+
+  if (target.hp <= 0 && wasAlive) {
+    target.alive = false;
+    target.respawnAt = now + 3000;
+    if (attacker) {
+      const lastKillAt = attacker.recentKills.get(target.id) || 0;
+      const killReward = now - lastKillAt < 12000 ? 6 : 18;
+      attacker.recentKills.set(target.id, now);
+      awardCoins(attacker, killReward);
+      io.emit('playerKill', {
+        killerId: attacker.id,
+        killerName: attacker.name,
+        victimId: target.id,
+        victimName: target.name
+      });
+    }
+  }
+}
+
 io.on('connection', (socket) => {
   const spawn = randomSpawn();
   const color = COLORS[colorIdx++ % COLORS.length];
@@ -459,6 +516,7 @@ io.on('connection', (socket) => {
     reloadTargetWeapon: null,
     lastShotAt: 0,
     pendingThrow: false,
+    hitFlashUntil: 0,
     alive: true,
     respawnAt: 0,
     lastSurvivalTick: Date.now(),
@@ -828,6 +886,7 @@ setInterval(() => {
       p.respawnAt = 0;
       p.reloadingUntil = 0;
       p.reloadTargetWeapon = null;
+      p.hitFlashUntil = 0;
       p.lastSurvivalTick = now;
       for (const w of WEAPON_LIST) {
         if (w.kind === 'gun' && p.ownedWeapons[w.id]) {
@@ -939,36 +998,11 @@ setInterval(() => {
           const vertDist = Math.abs(proj.y - bodyCenterY);
           if (horizDist <= proj.hitRadius && vertDist <= (bodyTop * 0.5 + 0.2)) {
             proj.hitPlayers.add(target.id);
-            const wasAlive = target.alive;
             const dmg = proj.weaponId === 'shotgun' && wDef
               ? computeShotgunDamage(wDef, proj)
               : proj.damage;
-            target.hp = Math.max(0, target.hp - dmg);
             const attacker = players.get(proj.ownerId);
-            if (attacker) awardCoins(attacker, 2);
-            io.emit('playerHit', {
-              targetId: target.id,
-              attackerId: proj.ownerId,
-              hp: target.hp,
-              weaponId: proj.weaponId,
-              damage: dmg
-            });
-            if (target.hp <= 0 && wasAlive) {
-              target.alive = false;
-              target.respawnAt = now + 3000;
-              if (attacker) {
-                const lastKillAt = attacker.recentKills.get(target.id) || 0;
-                const killReward = now - lastKillAt < 12000 ? 6 : 18;
-                attacker.recentKills.set(target.id, now);
-                awardCoins(attacker, killReward);
-                io.emit('playerKill', {
-                  killerId: attacker.id,
-                  killerName: attacker.name,
-                  victimId: target.id,
-                  victimName: target.name
-                });
-              }
-            }
+            applyDamageToPlayer(target, attacker, dmg, proj, now);
             hitGunPlayer = true;
             break;
           }
@@ -1004,36 +1038,8 @@ setInterval(() => {
 
         if (isHit) {
           proj.hitPlayers.add(target.id);
-          const wasAlive = target.alive;
-          target.hp = Math.max(0, target.hp - proj.damage);
-
           const attacker = players.get(proj.ownerId);
-          if (attacker) awardCoins(attacker, 2);
-
-          io.emit('playerHit', {
-            targetId: target.id,
-            attackerId: proj.ownerId,
-            hp: target.hp,
-            weaponId: proj.weaponId,
-            damage: proj.damage
-          });
-
-          if (target.hp <= 0 && wasAlive) {
-            target.alive = false;
-            target.respawnAt = now + 3000;
-            if (attacker) {
-              const lastKillAt = attacker.recentKills.get(target.id) || 0;
-              const killReward = now - lastKillAt < 12000 ? 6 : 18;
-              attacker.recentKills.set(target.id, now);
-              awardCoins(attacker, killReward);
-              io.emit('playerKill', {
-                killerId: attacker.id,
-                killerName: attacker.name,
-                victimId: target.id,
-                victimName: target.name
-              });
-            }
-          }
+          applyDamageToPlayer(target, attacker, proj.damage, proj, now);
         }
       }
     }
@@ -1053,6 +1059,7 @@ setInterval(() => {
     syncPlayers.push({
       id: p.id,
       name: p.name,
+      hp: p.hp,
       color: p.color,
       x: p.x,
       z: p.z,
@@ -1061,6 +1068,7 @@ setInterval(() => {
       activeWeapon: p.activeWeapon,
       hasItemInHand: getActiveWeaponCount(p) > 0,
       reloading: p.reloadingUntil > now,
+      hurtFlash: p.hitFlashUntil > now,
       threw: p.pendingThrow
     });
     p.pendingThrow = false;
