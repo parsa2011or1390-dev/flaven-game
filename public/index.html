@@ -303,6 +303,7 @@
     <div id="controls-top" class="hud-box">
       <button id="lock-btn">قفل ماوس (اول‌شخص)</button>
       <button id="sens-btn">حساسیت: نرمال</button>
+      <button id="light-btn">چراغ: روشن</button>
     </div>
   </div>
 
@@ -319,7 +320,7 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • کلیک روی پیام = ریپلای • Enter چت</div>
+  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ • Enter چت</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -356,6 +357,7 @@
     const msgEl = document.getElementById('msg');
     const lockBtn = document.getElementById('lock-btn');
     const sensBtn = document.getElementById('sens-btn');
+    const lightBtn = document.getElementById('light-btn');
 
     const nameModal = document.getElementById('name-modal');
     const nameCard = document.getElementById('name-card');
@@ -428,6 +430,46 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
+    let lightsOn = true;
+    let ceilingOnMat = null;
+    let ceilingOffMat = null;
+    let ceilingMeshRef = null;
+    let switchRockerMesh = null;
+    const SWITCH_POS = { x: 0, y: 1.35, z: -19.85 };
+
+    function applyRoomLights(isOn) {
+      lightsOn = Boolean(isOn);
+      if (lightsOn) {
+        scene.background.setHex(0x273549);
+        scene.fog.color.setHex(0x273549);
+        hemiLight.intensity = 1.15;
+        dirLight.intensity = 0.85;
+        if (ceilingMeshRef && ceilingOnMat) ceilingMeshRef.material = ceilingOnMat;
+        if (switchRockerMesh) switchRockerMesh.rotation.x = -0.22;
+        lightBtn.textContent = 'چراغ: روشن';
+      } else {
+        scene.background.setHex(0x0c1118);
+        scene.fog.color.setHex(0x0c1118);
+        hemiLight.intensity = 0.24;
+        dirLight.intensity = 0.14;
+        if (ceilingMeshRef && ceilingOffMat) ceilingMeshRef.material = ceilingOffMat;
+        if (switchRockerMesh) switchRockerMesh.rotation.x = 0.22;
+        lightBtn.textContent = 'چراغ: خاموش';
+      }
+    }
+
+    function toggleRoomLights(fromNearSwitchOnly = false) {
+      if (fromNearSwitchOnly) {
+        const dist = Math.hypot(me.x - SWITCH_POS.x, me.z - SWITCH_POS.z);
+        if (dist > 3.2) return;
+      }
+      applyRoomLights(!lightsOn);
+    }
+
+    lightBtn.addEventListener('click', () => {
+      toggleRoomLights(false);
+    });
+
     // بافت کف شطرنجی دقیقاً شبیه تصویر مرجع
     function createReferenceFloorTexture() {
       const canvas = document.createElement('canvas');
@@ -471,7 +513,6 @@
       ctx.fillStyle = '#475569';
       ctx.fillRect(0, 0, 512, 128);
 
-      // پنل‌های عمودی کنار هم
       const panelW = 64;
       for (let x = 0; x < 512; x += panelW) {
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
@@ -483,7 +524,6 @@
         ctx.strokeRect(x + 3, 8, panelW - 6, 100);
       }
 
-      // قرنیز تیره و نوار نورِ ظریف در پایین پنل
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(0, 110, 512, 12);
 
@@ -498,18 +538,18 @@
       return tex;
     }
 
-    // بافت سقف شبکه‌ای با چراغ‌های مربعیِ روشن شبیه تصویر مرجع
-    function createReferenceCeilingTexture() {
+    // بافت سقف شبکه‌ای با چراغ‌های مربعی (روشن و خاموش)
+    function createReferenceCeilingTexture(lit) {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
       canvas.height = 512;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#4b5b70';
+      ctx.fillStyle = lit ? '#4b5b70' : '#1e2736';
       ctx.fillRect(0, 0, 512, 512);
 
       const gridSize = 64;
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
       ctx.lineWidth = 2;
       for (let i = 0; i <= 512; i += gridSize) {
         ctx.beginPath();
@@ -523,7 +563,6 @@
         ctx.stroke();
       }
 
-      // چراغ‌های سقفی مربعیِ ملایم
       const lights = [
         [128, 128],
         [384, 128],
@@ -531,9 +570,9 @@
         [384, 384]
       ];
       for (const [lx, ly] of lights) {
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.fillStyle = lit ? 'rgba(226, 232, 240, 0.72)' : 'rgba(51, 65, 85, 0.45)';
         ctx.fillRect(lx - 26, ly - 26, 52, 52);
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
         ctx.lineWidth = 2;
         ctx.strokeRect(lx - 26, ly - 26, 52, 52);
       }
@@ -557,7 +596,6 @@
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    // ساخت اتاق دقیقاً مطابق تصویر مرجع (دیوار بالایی، پنل پایینی با نور خطی، و سقف چراغ‌دار)
     function buildReferenceRoom() {
       const roomGroup = new THREE.Group();
       const totalHeight = 6.2;
@@ -584,10 +622,16 @@
         metalness: 0.12
       });
 
-      const ceilingMat = new THREE.MeshStandardMaterial({
-        map: createReferenceCeilingTexture(),
+      ceilingOnMat = new THREE.MeshStandardMaterial({
+        map: createReferenceCeilingTexture(true),
         roughness: 0.85,
         metalness: 0.04
+      });
+
+      ceilingOffMat = new THREE.MeshStandardMaterial({
+        map: createReferenceCeilingTexture(false),
+        roughness: 0.92,
+        metalness: 0.02
       });
 
       const nsUpperGeo = new THREE.BoxGeometry(span * 2 + wallThick, upperHeight, wallThick);
@@ -649,11 +693,30 @@
       railW.position.set(-span + 0.25, lowerHeight, 0);
       roomGroup.add(railW);
 
-      const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
-      ceiling.rotation.x = Math.PI / 2;
-      ceiling.position.set(0, totalHeight, 0);
-      roomGroup.add(ceiling);
+      ceilingMeshRef = new THREE.Mesh(ceilingGeo, ceilingOnMat);
+      ceilingMeshRef.rotation.x = Math.PI / 2;
+      ceilingMeshRef.position.set(0, totalHeight, 0);
+      roomGroup.add(ceilingMeshRef);
 
+      // کلید خاموش/روشن چراغ روی دیوار شمالی
+      const switchGroup = new THREE.Group();
+      switchGroup.position.set(SWITCH_POS.x, SWITCH_POS.y, SWITCH_POS.z);
+
+      const plateMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.34, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
+      );
+      switchGroup.add(plateMesh);
+
+      switchRockerMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.16, 0.05),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
+      );
+      switchRockerMesh.position.set(0, 0, 0.03);
+      switchRockerMesh.rotation.x = -0.22;
+      switchGroup.add(switchRockerMesh);
+
+      roomGroup.add(switchGroup);
       scene.add(roomGroup);
     }
     buildReferenceRoom();
@@ -665,7 +728,6 @@
     const ARENA_LIMIT = 18;
     const PICKUP_MAX_DIST = 2.2;
 
-    // رنگ‌بندی دقیق پناهگاه‌ها عین تصویر مرجع (نوار پایینی آبی، نارنجی/قرمز و بنفش؛ و آبی ماندگار هنگام تصاحب)
     const BUNKER_ACCENT_COLORS = {
       b1: 0x3b82f6,
       b2: 0xef4444,
@@ -737,12 +799,10 @@
         rightWall.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(rightWall);
 
-        // خط عمودی ساده روی پنل جلویی شبیه عکس
         const seam = new THREE.Mesh(seamGeo, seamMat);
         seam.position.set(0.35, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
         group.add(seam);
 
-        // لبه بالایی تیره
         const frontRim = new THREE.Mesh(frontRimGeo, topRimMat);
         frontRim.position.set(0, BUNKER_WALL_HEIGHT + 0.02, -BUNKER_HALF_SIZE);
         group.add(frontRim);
@@ -755,7 +815,6 @@
         rightRim.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
         group.add(rightRim);
 
-        // نوار رنگی پایینی
         const frontBottom = new THREE.Mesh(frontBottomGeo, bottomMat);
         frontBottom.position.set(0, 0.16, -BUNKER_HALF_SIZE);
         group.add(frontBottom);
@@ -850,7 +909,6 @@
       side: THREE.DoubleSide
     });
 
-    // کاراکتر بازیکنِ دیگر دقیقاً با فرمِ رباتِ آبی و سفیدِ داخل تصویر
     function createOtherPlayerMesh(colorStr) {
       const group = new THREE.Group();
       const blueMat = new THREE.MeshStandardMaterial({ color: colorStr || 0x2563eb, roughness: 0.45 });
@@ -1003,6 +1061,8 @@
         me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
       } else if (e.code === 'KeyE') {
         pickupNearestBall();
+      } else if (e.code === 'KeyF') {
+        toggleRoomLights(true);
       }
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -1290,6 +1350,13 @@
         const resolved = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
         me.x = resolved.x;
         me.z = resolved.z;
+
+        const nearSwitch = Math.hypot(me.x - SWITCH_POS.x, me.z - SWITCH_POS.z) <= 3.2;
+        if (nearSwitch && !msgEl.dataset.override) {
+          msgEl.textContent = `کنار کلید چراغی! F را بزن تا چراغ ${lightsOn ? 'خاموش' : 'روشن'} شود`;
+        } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید چراغی!')) {
+          msgEl.textContent = 'WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ • Enter چت';
+        }
 
         me.eyeHeight += (me.targetEyeHeight - me.eyeHeight) * Math.min(1, dt * 14);
         camera.position.set(me.x, me.eyeHeight, me.z);
