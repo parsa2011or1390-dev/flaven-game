@@ -21,10 +21,12 @@ let colorIdx = 0;
 
 let roomLightsOn = true;
 
+// ۴ پناهگاه با فاصله بیشتر از مرکز (9 متر)
 const bunkers = [
-  { id: 'b1', x: -6.5, z: 0, rotY: Math.PI / 2, owner: null },
-  { id: 'b2', x: 0, z: -6.5, rotY: 0, owner: null },
-  { id: 'b3', x: 6.5, z: 0, rotY: -Math.PI / 2, owner: null }
+  { id: 'b1', x: -9, z: 0, rotY: 0, owner: null },
+  { id: 'b2', x: 0, z: -9, rotY: 0, owner: null },
+  { id: 'b3', x: 9, z: 0, rotY: 0, owner: null },
+  { id: 'b4', x: 0, z: 9, rotY: 0, owner: null }
 ];
 
 const players = new Map();
@@ -220,7 +222,6 @@ io.on('connection', (socket) => {
   });
 });
 
-// حلقه فیزیک توپ‌ها و همگام‌سازی جهان
 setInterval(() => {
   const dt = 0.04;
   const gravity = 18;
