@@ -37,7 +37,8 @@ const WEAPONS = {
     cooldownMs: 320,
     speed: 18,
     gravity: 16,
-    radius: 0.2
+    radius: 0.2,
+    restitution: 0.74
   },
   heavy_ball: {
     id: 'heavy_ball',
@@ -50,7 +51,8 @@ const WEAPONS = {
     cooldownMs: 480,
     speed: 14.5,
     gravity: 21,
-    radius: 0.25
+    radius: 0.25,
+    restitution: 0.58
   },
   pistol: {
     id: 'pistol',
@@ -250,14 +252,22 @@ function finishReloadIfReady(p, now) {
   syncPlayerEconomy(p);
 }
 
-function pointHitsBunkerWall(x, y, z, radius) {
-  if (y + radius < 0 || y - radius > BUNKER_WALL_HEIGHT) return false;
+// برمی‌گرداند { nx, ny, nz } نرمال سطح برخورد در مختصات جهانی یا null اگر برخوردی نباشد
+function detectObstacleNormal(x, y, z, radius) {
+  const roomLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - radius;
+  if (x >= roomLimit) return { nx: -1, ny: 0, nz: 0 };
+  if (x <= -roomLimit) return { nx: 1, ny: 0, nz: 0 };
+  if (z >= roomLimit) return { nx: 0, ny: 0, nz: -1 };
+  if (z <= -roomLimit) return { nx: 0, ny: 0, nz: 1 };
+
+  if (y + radius < 0 || y - radius > BUNKER_WALL_HEIGHT) return null;
 
   const half = BUNKER_HALF_SIZE;
-  const wallHalfThick = WALL_THICKNESS * 0.5 + radius;
+  const halfWallT = WALL_THICKNESS * 0.5;
+  const extHalf = half + halfWallT + radius;
 
   for (const b of bunkers) {
-    if (Math.abs(x - b.x) > half + 3 || Math.abs(z - b.z) > half + 3) continue;
+    if (Math.abs(x - b.x) > extHalf + 0.5 || Math.abs(z - b.z) > extHalf + 0.5) continue;
 
     const rotY = b.rotY ?? yawFacingCenter(b.x, b.z);
     const dx = x - b.x;
@@ -267,20 +277,72 @@ function pointHitsBunkerWall(x, y, z, radius) {
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
 
-    const hitFront = Math.abs(lx) <= half + wallHalfThick && Math.abs(lz - (-half)) <= wallHalfThick;
-    const hitLeft = lz >= -half - wallHalfThick && lz <= half + wallHalfThick && Math.abs(lx - (-half)) <= wallHalfThick;
-    const hitRight = lz >= -half - wallHalfThick && lz <= half + wallHalfThick && Math.abs(lx - half) <= wallHalfThick;
+    let localNx = 0;
+    let localNz = 0;
+    let minPen = Infinity;
 
-    if (hitFront || hitLeft || hitRight) {
-      return true;
+    // دیوار جلویی در lz = -half
+    const frontMinX = -(half + halfWallT + radius);
+    const frontMaxX = half + halfWallT + radius;
+    const frontMinZ = -half - halfWallT - radius;
+    const frontMaxZ = -half + halfWallT + radius;
+    if (lx >= frontMinX && lx <= frontMaxX && lz >= frontMinZ && lz <= frontMaxZ) {
+      const pen = Math.min(lz - frontMinZ, frontMaxZ - lz, lx - frontMinX, frontMaxX - lx);
+      if (pen < minPen) {
+        minPen = pen;
+        localNx = 0;
+        localNz = lz < -half ? -1 : 1;
+      }
+    }
+
+    // دیوار چپ در lx = -half
+    const leftMinX = -half - halfWallT - radius;
+    const leftMaxX = -half + halfWallT + radius;
+    const leftMinZ = -half - halfWallT - radius;
+    const leftMaxZ = half + halfWallT + radius;
+    if (lx >= leftMinX && lx <= leftMaxX && lz >= leftMinZ && lz <= leftMaxZ) {
+      const pen = Math.min(lx - leftMinX, leftMaxX - lx, lz - leftMinZ, leftMaxZ - lz);
+      if (pen < minPen) {
+        minPen = pen;
+        localNx = lx < -half ? -1 : 1;
+        localNz = 0;
+      }
+    }
+
+    // دیوار راست در lx = +half
+    const rightMinX = half - halfWallT - radius;
+    const rightMaxX = half + halfWallT + radius;
+    const rightMinZ = -half - halfWallT - radius;
+    const rightMaxZ = half + halfWallT + radius;
+    if (lx >= rightMinX && lx <= rightMaxX && lz >= rightMinZ && lz <= rightMaxZ) {
+      const pen = Math.min(lx - rightMinX, rightMaxX - lx, lz - rightMinZ, rightMaxZ - lz);
+      if (pen < minPen) {
+        minPen = pen;
+        localNx = lx < half ? -1 : 1;
+        localNz = 0;
+      }
+    }
+
+    if (minPen < Infinity) {
+      // تبدیل نرمال محلی به مختصات جهانی (معکوس دوران rotY)
+      const worldNx = localNx * c + localNz * s;
+      const worldNz = -localNx * s + localNz * c;
+      const len = Math.hypot(worldNx, worldNz) || 1;
+      return { nx: worldNx / len, ny: 0, nz: worldNz / len };
     }
   }
-  return false;
+
+  return null;
 }
 
-function pointHitsRoomWall(x, z, radius) {
-  const limit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - radius;
-  return Math.abs(x) >= limit || Math.abs(z) >= limit;
+function reflectVelocity(proj, nx, ny, nz, bounceScale) {
+  const vn = proj.vx * nx + proj.vy * ny + proj.vz * nz;
+  if (vn < 0) {
+    const rest = (proj.restitution ?? 0.72) * bounceScale;
+    proj.vx -= (1 + rest) * vn * nx;
+    proj.vy -= (1 + rest) * vn * ny;
+    proj.vz -= (1 + rest) * vn * nz;
+  }
 }
 
 function spawnGroundBall(weaponId, x, z) {
@@ -601,6 +663,8 @@ io.on('connection', (socket) => {
       hitRadius: w.hitRadius || 0.44,
       radius: w.radius || 0.2,
       gravity: w.gravity,
+      restitution: w.restitution || 0.72,
+      bounces: 0,
       x: startX,
       y: startY,
       z: startZ,
@@ -702,15 +766,14 @@ setInterval(() => {
     const targetY = startY + proj.vy * dt;
     const targetZ = startZ + proj.vz * dt;
 
-    // نمونه‌برداری پیوسته بین نقطه شروع و مقصد تا در سرعت‌های بالا از دیوار یا سنگر عبور نکند
     const dist = Math.hypot(targetX - startX, targetY - startY, targetZ - startZ);
     const steps = Math.max(1, Math.min(12, Math.ceil(dist / 0.14)));
 
-    let safeX = startX;
-    let safeY = startY;
-    let safeZ = startZ;
-    let stoppedByObstacle = false;
-    let stoppedByFloor = false;
+    let curX = startX;
+    let curY = startY;
+    let curZ = startZ;
+    let gunHitObstacle = false;
+    let ballSettledOnGround = false;
 
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
@@ -718,37 +781,80 @@ setInterval(() => {
       let sy = startY + (targetY - startY) * t;
       const sz = startZ + (targetZ - startZ) * t;
 
+      // برخورد به سقف
       if (sy + proj.radius >= CEILING_HEIGHT) {
         sy = CEILING_HEIGHT - proj.radius;
-        proj.vy = -Math.abs(proj.vy) * 0.2;
+        if (proj.kind === 'ball') {
+          reflectVelocity(proj, 0, -1, 0, 0.85);
+          proj.bounces += 1;
+        } else {
+          gunHitObstacle = true;
+          curX = sx;
+          curY = sy;
+          curZ = sz;
+          break;
+        }
       }
 
-      if (pointHitsRoomWall(sx, sz, proj.radius) || pointHitsBunkerWall(sx, sy, sz, proj.radius)) {
-        stoppedByObstacle = true;
-        break;
+      // برخورد به دیوار سنگر یا ۴ دیوار اصلی سالن
+      const obsNormal = detectObstacleNormal(sx, sy, sz, proj.radius);
+      if (obsNormal) {
+        if (proj.kind === 'ball') {
+          reflectVelocity(proj, obsNormal.nx, obsNormal.ny, obsNormal.nz, 0.9);
+          proj.bounces += 1;
+          // کمی به سمت بیرون از سطح هل می‌دهیم تا در فریم بعد داخل دیوار گیر نکند
+          curX = curX + obsNormal.nx * 0.06;
+          curY = sy;
+          curZ = curZ + obsNormal.nz * 0.06;
+          continue;
+        } else {
+          gunHitObstacle = true;
+          curX = sx;
+          curY = sy;
+          curZ = sz;
+          break;
+        }
       }
 
+      // برخورد به کف سالن
       if (sy - proj.radius <= 0) {
-        safeX = sx;
-        safeY = proj.radius;
-        safeZ = sz;
-        stoppedByFloor = true;
-        break;
+        curX = sx;
+        curY = proj.radius;
+        curZ = sz;
+        if (proj.kind === 'ball') {
+          reflectVelocity(proj, 0, 1, 0, 0.88);
+          // اصطکاک جزئی روی زمین
+          proj.vx *= 0.82;
+          proj.vz *= 0.82;
+          proj.bounces += 1;
+          const speedAfterBounce = Math.hypot(proj.vx, proj.vy, proj.vz);
+          if (speedAfterBounce < 2.3 || proj.bounces >= 12) {
+            ballSettledOnGround = true;
+            break;
+          }
+          continue;
+        } else {
+          gunHitObstacle = true;
+          break;
+        }
       }
 
-      safeX = sx;
-      safeY = sy;
-      safeZ = sz;
+      curX = sx;
+      curY = sy;
+      curZ = sz;
     }
 
-    proj.x = safeX;
-    proj.y = safeY;
-    proj.z = safeZ;
+    proj.x = curX;
+    proj.y = curY;
+    proj.z = curZ;
 
-    if (stoppedByObstacle || stoppedByFloor) {
-      if (proj.kind === 'ball') {
-        spawnGroundBall(proj.weaponId, safeX, safeZ);
-      }
+    if (gunHitObstacle) {
+      projectiles.delete(id);
+      continue;
+    }
+
+    if (ballSettledOnGround) {
+      spawnGroundBall(proj.weaponId, proj.x, proj.z);
       projectiles.delete(id);
       continue;
     }
@@ -810,7 +916,7 @@ setInterval(() => {
       }
     }
 
-    const expired = now - proj.createdAt > 5000;
+    const expired = now - proj.createdAt > 5500;
     if (hitPlayer || expired) {
       if (proj.kind === 'ball') {
         spawnGroundBall(proj.weaponId, proj.x, proj.z);
@@ -857,3 +963,4 @@ setInterval(() => {
 server.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
+      
