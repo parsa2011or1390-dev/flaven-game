@@ -1112,15 +1112,16 @@
       const legHeight = 0.62;
       const torsoHeight = 0.66;
 
+      // جهت نگاه واقعی کاراکتر با yaw برابر با -Z است؛ پس دست راست در -X و دست چپ در +X قرار می‌گیرد
       const leftLegPivot = new THREE.Group();
-      leftLegPivot.position.set(-0.125, legHeight, 0);
+      leftLegPivot.position.set(0.125, legHeight, 0);
       const leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, legHeight, 0.24), pantsMat);
       leftLegMesh.position.y = -legHeight / 2;
       leftLegPivot.add(leftLegMesh);
       bodyRoot.add(leftLegPivot);
 
       const rightLegPivot = new THREE.Group();
-      rightLegPivot.position.set(0.125, legHeight, 0);
+      rightLegPivot.position.set(-0.125, legHeight, 0);
       const rightLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, legHeight, 0.24), pantsMat);
       rightLegMesh.position.y = -legHeight / 2;
       rightLegPivot.add(rightLegMesh);
@@ -1130,15 +1131,16 @@
       torsoMesh.position.set(0, legHeight + torsoHeight / 2, 0);
       bodyRoot.add(torsoMesh);
 
+      // صورت روی وجه -Z قرار می‌گیرد تا رو به جهت نگاهِ بازیکن باشد
       const headPivot = new THREE.Group();
       headPivot.position.set(0, legHeight + torsoHeight, 0);
       const headMaterials = [
-        sideHeadMat,
-        sideHeadMat,
-        topHeadMat,
-        skinMat,
-        faceMat,
-        sideHeadMat
+        sideHeadMat, // +X
+        sideHeadMat, // -X
+        topHeadMat,  // +Y
+        skinMat,     // -Y
+        sideHeadMat, // +Z (پشت سر)
+        faceMat      // -Z (صورت رو به جلو)
       ];
       const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), headMaterials);
       headMesh.position.y = 0.23;
@@ -1146,20 +1148,20 @@
       bodyRoot.add(headPivot);
 
       const leftArmPivot = new THREE.Group();
-      leftArmPivot.position.set(-0.37, legHeight + torsoHeight - 0.06, 0);
+      leftArmPivot.position.set(0.37, legHeight + torsoHeight - 0.06, 0);
       const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), skinMat);
       leftArmMesh.position.y = -0.25;
       leftArmPivot.add(leftArmMesh);
       bodyRoot.add(leftArmPivot);
 
       const rightArmPivot = new THREE.Group();
-      rightArmPivot.position.set(0.37, legHeight + torsoHeight - 0.06, 0);
+      rightArmPivot.position.set(-0.37, legHeight + torsoHeight - 0.06, 0);
       const rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), skinMat);
       rightArmMesh.position.y = -0.25;
       rightArmPivot.add(rightArmMesh);
 
       const heldItemMount = new THREE.Group();
-      heldItemMount.position.set(0, -0.52, 0.14);
+      heldItemMount.position.set(0, -0.52, -0.14);
       rightArmPivot.add(heldItemMount);
 
       const heldBallMesh = new THREE.Mesh(
@@ -1214,9 +1216,9 @@
       const swingAngle = Math.sin(ud.walkPhase) * 0.75 * moveFactor;
       ud.leftLegPivot.rotation.x = swingAngle;
       ud.rightLegPivot.rotation.x = -swingAngle;
-      ud.leftArmPivot.rotation.x = -swingAngle * 0.85 - nextCrouch * 0.25;
-      ud.rightArmPivot.rotation.x = swingAngle * 0.85 - nextCrouch * 0.25;
-      ud.headPivot.rotation.x = nextCrouch * 0.15;
+      ud.leftArmPivot.rotation.x = -swingAngle * 0.85 + nextCrouch * 0.25;
+      ud.rightArmPivot.rotation.x = swingAngle * 0.85 + nextCrouch * 0.25;
+      ud.headPivot.rotation.x = -nextCrouch * 0.15;
 
       if (ud.heldBallMesh) {
         ud.heldBallMesh.visible = (target.ammo ?? 0) > 0;
@@ -1674,7 +1676,6 @@
         const sinY = Math.sin(me.yaw);
         const cosY = Math.cos(me.yaw);
 
-        // راستای نگاه دوربین با euler YXZ برابر با (-sinY, 0, -cosY) است
         const vx = (-sinY * forward + cosY * strafe) * speed;
         const vz = (-cosY * forward - sinY * strafe) * speed;
 
