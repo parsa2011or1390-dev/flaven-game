@@ -319,7 +319,7 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">اسکرول = تنظیم نشستن • کلیک = قفل/پرتاب • ESC = خروج • WASD حرکت • E توپ • F چراغ</div>
+  <div id="msg">Shift+WASD دویدن • اسکرول نشستن • کلیک قفل/پرتاب • ESC خروج • E توپ • F چراغ</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -935,7 +935,6 @@
       return { x, z };
     }
 
-    // crouchRatio: 0 = ایستاده کامل، 1 = کاملاً نشسته
     const me = {
       id: null,
       x: 0,
@@ -1174,7 +1173,6 @@
     window.addEventListener('keyup', (e) => keys.delete(e.code));
     window.addEventListener('blur', () => keys.clear());
 
-    // اسکرول ماوس برای تنظیم پیوسته میزان نشستن
     window.addEventListener('wheel', (e) => {
       if (!me.joined || !me.alive || isTyping()) return;
       if (e.target.closest('#chat-messages')) return;
@@ -1188,7 +1186,7 @@
       if (!locked && me.joined && !isTyping() && !msgEl.textContent.startsWith('حذف شدی!')) {
         msgEl.textContent = 'ماوس آزاد شد (ESC) • روی صفحه کلیک کن تا قفل شود';
       } else if (locked && me.joined && !getNearestWallSwitch()) {
-        msgEl.textContent = 'اسکرول = تنظیم نشستن • کلیک = پرتاب • ESC = خروج • WASD حرکت • E توپ • F چراغ';
+        msgEl.textContent = 'Shift+WASD دویدن • اسکرول نشستن • کلیک پرتاب • ESC خروج • E توپ • F چراغ';
       }
     });
 
@@ -1489,9 +1487,13 @@
           strafe /= len;
         }
 
+        const isMoving = len > 0.05;
+        const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
+        const sprintMultiplier = wantsSprint ? 1.55 : 1.0;
+
         // وقتی نشسته است کمی آرام‌تر حرکت می‌کند
         const crouchFactor = 1 - me.crouchRatio * 0.35;
-        const speed = 6.2 * crouchFactor;
+        const speed = 6.2 * crouchFactor * sprintMultiplier;
         const sinY = Math.sin(me.yaw);
         const cosY = Math.cos(me.yaw);
 
@@ -1512,7 +1514,7 @@
         if (nearSwitch && !msgEl.dataset.override) {
           msgEl.textContent = `کنار کلید دیواری! F را بزن تا چراغ برای همه ${lightsOn ? 'خاموش' : 'روشن'} شود`;
         } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید دیواری!')) {
-          msgEl.textContent = 'اسکرول = تنظیم نشستن • کلیک = پرتاب • ESC = خروج • WASD حرکت • E توپ • F چراغ';
+          msgEl.textContent = 'Shift+WASD دویدن • اسکرول نشستن • کلیک قفل/پرتاب • ESC خروج • E توپ • F چراغ';
         }
 
         const smooth = Math.min(1, dt * 15);
