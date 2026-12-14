@@ -1579,7 +1579,7 @@
         if (!entry) {
           const isBullet = b.weaponId === 'pistol' || b.weaponId === 'm4' || b.weaponId === 'shotgun' || b.weaponId === 'bow';
           const colorHex = b.weaponId === 'heavy_ball' ? 0xf97316 : (isBullet ? 0x38bdf8 : 0xfacc15);
-          const radius = b.weaponId === 'heavy_ball' ? 0.26 : (isBullet ? 0.11 : 0.2);
+          const radius = b.weaponId === 'heavy_ball' ? 0.25 : (isBullet ? 0.11 : 0.2);
           const sphere = new THREE.Mesh(
             new THREE.SphereGeometry(radius, 12, 12),
             new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
@@ -1806,7 +1806,7 @@
 
       socket.emit('throwBall', {
         x: me.x + dir.x * 0.75,
-        y: me.eyeHeight + dir.y * 0.3,
+        y: Math.min(5.7, me.eyeHeight + dir.y * 0.3),
         z: me.z + dir.z * 0.75,
         vx: dir.x * speed,
         vy: dir.y * speed + vyBoost,
