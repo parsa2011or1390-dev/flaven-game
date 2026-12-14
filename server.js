@@ -254,7 +254,6 @@ function finishReloadIfReady(p, now) {
   syncPlayerEconomy(p);
 }
 
-// برخورد با دیوارهای ۴ طرف سالن و دیوارهای ۳ طرف هر سنگر را همراه با نرمال و نقطه اصلاح برمی‌گرداند
 function detectWallCollision(x, y, z, radius) {
   const roomInner = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5;
   const roomLimit = roomInner - radius;
@@ -294,7 +293,6 @@ function detectWallCollision(x, y, z, radius) {
     let pushLz = 0;
     let minPen = Infinity;
 
-    // دیوار جلویی سنگر در lz = -half
     const frontMinX = -(half + halfWallT + radius);
     const frontMaxX = half + halfWallT + radius;
     const frontMinZ = -half - halfWallT - radius;
@@ -317,7 +315,6 @@ function detectWallCollision(x, y, z, radius) {
       }
     }
 
-    // دیوار چپ سنگر در lx = -half
     const leftMinX = -half - halfWallT - radius;
     const leftMaxX = -half + halfWallT + radius;
     const leftMinZ = -half - halfWallT - radius;
@@ -341,7 +338,6 @@ function detectWallCollision(x, y, z, radius) {
       }
     }
 
-    // دیوار راست سنگر در lx = +half
     const rightMinX = half - halfWallT - radius;
     const rightMaxX = half + halfWallT + radius;
     const rightMinZ = -half - halfWallT - radius;
@@ -392,7 +388,6 @@ function reflectProjectile(proj, nx, ny, nz, restitutionScale) {
     proj.vy -= (1 + rest) * vn * ny;
     proj.vz -= (1 + rest) * vn * nz;
 
-    // چرخش ناشی از برخورد به سطح
     proj.omegaX += (Math.random() - 0.5) * 6 + nz * 4;
     proj.omegaY += (Math.random() - 0.5) * 5;
     proj.omegaZ += (Math.random() - 0.5) * 6 - nx * 4;
@@ -825,7 +820,6 @@ setInterval(() => {
 
     for (let step = 0; step < SUBSTEPS; step++) {
       proj.vy -= proj.gravity * subDt;
-      // مقاومت هوای بسیار ملایم برای پرتابه‌های توپ
       if (proj.kind === 'ball') {
         const drag = Math.max(0, 1 - 0.14 * subDt);
         proj.vx *= drag;
@@ -836,7 +830,6 @@ setInterval(() => {
       proj.y += proj.vy * subDt;
       proj.z += proj.vz * subDt;
 
-      // برخورد به سقف
       if (proj.y + proj.radius >= CEILING_HEIGHT) {
         proj.y = CEILING_HEIGHT - proj.radius;
         if (proj.kind === 'ball') {
@@ -848,7 +841,6 @@ setInterval(() => {
         }
       }
 
-      // برخورد به دیوارهای سالن یا سنگرها
       const hitWall = detectWallCollision(proj.x, proj.y, proj.z, proj.radius);
       if (hitWall) {
         if (proj.kind === 'ball') {
@@ -862,7 +854,6 @@ setInterval(() => {
         }
       }
 
-      // برخورد به کف سالن و پرش / قل خوردن
       if (proj.y - proj.radius <= 0) {
         proj.y = proj.radius;
         if (proj.kind === 'ball') {
@@ -872,7 +863,6 @@ setInterval(() => {
             proj.vz *= 0.86;
             proj.bounces += 1;
           } else {
-            // قل خوردن روی زمین تا ایستادن کامل
             proj.vy = 0;
             const horizSpeed = Math.hypot(proj.vx, proj.vz);
             if (horizSpeed > 0.05) {
@@ -880,7 +870,6 @@ setInterval(() => {
               const factor = (horizSpeed - decel) / horizSpeed;
               proj.vx *= factor;
               proj.vz *= factor;
-              // همگام‌سازی چرخش غلتشی با حرکت افقی
               proj.omegaX = proj.vz / proj.radius;
               proj.omegaZ = -proj.vx / proj.radius;
             } else {
@@ -899,12 +888,10 @@ setInterval(() => {
         }
       }
 
-      // به‌روزرسانی زاویه چرخش توپ
       proj.rotX += proj.omegaX * subDt;
       proj.rotY += proj.omegaY * subDt;
       proj.rotZ += proj.omegaZ * subDt;
 
-      // بررسی برخورد با بازیکنان در هر زیرگام
       if (proj.kind === 'gun') {
         let hitGunPlayer = false;
         for (const target of players.values()) {
