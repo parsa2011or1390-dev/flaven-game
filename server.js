@@ -35,10 +35,11 @@ const WEAPONS = {
     price: 5,
     toleranceRadius: 0.78,
     cooldownMs: 320,
-    speed: 18,
-    gravity: 16,
+    speed: 19,
+    gravity: 16.5,
     radius: 0.2,
-    restitution: 0.74
+    restitution: 0.76,
+    rollingFriction: 1.8
   },
   heavy_ball: {
     id: 'heavy_ball',
@@ -49,10 +50,11 @@ const WEAPONS = {
     price: 15,
     toleranceRadius: 1.05,
     cooldownMs: 480,
-    speed: 14.5,
-    gravity: 21,
+    speed: 15.5,
+    gravity: 22,
     radius: 0.25,
-    restitution: 0.58
+    restitution: 0.62,
+    rollingFriction: 2.6
   },
   pistol: {
     id: 'pistol',
@@ -252,12 +254,22 @@ function finishReloadIfReady(p, now) {
   syncPlayerEconomy(p);
 }
 
-function detectObstacleNormal(x, y, z, radius) {
-  const roomLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - radius;
-  if (x >= roomLimit) return { nx: -1, ny: 0, nz: 0 };
-  if (x <= -roomLimit) return { nx: 1, ny: 0, nz: 0 };
-  if (z >= roomLimit) return { nx: 0, ny: 0, nz: -1 };
-  if (z <= -roomLimit) return { nx: 0, ny: 0, nz: 1 };
+// برخورد با دیوارهای ۴ طرف سالن و دیوارهای ۳ طرف هر سنگر را همراه با نرمال و نقطه اصلاح برمی‌گرداند
+function detectWallCollision(x, y, z, radius) {
+  const roomInner = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5;
+  const roomLimit = roomInner - radius;
+  if (x >= roomLimit) {
+    return { nx: -1, ny: 0, nz: 0, pushX: roomLimit - x, pushZ: 0 };
+  }
+  if (x <= -roomLimit) {
+    return { nx: 1, ny: 0, nz: 0, pushX: -roomLimit - x, pushZ: 0 };
+  }
+  if (z >= roomLimit) {
+    return { nx: 0, ny: 0, nz: -1, pushX: 0, pushZ: roomLimit - z };
+  }
+  if (z <= -roomLimit) {
+    return { nx: 0, ny: 0, nz: 1, pushX: 0, pushZ: -roomLimit - z };
+  }
 
   if (y + radius < 0 || y - radius > BUNKER_WALL_HEIGHT) return null;
 
@@ -278,65 +290,112 @@ function detectObstacleNormal(x, y, z, radius) {
 
     let localNx = 0;
     let localNz = 0;
+    let pushLx = 0;
+    let pushLz = 0;
     let minPen = Infinity;
 
+    // دیوار جلویی سنگر در lz = -half
     const frontMinX = -(half + halfWallT + radius);
     const frontMaxX = half + halfWallT + radius;
     const frontMinZ = -half - halfWallT - radius;
     const frontMaxZ = -half + halfWallT + radius;
     if (lx >= frontMinX && lx <= frontMaxX && lz >= frontMinZ && lz <= frontMaxZ) {
-      const pen = Math.min(lz - frontMinZ, frontMaxZ - lz, lx - frontMinX, frontMaxX - lx);
+      const dToMinZ = lz - frontMinZ;
+      const dToMaxZ = frontMaxZ - lz;
+      const pen = Math.min(dToMinZ, dToMaxZ);
       if (pen < minPen) {
         minPen = pen;
-        localNx = 0;
-        localNz = lz < -half ? -1 : 1;
+        if (dToMinZ < dToMaxZ) {
+          localNx = 0;
+          localNz = -1;
+          pushLz = -dToMinZ - 0.005;
+        } else {
+          localNx = 0;
+          localNz = 1;
+          pushLz = dToMaxZ + 0.005;
+        }
       }
     }
 
+    // دیوار چپ سنگر در lx = -half
     const leftMinX = -half - halfWallT - radius;
     const leftMaxX = -half + halfWallT + radius;
     const leftMinZ = -half - halfWallT - radius;
     const leftMaxZ = half + halfWallT + radius;
     if (lx >= leftMinX && lx <= leftMaxX && lz >= leftMinZ && lz <= leftMaxZ) {
-      const pen = Math.min(lx - leftMinX, leftMaxX - lx, lz - leftMinZ, leftMaxZ - lz);
+      const dToMinX = lx - leftMinX;
+      const dToMaxX = leftMaxX - lx;
+      const pen = Math.min(dToMinX, dToMaxX);
       if (pen < minPen) {
         minPen = pen;
-        localNx = lx < -half ? -1 : 1;
-        localNz = 0;
+        pushLz = 0;
+        if (dToMinX < dToMaxX) {
+          localNx = -1;
+          localNz = 0;
+          pushLx = -dToMinX - 0.005;
+        } else {
+          localNx = 1;
+          localNz = 0;
+          pushLx = dToMaxX + 0.005;
+        }
       }
     }
 
+    // دیوار راست سنگر در lx = +half
     const rightMinX = half - halfWallT - radius;
     const rightMaxX = half + halfWallT + radius;
     const rightMinZ = -half - halfWallT - radius;
     const rightMaxZ = half + halfWallT + radius;
     if (lx >= rightMinX && lx <= rightMaxX && lz >= rightMinZ && lz <= rightMaxZ) {
-      const pen = Math.min(lx - rightMinX, rightMaxX - lx, lz - rightMinZ, rightMaxZ - lz);
+      const dToMinX = lx - rightMinX;
+      const dToMaxX = rightMaxX - lx;
+      const pen = Math.min(dToMinX, dToMaxX);
       if (pen < minPen) {
         minPen = pen;
-        localNx = lx < half ? -1 : 1;
-        localNz = 0;
+        pushLz = 0;
+        if (dToMinX < dToMaxX) {
+          localNx = -1;
+          localNz = 0;
+          pushLx = -dToMinX - 0.005;
+        } else {
+          localNx = 1;
+          localNz = 0;
+          pushLx = dToMaxX + 0.005;
+        }
       }
     }
 
     if (minPen < Infinity) {
       const worldNx = localNx * c + localNz * s;
       const worldNz = -localNx * s + localNz * c;
+      const worldPushX = pushLx * c + pushLz * s;
+      const worldPushZ = -pushLx * s + pushLz * c;
       const len = Math.hypot(worldNx, worldNz) || 1;
-      return { nx: worldNx / len, ny: 0, nz: worldNz / len };
+      return {
+        nx: worldNx / len,
+        ny: 0,
+        nz: worldNz / len,
+        pushX: worldPushX,
+        pushZ: worldPushZ
+      };
     }
   }
 
   return null;
 }
 
-function reflectVelocity(proj, nx, ny, nz, bounceScale) {
+function reflectProjectile(proj, nx, ny, nz, restitutionScale) {
   const vn = proj.vx * nx + proj.vy * ny + proj.vz * nz;
   if (vn < 0) {
-    const rest = (proj.restitution ?? 0.72) * bounceScale;
+    const rest = Math.max(0.2, Math.min(0.95, (proj.restitution ?? 0.74) * restitutionScale));
     proj.vx -= (1 + rest) * vn * nx;
     proj.vy -= (1 + rest) * vn * ny;
     proj.vz -= (1 + rest) * vn * nz;
+
+    // چرخش ناشی از برخورد به سطح
+    proj.omegaX += (Math.random() - 0.5) * 6 + nz * 4;
+    proj.omegaY += (Math.random() - 0.5) * 5;
+    proj.omegaZ += (Math.random() - 0.5) * 6 - nx * 4;
   }
 }
 
@@ -658,7 +717,8 @@ io.on('connection', (socket) => {
       hitRadius: w.hitRadius || 0.44,
       radius: w.radius || 0.2,
       gravity: w.gravity,
-      restitution: w.restitution || 0.72,
+      restitution: w.restitution || 0.74,
+      rollingFriction: w.rollingFriction || 2.0,
       bounces: 0,
       x: startX,
       y: startY,
@@ -666,6 +726,12 @@ io.on('connection', (socket) => {
       vx,
       vy,
       vz,
+      rotX: 0,
+      rotY: 0,
+      rotZ: 0,
+      omegaX: (Math.random() - 0.5) * 8,
+      omegaY: (Math.random() - 0.5) * 6,
+      omegaZ: (Math.random() - 0.5) * 8,
       createdAt: now,
       hitPlayers: new Set()
     });
@@ -711,6 +777,8 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const now = Date.now();
   const dt = 0.05;
+  const SUBSTEPS = 4;
+  const subDt = dt / SUBSTEPS;
 
   for (const p of players.values()) {
     finishReloadIfReady(p, now);
@@ -752,91 +820,140 @@ setInterval(() => {
   }
 
   for (const [id, proj] of projectiles.entries()) {
-    const startX = proj.x;
-    const startY = proj.y;
-    const startZ = proj.z;
-
-    proj.vy -= proj.gravity * dt;
-    const targetX = startX + proj.vx * dt;
-    const targetY = startY + proj.vy * dt;
-    const targetZ = startZ + proj.vz * dt;
-
-    const dist = Math.hypot(targetX - startX, targetY - startY, targetZ - startZ);
-    const steps = Math.max(1, Math.min(12, Math.ceil(dist / 0.14)));
-
-    let curX = startX;
-    let curY = startY;
-    let curZ = startZ;
     let gunHitObstacle = false;
     let ballSettledOnGround = false;
 
-    for (let s = 1; s <= steps; s++) {
-      const t = s / steps;
-      const sx = startX + (targetX - startX) * t;
-      let sy = startY + (targetY - startY) * t;
-      const sz = startZ + (targetZ - startZ) * t;
+    for (let step = 0; step < SUBSTEPS; step++) {
+      proj.vy -= proj.gravity * subDt;
+      // مقاومت هوای بسیار ملایم برای پرتابه‌های توپ
+      if (proj.kind === 'ball') {
+        const drag = Math.max(0, 1 - 0.14 * subDt);
+        proj.vx *= drag;
+        proj.vz *= drag;
+      }
 
-      if (sy + proj.radius >= CEILING_HEIGHT) {
-        sy = CEILING_HEIGHT - proj.radius;
+      proj.x += proj.vx * subDt;
+      proj.y += proj.vy * subDt;
+      proj.z += proj.vz * subDt;
+
+      // برخورد به سقف
+      if (proj.y + proj.radius >= CEILING_HEIGHT) {
+        proj.y = CEILING_HEIGHT - proj.radius;
         if (proj.kind === 'ball') {
-          reflectVelocity(proj, 0, -1, 0, 0.85);
+          reflectProjectile(proj, 0, -1, 0, 0.86);
           proj.bounces += 1;
         } else {
           gunHitObstacle = true;
-          curX = sx;
-          curY = sy;
-          curZ = sz;
           break;
         }
       }
 
-      const obsNormal = detectObstacleNormal(sx, sy, sz, proj.radius);
-      if (obsNormal) {
+      // برخورد به دیوارهای سالن یا سنگرها
+      const hitWall = detectWallCollision(proj.x, proj.y, proj.z, proj.radius);
+      if (hitWall) {
         if (proj.kind === 'ball') {
-          reflectVelocity(proj, obsNormal.nx, obsNormal.ny, obsNormal.nz, 0.9);
+          proj.x += hitWall.pushX;
+          proj.z += hitWall.pushZ;
+          reflectProjectile(proj, hitWall.nx, hitWall.ny, hitWall.nz, 0.92);
           proj.bounces += 1;
-          curX = curX + obsNormal.nx * 0.06;
-          curY = sy;
-          curZ = curZ + obsNormal.nz * 0.06;
-          continue;
         } else {
           gunHitObstacle = true;
-          curX = sx;
-          curY = sy;
-          curZ = sz;
           break;
         }
       }
 
-      if (sy - proj.radius <= 0) {
-        curX = sx;
-        curY = proj.radius;
-        curZ = sz;
+      // برخورد به کف سالن و پرش / قل خوردن
+      if (proj.y - proj.radius <= 0) {
+        proj.y = proj.radius;
         if (proj.kind === 'ball') {
-          reflectVelocity(proj, 0, 1, 0, 0.88);
-          proj.vx *= 0.82;
-          proj.vz *= 0.82;
-          proj.bounces += 1;
-          const speedAfterBounce = Math.hypot(proj.vx, proj.vy, proj.vz);
-          if (speedAfterBounce < 2.3 || proj.bounces >= 12) {
-            ballSettledOnGround = true;
+          if (proj.vy < -1.8) {
+            reflectProjectile(proj, 0, 1, 0, 0.88);
+            proj.vx *= 0.86;
+            proj.vz *= 0.86;
+            proj.bounces += 1;
+          } else {
+            // قل خوردن روی زمین تا ایستادن کامل
+            proj.vy = 0;
+            const horizSpeed = Math.hypot(proj.vx, proj.vz);
+            if (horizSpeed > 0.05) {
+              const decel = Math.min(horizSpeed, proj.rollingFriction * subDt);
+              const factor = (horizSpeed - decel) / horizSpeed;
+              proj.vx *= factor;
+              proj.vz *= factor;
+              // همگام‌سازی چرخش غلتشی با حرکت افقی
+              proj.omegaX = proj.vz / proj.radius;
+              proj.omegaZ = -proj.vx / proj.radius;
+            } else {
+              proj.vx = 0;
+              proj.vz = 0;
+              proj.omegaX = 0;
+              proj.omegaY = 0;
+              proj.omegaZ = 0;
+              ballSettledOnGround = true;
+              break;
+            }
+          }
+        } else {
+          gunHitObstacle = true;
+          break;
+        }
+      }
+
+      // به‌روزرسانی زاویه چرخش توپ
+      proj.rotX += proj.omegaX * subDt;
+      proj.rotY += proj.omegaY * subDt;
+      proj.rotZ += proj.omegaZ * subDt;
+
+      // بررسی برخورد با بازیکنان در هر زیرگام
+      if (proj.kind === 'gun') {
+        let hitGunPlayer = false;
+        for (const target of players.values()) {
+          if (!target.alive || target.id === proj.ownerId || proj.hitPlayers.has(target.id)) continue;
+          const bodyTop = 1.65 * (1 - (target.crouchRatio || 0) * 0.42);
+          const bodyCenterY = bodyTop * 0.5;
+          const horizDist = Math.hypot(proj.x - target.x, proj.z - target.z);
+          const vertDist = Math.abs(proj.y - bodyCenterY);
+          if (horizDist <= proj.hitRadius && vertDist <= (bodyTop * 0.5 + 0.2)) {
+            proj.hitPlayers.add(target.id);
+            const wasAlive = target.alive;
+            target.hp = Math.max(0, target.hp - proj.damage);
+            const attacker = players.get(proj.ownerId);
+            if (attacker) awardCoins(attacker, 2);
+            io.emit('playerHit', {
+              targetId: target.id,
+              attackerId: proj.ownerId,
+              hp: target.hp,
+              weaponId: proj.weaponId
+            });
+            if (target.hp <= 0 && wasAlive) {
+              target.alive = false;
+              target.respawnAt = now + 3000;
+              if (attacker) {
+                const lastKillAt = attacker.recentKills.get(target.id) || 0;
+                const killReward = now - lastKillAt < 12000 ? 6 : 18;
+                attacker.recentKills.set(target.id, now);
+                awardCoins(attacker, killReward);
+                io.emit('playerKill', {
+                  killerId: attacker.id,
+                  killerName: attacker.name,
+                  victimId: target.id,
+                  victimName: target.name
+                });
+              }
+            }
+            hitGunPlayer = true;
             break;
           }
-          continue;
-        } else {
-          gunHitObstacle = true;
+        }
+        if (hitGunPlayer) {
+          projectiles.delete(id);
+          gunHitObstacle = false;
           break;
         }
       }
-
-      curX = sx;
-      curY = sy;
-      curZ = sz;
     }
 
-    proj.x = curX;
-    proj.y = curY;
-    proj.z = curZ;
+    if (!projectiles.has(id)) continue;
 
     if (gunHitObstacle) {
       projectiles.delete(id);
@@ -849,65 +966,51 @@ setInterval(() => {
       continue;
     }
 
-    let hitPlayer = false;
-    for (const target of players.values()) {
-      if (!target.alive || target.id === proj.ownerId || proj.hitPlayers.has(target.id)) continue;
+    if (proj.kind === 'ball') {
+      for (const target of players.values()) {
+        if (!target.alive || target.id === proj.ownerId || proj.hitPlayers.has(target.id)) continue;
 
-      const bodyTop = 1.65 * (1 - (target.crouchRatio || 0) * 0.42);
-      const bodyCenterY = bodyTop * 0.5;
-      const horizDist = Math.hypot(proj.x - target.x, proj.z - target.z);
-      const vertDist = Math.abs(proj.y - bodyCenterY);
+        const bodyTop = 1.65 * (1 - (target.crouchRatio || 0) * 0.42);
+        const horizDist = Math.hypot(proj.x - target.x, proj.z - target.z);
+        const isHit = horizDist <= proj.toleranceRadius && proj.y >= -0.1 && proj.y <= bodyTop + 0.5;
 
-      let isHit = false;
-      if (proj.kind === 'ball') {
-        isHit = horizDist <= proj.toleranceRadius && proj.y >= -0.1 && proj.y <= bodyTop + 0.5;
-      } else {
-        isHit = horizDist <= proj.hitRadius && vertDist <= (bodyTop * 0.5 + 0.2);
-      }
+        if (isHit) {
+          proj.hitPlayers.add(target.id);
+          const wasAlive = target.alive;
+          target.hp = Math.max(0, target.hp - proj.damage);
 
-      if (isHit) {
-        proj.hitPlayers.add(target.id);
-        const wasAlive = target.alive;
-        target.hp = Math.max(0, target.hp - proj.damage);
+          const attacker = players.get(proj.ownerId);
+          if (attacker) awardCoins(attacker, 2);
 
-        const attacker = players.get(proj.ownerId);
-        if (attacker) {
-          awardCoins(attacker, 2);
-        }
+          io.emit('playerHit', {
+            targetId: target.id,
+            attackerId: proj.ownerId,
+            hp: target.hp,
+            weaponId: proj.weaponId
+          });
 
-        io.emit('playerHit', {
-          targetId: target.id,
-          attackerId: proj.ownerId,
-          hp: target.hp,
-          weaponId: proj.weaponId
-        });
-
-        if (target.hp <= 0 && wasAlive) {
-          target.alive = false;
-          target.respawnAt = now + 3000;
-          if (attacker) {
-            const lastKillAt = attacker.recentKills.get(target.id) || 0;
-            const killReward = now - lastKillAt < 12000 ? 6 : 18;
-            attacker.recentKills.set(target.id, now);
-            awardCoins(attacker, killReward);
-            io.emit('playerKill', {
-              killerId: attacker.id,
-              killerName: attacker.name,
-              victimId: target.id,
-              victimName: target.name
-            });
+          if (target.hp <= 0 && wasAlive) {
+            target.alive = false;
+            target.respawnAt = now + 3000;
+            if (attacker) {
+              const lastKillAt = attacker.recentKills.get(target.id) || 0;
+              const killReward = now - lastKillAt < 12000 ? 6 : 18;
+              attacker.recentKills.set(target.id, now);
+              awardCoins(attacker, killReward);
+              io.emit('playerKill', {
+                killerId: attacker.id,
+                killerName: attacker.name,
+                victimId: target.id,
+                victimName: target.name
+              });
+            }
           }
-        }
-
-        if (proj.kind === 'gun') {
-          hitPlayer = true;
-          break;
         }
       }
     }
 
-    const expired = now - proj.createdAt > 5500;
-    if (hitPlayer || expired) {
+    const expired = now - proj.createdAt > 7500;
+    if (expired) {
       if (proj.kind === 'ball') {
         spawnGroundBall(proj.weaponId, proj.x, proj.z);
       }
@@ -939,6 +1042,9 @@ setInterval(() => {
     x: pr.x,
     y: pr.y,
     z: pr.z,
+    rotX: pr.rotX,
+    rotY: pr.rotY,
+    rotZ: pr.rotZ,
     weaponId: pr.weaponId
   }));
 
