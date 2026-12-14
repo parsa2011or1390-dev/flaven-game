@@ -42,7 +42,7 @@
       display: flex;
       flex-direction: column;
       gap: 5px;
-      min-width: 152px;
+      min-width: 156px;
     }
     #controls-top {
       top: 14px;
@@ -83,6 +83,28 @@
       margin: -2px 0 0 -2px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.8);
+    }
+    #power-meter {
+      position: fixed;
+      top: calc(50% + 22px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 116px;
+      height: 8px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(226, 232, 240, 0.35);
+      border-radius: 999px;
+      overflow: hidden;
+      display: none;
+      z-index: 11;
+      pointer-events: none;
+    }
+    #power-meter.active { display: block; }
+    #power-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #22c55e, #eab308, #ef4444);
+      transition: width 0.03s linear;
     }
     #msg {
       position: fixed;
@@ -396,7 +418,8 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">1-6 سلاح • B بازار • E برداشتن توپ • R ریلود • Shift+WASD دویدن • F چراغ</div>
+  <div id="power-meter"><div id="power-fill"></div></div>
+  <div id="msg">نگه‌دار: شارژ توپ/تیرکمون یا رگبار • B بازار • E برداشتن • R ریلود • F چراغ</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -438,6 +461,8 @@
     const ammoEl = document.getElementById('ammo-val');
     const killsEl = document.getElementById('kills-val');
     const crouchEl = document.getElementById('crouch-val');
+    const powerMeterEl = document.getElementById('power-meter');
+    const powerFillEl = document.getElementById('power-fill');
     const msgEl = document.getElementById('msg');
     const sensBtn = document.getElementById('sens-btn');
     const shopOpenBtn = document.getElementById('shop-open-btn');
@@ -469,6 +494,11 @@
       reloadingUntil: 0
     };
 
+    const triggerHold = {
+      active: false,
+      startedAt: 0
+    };
+
     function getWeaponById(id) {
       return weaponsCatalog.find((w) => w.id === id) || null;
     }
@@ -478,6 +508,12 @@
       if (w.kind === 'ball') return econ.ballCounts[w.id] || 0;
       const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
       return st.mag + st.reserve;
+    }
+
+    function getCurrentChargeRatio(w) {
+      if (!w || !w.chargeable || !triggerHold.active) return 0;
+      const elapsed = performance.now() - triggerHold.startedAt;
+      return Math.max(0, Math.min(1, elapsed / 950));
     }
 
     function updateEconomyHud() {
@@ -521,9 +557,18 @@
 
         const info = document.createElement('div');
         info.className = 'shop-info';
-        const hitNote = isBall
-          ? `پرتابیِ تک‌تایی، قل‌خور و برگشتی • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`
-          : 'فقط برخورد دقیق با بدن';
+        let hitNote = 'فقط برخورد دقیق با بدن';
+        if (isBall) {
+          hitNote = `نگه‌دار برای شارژ قدرت • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`;
+        } else if (w.id === 'bow') {
+          hitNote = 'نگه‌دار برای کشیدن زه و افزایش قدرت/سرعت پیکان';
+        } else if (w.id === 'shotgun') {
+          hitNote = 'قوی در فاصله نزدیک (۴۵) و کاهش منصفانه آسیب در فاصله دور';
+        } else if (w.id === 'm4') {
+          hitNote = 'نگه‌دار برای رگبار سریع و متعادل';
+        } else if (w.id === 'pistol') {
+          hitNote = 'نگه‌دار برای شلیک متوالی کنترل‌شده';
+        }
 
         info.innerHTML = `
           <div><strong>[${w.slot}] ${w.name}</strong> — دمیج: <strong>${w.damage}</strong></div>
@@ -609,6 +654,7 @@
 
     function openShop() {
       if (!me.joined || !me.alive) return;
+      triggerHold.active = false;
       keys.clear();
       if (document.pointerLockElement === renderer.domElement) {
         document.exitPointerLock?.();
@@ -689,42 +735,139 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
+    // دست اول‌شخص باریک‌تر و بالاتر برای دید بازتر و حس اکشن مشابه COD
     const fpRig = new THREE.Group();
     camera.add(fpRig);
 
     const fpArmPivot = new THREE.Group();
-    fpArmPivot.position.set(0.32, -0.31, -0.4);
-    fpArmPivot.rotation.set(0.38, -0.2, 0.08);
+    fpArmPivot.position.set(0.28, -0.21, -0.34);
+    fpArmPivot.rotation.set(0.28, -0.14, 0.05);
     fpRig.add(fpArmPivot);
 
     const fpSkinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
     const fpSleeveMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
-    const fpGunMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.4 });
+    const fpGunDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.65 });
+    const fpGunSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.72 });
     const fpMagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+    const fpWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
 
-    const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.09), fpSleeveMat);
-    fpUpperArm.position.set(0, -0.03, 0.03);
+    const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.24, 0.058), fpSleeveMat);
+    fpUpperArm.position.set(0, -0.02, 0.04);
     fpArmPivot.add(fpUpperArm);
 
-    const fpLowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.22, 0.082), fpSkinMat);
-    fpLowerArm.position.set(0, -0.22, -0.02);
+    const fpLowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.19, 0.052), fpSkinMat);
+    fpLowerArm.position.set(0, -0.17, -0.02);
     fpArmPivot.add(fpLowerArm);
 
     const fpHeldBall = new THREE.Mesh(
-      new THREE.SphereGeometry(0.095, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+      new THREE.SphereGeometry(0.088, 14, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.32 })
     );
-    fpHeldBall.position.set(-0.015, -0.3, -0.085);
+    fpHeldBall.position.set(-0.02, -0.22, -0.12);
     fpArmPivot.add(fpHeldBall);
 
-    const fpGunGroup = new THREE.Group();
-    fpGunGroup.position.set(-0.02, -0.31, -0.14);
-    const fpGunBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.1, 0.28), fpGunMat);
-    fpGunGroup.add(fpGunBody);
-    const fpGunMag = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.13, 0.07), fpMagMat);
-    fpGunMag.position.set(0, -0.09, -0.02);
-    fpGunGroup.add(fpGunMag);
-    fpArmPivot.add(fpGunGroup);
+    // گروه سلاح‌ها که روی دست قرار می‌گیرد و بسته به سلاح فعال تغییر شکل می‌دهد
+    const fpWeaponRoot = new THREE.Group();
+    fpWeaponRoot.position.set(-0.03, -0.22, -0.18);
+    fpArmPivot.add(fpWeaponRoot);
+
+    // ۱. مدل کلت (Pistol)
+    const fpPistolGroup = new THREE.Group();
+    const pistolSlide = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.2), fpGunDarkMat);
+    pistolSlide.position.set(0, 0.02, -0.03);
+    fpPistolGroup.add(pistolSlide);
+    const pistolGrip = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.1, 0.055), fpGunSteelMat);
+    pistolGrip.position.set(0, -0.04, 0.03);
+    pistolGrip.rotation.x = 0.24;
+    fpPistolGroup.add(pistolGrip);
+    const pistolMag = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.085, 0.044), fpMagMat);
+    pistolMag.position.set(0, -0.045, 0.032);
+    pistolMag.rotation.x = 0.24;
+    fpPistolGroup.add(pistolMag);
+    fpWeaponRoot.add(fpPistolGroup);
+
+    // ۲. مدل رگباری M4
+    const fpM4Group = new THREE.Group();
+    const m4Receiver = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.066, 0.24), fpGunDarkMat);
+    fpM4Group.add(m4Receiver);
+    const m4Handguard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 0.22), fpGunSteelMat);
+    m4Handguard.position.set(0, 0.005, -0.22);
+    fpM4Group.add(m4Handguard);
+    const m4Barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 10), fpGunDarkMat);
+    m4Barrel.rotation.x = Math.PI / 2;
+    m4Barrel.position.set(0, 0.008, -0.37);
+    fpM4Group.add(m4Barrel);
+    const m4Stock = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.085, 0.14), fpGunDarkMat);
+    m4Stock.position.set(0, -0.015, 0.18);
+    fpM4Group.add(m4Stock);
+    const m4Sight = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.026, 0.06), fpGunSteelMat);
+    m4Sight.position.set(0, 0.045, -0.02);
+    fpM4Group.add(m4Sight);
+    const m4Mag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.125, 0.058), fpMagMat);
+    m4Mag.position.set(0, -0.085, -0.04);
+    m4Mag.rotation.x = -0.18;
+    fpM4Group.add(m4Mag);
+    fpWeaponRoot.add(fpM4Group);
+
+    // ۳. مدل شاتگان (Shotgun)
+    const fpShotgunGroup = new THREE.Group();
+    const sgBody = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.072, 0.26), fpWoodMat);
+    fpShotgunGroup.add(sgBody);
+    const sgBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 12), fpGunDarkMat);
+    sgBarrel.rotation.x = Math.PI / 2;
+    sgBarrel.position.set(0, 0.018, -0.28);
+    fpShotgunGroup.add(sgBarrel);
+    const sgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.32, 10), fpGunSteelMat);
+    sgTube.rotation.x = Math.PI / 2;
+    sgTube.position.set(0, -0.008, -0.26);
+    fpShotgunGroup.add(sgTube);
+    const sgPump = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.052, 0.14), fpWoodMat);
+    sgPump.position.set(0, -0.01, -0.24);
+    fpShotgunGroup.add(sgPump);
+    fpWeaponRoot.add(fpShotgunGroup);
+
+    // ۴. مدل تیرکمون (Bow) با زه متحرک و پیکان
+    const fpBowGroup = new THREE.Group();
+    fpBowGroup.position.set(-0.02, 0.0, -0.14);
+    const bowRiser = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.042), fpWoodMat);
+    fpBowGroup.add(bowRiser);
+    const bowUpperLimb = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.24, 0.028), fpWoodMat);
+    bowUpperLimb.position.set(0, 0.21, -0.045);
+    bowUpperLimb.rotation.x = 0.38;
+    fpBowGroup.add(bowUpperLimb);
+    const bowLowerLimb = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.24, 0.028), fpWoodMat);
+    bowLowerLimb.position.set(0, -0.21, -0.045);
+    bowLowerLimb.rotation.x = -0.38;
+    fpBowGroup.add(bowLowerLimb);
+
+    const bowStringMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    const bowStringGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.31, -0.085),
+      new THREE.Vector3(0, 0, -0.085),
+      new THREE.Vector3(0, -0.31, -0.085)
+    ]);
+    const bowStringLine = new THREE.Line(bowStringGeo, bowStringMat);
+    fpBowGroup.add(bowStringLine);
+
+    const bowArrowGroup = new THREE.Group();
+    bowArrowGroup.position.set(0, 0, -0.085);
+    const arrowShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.42, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.4 })
+    );
+    arrowShaft.rotation.x = Math.PI / 2;
+    arrowShaft.position.z = -0.12;
+    bowArrowGroup.add(arrowShaft);
+    const arrowTip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.022, 0.065, 8),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 })
+    );
+    arrowTip.rotation.x = -Math.PI / 2;
+    arrowTip.position.z = -0.35;
+    bowArrowGroup.add(arrowTip);
+    fpBowGroup.add(bowArrowGroup);
+
+    fpWeaponRoot.add(fpBowGroup);
 
     let fpSwingProgress = 0;
 
@@ -764,13 +907,35 @@
       if (isBall) {
         if (w.id === 'heavy_ball') {
           fpHeldBall.material.color.setHex(0xf97316);
-          fpHeldBall.scale.setScalar(1.25);
+          fpHeldBall.scale.setScalar(1.22);
         } else {
           fpHeldBall.material.color.setHex(0xfacc15);
           fpHeldBall.scale.setScalar(1.0);
         }
       }
-      fpGunGroup.visible = Boolean(isGun);
+
+      fpPistolGroup.visible = Boolean(isGun && w.id === 'pistol');
+      fpM4Group.visible = Boolean(isGun && w.id === 'm4');
+      fpShotgunGroup.visible = Boolean(isGun && w.id === 'shotgun');
+      fpBowGroup.visible = Boolean(isGun && w.id === 'bow');
+
+      const chargeRatio = getCurrentChargeRatio(w);
+      if (triggerHold.active && w && w.chargeable) {
+        powerMeterEl.classList.add('active');
+        powerFillEl.style.width = `${Math.round(chargeRatio * 100)}%`;
+      } else {
+        powerMeterEl.classList.remove('active');
+        powerFillEl.style.width = '0%';
+      }
+
+      // کشش زه و پیکان تیرکمون در زمان شارژ
+      if (fpBowGroup.visible) {
+        const pullBack = chargeRatio * 0.16;
+        bowArrowGroup.position.z = -0.085 + pullBack;
+        const posAttr = bowStringLine.geometry.getAttribute('position');
+        posAttr.setXYZ(1, 0, 0, -0.085 + pullBack);
+        posAttr.needsUpdate = true;
+      }
 
       let mcSwingX = 0;
       let mcSwingY = 0;
@@ -780,7 +945,7 @@
       let mcRotZ = 0;
 
       if (fpSwingProgress > 0) {
-        fpSwingProgress += dt * 4.5;
+        fpSwingProgress += dt * 5.2;
         if (fpSwingProgress >= 1) {
           fpSwingProgress = 0;
         } else {
@@ -788,13 +953,26 @@
           const wave = Math.sin(p * Math.PI);
           const sharpDown = Math.sin(Math.pow(p, 0.65) * Math.PI);
 
-          mcSwingX = -sharpDown * 0.17;
-          mcSwingY = -wave * 0.09;
-          mcSwingZ = -sharpDown * 0.12;
-
-          mcRotX = -sharpDown * 0.68;
-          mcRotY = sharpDown * 0.52;
-          mcRotZ = sharpDown * 0.4;
+          if (w?.id === 'm4') {
+            mcSwingZ = sharpDown * 0.045;
+            mcRotX = sharpDown * 0.11;
+          } else if (w?.id === 'pistol') {
+            mcSwingZ = sharpDown * 0.06;
+            mcRotX = sharpDown * 0.18;
+          } else if (w?.id === 'shotgun') {
+            mcSwingZ = sharpDown * 0.11;
+            mcRotX = sharpDown * 0.28;
+          } else if (w?.id === 'bow') {
+            mcSwingZ = -sharpDown * 0.05;
+            mcRotX = -sharpDown * 0.08;
+          } else {
+            mcSwingX = -sharpDown * 0.15;
+            mcSwingY = -wave * 0.08;
+            mcSwingZ = -sharpDown * 0.11;
+            mcRotX = -sharpDown * 0.62;
+            mcRotY = sharpDown * 0.45;
+            mcRotZ = sharpDown * 0.34;
+          }
         }
       }
 
@@ -807,26 +985,28 @@
       if (isReloading) {
         const cycle = (now % 450) / 450;
         const dip = Math.sin(cycle * Math.PI);
-        reloadDropY = -0.14 * dip;
-        reloadTiltZ = -0.35 * dip;
-        magDropY = -0.07 * dip;
+        reloadDropY = -0.12 * dip;
+        reloadTiltZ = -0.32 * dip;
+        magDropY = -0.06 * dip;
       }
-      fpGunMag.position.y = -0.09 + magDropY;
+      fpM4Mag.position.y = -0.085 + magDropY;
+      pistolMag.position.y = -0.045 + magDropY * 0.6;
 
       const walkCycle = performance.now() * 0.009 * Math.max(0.2, moveSpeedRatio);
-      const bobX = moveSpeedRatio > 0.05 ? Math.cos(walkCycle * 0.5) * 0.016 * moveSpeedRatio : 0;
-      const bobY = moveSpeedRatio > 0.05 ? Math.abs(Math.sin(walkCycle)) * 0.02 * moveSpeedRatio : 0;
-      const crouchOffsetY = -crouchRatio * 0.05;
+      const bobX = moveSpeedRatio > 0.05 ? Math.cos(walkCycle * 0.5) * 0.013 * moveSpeedRatio : 0;
+      const bobY = moveSpeedRatio > 0.05 ? Math.abs(Math.sin(walkCycle)) * 0.016 * moveSpeedRatio : 0;
+      const crouchOffsetY = -crouchRatio * 0.04;
+      const chargePullOffset = w?.kind === 'ball' ? chargeRatio * 0.08 : 0;
 
       fpArmPivot.position.set(
-        0.32 + bobX + mcSwingX,
-        -0.31 - bobY + crouchOffsetY + mcSwingY + reloadDropY,
-        -0.4 + mcSwingZ
+        0.28 + bobX + mcSwingX,
+        -0.21 - bobY + crouchOffsetY + mcSwingY + reloadDropY,
+        -0.34 + mcSwingZ + chargePullOffset
       );
       fpArmPivot.rotation.set(
-        0.38 + crouchRatio * 0.1 + mcRotX,
-        -0.2 + mcRotY,
-        0.08 + mcRotZ + reloadTiltZ
+        0.28 + crouchRatio * 0.08 + mcRotX + (w?.kind === 'ball' ? chargeRatio * 0.14 : 0),
+        -0.14 + mcRotY,
+        0.05 + mcRotZ + reloadTiltZ
       );
     }
 
@@ -1337,6 +1517,7 @@
     const otherTargets = new Map();
     const ballMeshes = new Map();
     const groundBallMeshes = new Map();
+    const pendingLocalBalls = [];
 
     function resolveOtherPlayerCollisions(x, z) {
       let rx = x;
@@ -1493,7 +1674,7 @@
       heldItemMount.add(heldBallMesh);
 
       const heldGunMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.1, 0.26),
+        new THREE.BoxGeometry(0.08, 0.1, 0.28),
         new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 })
       );
       heldItemMount.add(heldGunMesh);
@@ -1599,43 +1780,150 @@
       if (ud.heldGunMesh) ud.heldGunMesh.visible = Boolean(w?.kind === 'gun');
     }
 
+    function createProjectileVisual(weaponId) {
+      const isArrow = weaponId === 'bow';
+      const isBullet = weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || isArrow;
+      const isHeavy = weaponId === 'heavy_ball';
+      const radius = isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2);
+      const mat = isHeavy
+        ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
+        : (isArrow
+            ? new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35 })
+            : (isBullet
+                ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
+                : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 })));
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 16, 16),
+        mat
+      );
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.y = 0.02;
+      scene.add(sphere);
+      scene.add(ring);
+      return { sphere, ring, radius };
+    }
+
+    function spawnOptimisticProjectile(weaponId, startPos, vel, gravity) {
+      const vis = createProjectileVisual(weaponId);
+      const localObj = {
+        ...vis,
+        weaponId,
+        x: startPos.x,
+        y: startPos.y,
+        z: startPos.z,
+        vx: vel.x,
+        vy: vel.y,
+        vz: vel.z,
+        gravity,
+        rotX: 0,
+        rotY: 0,
+        rotZ: 0,
+        omegaX: vel.z / vis.radius,
+        omegaY: 2.5,
+        omegaZ: -vel.x / vis.radius,
+        createdAt: performance.now()
+      };
+      pendingLocalBalls.push(localObj);
+    }
+
+    function stepOptimisticBalls(dt) {
+      const now = performance.now();
+      for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
+        const b = pendingLocalBalls[i];
+        if (now - b.createdAt > 450) {
+          scene.remove(b.sphere);
+          scene.remove(b.ring);
+          pendingLocalBalls.splice(i, 1);
+          continue;
+        }
+        b.vy -= b.gravity * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.z += b.vz * dt;
+        if (b.y - b.radius <= 0) {
+          b.y = b.radius;
+          b.vy = Math.abs(b.vy) * 0.72;
+        }
+        b.rotX += b.omegaX * dt;
+        b.rotY += b.omegaY * dt;
+        b.rotZ += b.omegaZ * dt;
+
+        b.sphere.position.set(b.x, b.y, b.z);
+        b.sphere.rotation.set(b.rotX, b.rotY, b.rotZ);
+        b.ring.position.set(b.x, 0.02, b.z);
+        const heightScale = Math.max(0.45, 1 - Math.min(0.55, b.y * 0.09));
+        b.ring.scale.setScalar(heightScale);
+      }
+    }
+
     function updateBallMeshes(ballList) {
       const seen = new Set();
       for (const b of ballList) {
         seen.add(b.id);
         let entry = ballMeshes.get(b.id);
         if (!entry) {
-          const isBullet = b.weaponId === 'pistol' || b.weaponId === 'm4' || b.weaponId === 'shotgun' || b.weaponId === 'bow';
-          const isHeavy = b.weaponId === 'heavy_ball';
-          const radius = isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2);
-          const mat = isHeavy
-            ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
-            : (isBullet
-                ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
-                : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 }));
-          const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(radius, 16, 16),
-            mat
-          );
-          const ring = new THREE.Mesh(ringGeo, ringMat);
-          ring.position.y = 0.02;
-          scene.add(sphere);
-          scene.add(ring);
-          entry = { sphere, ring };
+          const vis = createProjectileVisual(b.weaponId);
+          entry = {
+            ...vis,
+            targetX: b.x,
+            targetY: b.y,
+            targetZ: b.z,
+            targetRotX: b.rotX || 0,
+            targetRotY: b.rotY || 0,
+            targetRotZ: b.rotZ || 0,
+            initialized: false
+          };
           ballMeshes.set(b.id, entry);
+
+          for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
+            const loc = pendingLocalBalls[i];
+            if (loc.weaponId === b.weaponId && Math.hypot(loc.x - b.x, loc.z - b.z) < 2.4) {
+              scene.remove(loc.sphere);
+              scene.remove(loc.ring);
+              pendingLocalBalls.splice(i, 1);
+              break;
+            }
+          }
         }
-        entry.sphere.position.set(b.x, b.y, b.z);
-        entry.sphere.rotation.set(b.rotX || 0, b.rotY || 0, b.rotZ || 0);
-        entry.ring.position.set(b.x, 0.02, b.z);
-        const heightScale = Math.max(0.45, 1 - Math.min(0.55, (b.y || 0) * 0.09));
-        entry.ring.scale.setScalar(heightScale);
+
+        entry.targetX = b.x;
+        entry.targetY = b.y;
+        entry.targetZ = b.z;
+        entry.targetRotX = b.rotX || 0;
+        entry.targetRotY = b.rotY || 0;
+        entry.targetRotZ = b.rotZ || 0;
+
+        if (!entry.initialized) {
+          entry.sphere.position.set(b.x, b.y, b.z);
+          entry.sphere.rotation.set(entry.targetRotX, entry.targetRotY, entry.targetRotZ);
+          entry.ring.position.set(b.x, 0.02, b.z);
+          entry.initialized = true;
+        }
       }
+
       for (const [id, entry] of ballMeshes.entries()) {
         if (!seen.has(id)) {
           scene.remove(entry.sphere);
           scene.remove(entry.ring);
           ballMeshes.delete(id);
         }
+      }
+    }
+
+    function smoothServerBalls(dt) {
+      const rate = Math.min(1, dt * 24);
+      for (const entry of ballMeshes.values()) {
+        entry.sphere.position.x += (entry.targetX - entry.sphere.position.x) * rate;
+        entry.sphere.position.y += (entry.targetY - entry.sphere.position.y) * rate;
+        entry.sphere.position.z += (entry.targetZ - entry.sphere.position.z) * rate;
+
+        entry.sphere.rotation.x += (entry.targetRotX - entry.sphere.rotation.x) * rate;
+        entry.sphere.rotation.y += (entry.targetRotY - entry.sphere.rotation.y) * rate;
+        entry.sphere.rotation.z += (entry.targetRotZ - entry.sphere.rotation.z) * rate;
+
+        entry.ring.position.set(entry.sphere.position.x, 0.02, entry.sphere.position.z);
+        const heightScale = Math.max(0.45, 1 - Math.min(0.55, entry.sphere.position.y * 0.09));
+        entry.ring.scale.setScalar(heightScale);
       }
     }
 
@@ -1753,6 +2041,7 @@
 
       if ((e.code === 'Enter' || e.code === 'KeyT') && me.joined) {
         e.preventDefault();
+        triggerHold.active = false;
         keys.clear();
         if (document.pointerLockElement === renderer.domElement) {
           document.exitPointerLock?.();
@@ -1768,11 +2057,13 @@
       } else if (e.code === 'KeyE') {
         requestPickupGroundBall();
       } else if (e.code === 'KeyR') {
+        triggerHold.active = false;
         socket.emit('reloadWeapon');
       } else if (e.code.startsWith('Digit')) {
         const slotNum = Number(e.code.replace('Digit', ''));
         const matched = weaponsCatalog.find((w) => w.slot === slotNum);
         if (matched) {
+          triggerHold.active = false;
           if (matched.kind === 'ball' && (econ.ballCounts[matched.id] || 0) > 0) {
             socket.emit('selectWeapon', matched.id);
           } else if (matched.kind === 'gun' && econ.ownedWeapons[matched.id]) {
@@ -1786,7 +2077,10 @@
       }
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
-    window.addEventListener('blur', () => keys.clear());
+    window.addEventListener('blur', () => {
+      keys.clear();
+      triggerHold.active = false;
+    });
 
     window.addEventListener('wheel', (e) => {
       if (!me.joined || !me.alive || isTyping() || shopModal.classList.contains('open')) return;
@@ -1797,10 +2091,13 @@
 
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === renderer.domElement;
+      if (!locked) {
+        triggerHold.active = false;
+      }
       if (!locked && me.joined && !isTyping() && !shopModal.classList.contains('open') && !msgEl.textContent.startsWith('حذف شدی!')) {
         msgEl.textContent = 'ماوس آزاد شد (ESC) • B بازار • E برداشتن • R ریلود • کلیک برای قفل ماوس';
       } else if (locked && me.joined) {
-        msgEl.textContent = '1-6 سلاح • B بازار • E برداشتن توپ • R ریلود • Shift+WASD دویدن • F چراغ';
+        msgEl.textContent = 'نگه‌دار: شارژ توپ/تیرکمون یا رگبار • B بازار • E برداشتن • R ریلود • F چراغ';
       }
     });
 
@@ -1812,42 +2109,96 @@
       me.pitch = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, me.pitch));
     });
 
-    function fireActiveWeapon() {
-      if (!me.alive || !me.id || isTyping() || shopModal.classList.contains('open')) return;
-      const now = performance.now();
-      if (now - me.lastThrowAt < 90) return;
-
-      const w = getWeaponById(econ.activeWeapon);
+    function canAttemptFire(w) {
+      if (!me.alive || !me.id || isTyping() || shopModal.classList.contains('open')) return false;
       if (!w) {
         msgEl.textContent = 'از بازار (B) سلاح/توپ بخر یا توپ افتاده را با E بردار!';
-        return;
+        return false;
       }
-
       if (w.kind === 'ball') {
         if ((econ.ballCounts[w.id] || 0) <= 0) {
           msgEl.textContent = `${w.name} تمام شد! از زمین با E بردار یا از بازار بخر.`;
-          return;
+          return false;
         }
-      } else if (w.kind === 'gun') {
-        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
-        if (econ.reloadingUntil > Date.now() || st.mag <= 0) return;
+        return true;
       }
+      if (w.kind === 'gun') {
+        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+        if (econ.reloadingUntil > Date.now() || st.mag <= 0) return false;
+        return true;
+      }
+      return false;
+    }
+
+    function fireActiveWeapon(chargeRatio = 0) {
+      const w = getWeaponById(econ.activeWeapon);
+      if (!canAttemptFire(w)) return false;
+
+      const now = performance.now();
+      const cd = w.cooldownMs || 180;
+      if (now - me.lastThrowAt < cd) return false;
 
       me.lastThrowAt = now;
       triggerFirstPersonSwing();
 
+      const clampedCharge = Math.max(0, Math.min(1, chargeRatio));
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
-      const speed = w.speed || 18;
-      const vyBoost = w.kind === 'ball' ? 2.4 : 0.4;
+      const baseSpeed = w.speed || 18;
+      const topSpeed = w.maxSpeed || baseSpeed;
+      const speed = w.chargeable ? baseSpeed + (topSpeed - baseSpeed) * clampedCharge : baseSpeed;
+      const vyBoost = w.kind === 'ball' ? (1.8 + clampedCharge * 2.2) : (w.id === 'bow' ? 0.6 : 0.35);
+
+      const startX = me.x + dir.x * 0.65;
+      const startY = Math.max(0.35, Math.min(5.7, me.eyeHeight + dir.y * 0.25));
+      const startZ = me.z + dir.z * 0.65;
+      const vx = dir.x * speed;
+      const vy = dir.y * speed + vyBoost;
+      const vz = dir.z * speed;
+
+      spawnOptimisticProjectile(
+        w.id,
+        { x: startX, y: startY, z: startZ },
+        { x: vx, y: vy, z: vz },
+        w.gravity || 16.5
+      );
 
       socket.emit('throwBall', {
-        x: me.x + dir.x * 0.65,
-        y: Math.max(0.35, Math.min(5.7, me.eyeHeight + dir.y * 0.25)),
-        z: me.z + dir.z * 0.65,
-        vx: dir.x * speed,
-        vy: dir.y * speed + vyBoost,
-        vz: dir.z * speed
+        x: startX,
+        y: startY,
+        z: startZ,
+        vx,
+        vy,
+        vz,
+        chargeRatio: clampedCharge
       });
+      return true;
+    }
+
+    function handleTriggerDown() {
+      const w = getWeaponById(econ.activeWeapon);
+      if (!canAttemptFire(w)) return;
+
+      if (w.chargeable) {
+        triggerHold.active = true;
+        triggerHold.startedAt = performance.now();
+      } else if (w.autoFire) {
+        triggerHold.active = true;
+        triggerHold.startedAt = performance.now();
+        fireActiveWeapon(0);
+      } else {
+        fireActiveWeapon(0);
+      }
+    }
+
+    function handleTriggerUp() {
+      if (!triggerHold.active) return;
+      const w = getWeaponById(econ.activeWeapon);
+      const ratio = getCurrentChargeRatio(w);
+      triggerHold.active = false;
+
+      if (w && w.chargeable) {
+        fireActiveWeapon(ratio);
+      }
     }
 
     window.addEventListener('mousedown', (e) => {
@@ -1858,7 +2209,13 @@
         renderer.domElement.requestPointerLock?.();
         return;
       }
-      fireActiveWeapon();
+      handleTriggerDown();
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) {
+        handleTriggerUp();
+      }
     });
 
     const stickEl = document.getElementById('stick');
@@ -1928,7 +2285,17 @@
 
     fireBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      fireActiveWeapon();
+      handleTriggerDown();
+    });
+
+    fireBtn.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      handleTriggerUp();
+    });
+
+    fireBtn.addEventListener('touchcancel', (e) => {
+      e.preventDefault();
+      handleTriggerUp();
     });
 
     crouchBtn.addEventListener('touchstart', (e) => {
@@ -2081,6 +2448,7 @@
         hpEl.textContent = hp;
         if (hp <= 0) {
           me.alive = false;
+          triggerHold.active = false;
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
         }
@@ -2162,6 +2530,15 @@
       let moveSpeedRatio = 0;
 
       if (me.alive && me.joined && !isTyping() && !shopModal.classList.contains('open')) {
+        if (triggerHold.active) {
+          const activeW = getWeaponById(econ.activeWeapon);
+          if (activeW && activeW.autoFire) {
+            fireActiveWeapon(0);
+          } else if (!activeW || !activeW.chargeable || !canAttemptFire(activeW)) {
+            triggerHold.active = false;
+          }
+        }
+
         let forward = moveVec.z;
         let strafe = moveVec.x;
 
@@ -2243,6 +2620,9 @@
         if (!mesh) continue;
         updateOtherCharacterPose(mesh, target, dt);
       }
+
+      stepOptimisticBalls(dt);
+      smoothServerBalls(dt);
 
       renderer.render(scene, camera);
     }
