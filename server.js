@@ -131,12 +131,21 @@ const WEAPON_LIST = Object.values(WEAPONS).sort((a, b) => a.slot - b.slot);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/three', express.static(path.join(__dirname, 'node_modules/three')));
 
+function yawFacingCenter(x, z) {
+  const toCenterX = -x;
+  const toCenterZ = -z;
+  return Math.atan2(-toCenterX, -toCenterZ);
+}
+
 const bunkers = [
   { id: 'b1', x: -7, z: -7 },
   { id: 'b2', x: 7, z: -7 },
   { id: 'b3', x: -7, z: 7 },
   { id: 'b4', x: 7, z: 7 }
 ];
+for (const b of bunkers) {
+  b.rotY = yawFacingCenter(b.x, b.z);
+}
 
 const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#06b6d4'];
 let colorIdx = 0;
@@ -147,16 +156,6 @@ const groundBalls = new Map();
 let projSeq = 1;
 let groundSeq = 1;
 let lightsOn = true;
-
-function yawFacingCenter(x, z) {
-  const toCenterX = -x;
-  const toCenterZ = -z;
-  return Math.atan2(-toCenterX, -toCenterZ);
-}
-
-for (const b of bunkers) {
-  b.rotY = yawFacingCenter(b.x, b.z);
-}
 
 function randomSpawn() {
   const spots = [
@@ -251,13 +250,14 @@ function finishReloadIfReady(p, now) {
   syncPlayerEconomy(p);
 }
 
-function checkBunkerCollision(x, y, z, radius) {
-  if (y - radius > BUNKER_WALL_HEIGHT || y + radius < 0) return false;
+function pointHitsBunkerWall(x, y, z, radius) {
+  if (y + radius < 0 || y - radius > BUNKER_WALL_HEIGHT) return false;
+
   const half = BUNKER_HALF_SIZE;
   const wallHalfThick = WALL_THICKNESS * 0.5 + radius;
 
   for (const b of bunkers) {
-    if (Math.abs(x - b.x) > half + 2.5 || Math.abs(z - b.z) > half + 2.5) continue;
+    if (Math.abs(x - b.x) > half + 3 || Math.abs(z - b.z) > half + 3) continue;
 
     const rotY = b.rotY ?? yawFacingCenter(b.x, b.z);
     const dx = x - b.x;
@@ -267,11 +267,8 @@ function checkBunkerCollision(x, y, z, radius) {
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
 
-    // دیوار جلویی در lz = -half
     const hitFront = Math.abs(lx) <= half + wallHalfThick && Math.abs(lz - (-half)) <= wallHalfThick;
-    // دیوار چپ در lx = -half
     const hitLeft = lz >= -half - wallHalfThick && lz <= half + wallHalfThick && Math.abs(lx - (-half)) <= wallHalfThick;
-    // دیوار راست در lx = +half
     const hitRight = lz >= -half - wallHalfThick && lz <= half + wallHalfThick && Math.abs(lx - half) <= wallHalfThick;
 
     if (hitFront || hitLeft || hitRight) {
@@ -281,27 +278,16 @@ function checkBunkerCollision(x, y, z, radius) {
   return false;
 }
 
-function checkRoomBoundaryCollision(x, y, z, radius) {
-  const innerWallLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - radius;
-  const hitWall =
-    Math.abs(x) >= innerWallLimit ||
-    Math.abs(z) >= innerWallLimit;
-  const hitCeiling = y + radius >= CEILING_HEIGHT;
-  const hitFloor = y - radius <= 0;
-
-  return {
-    hitWall,
-    hitCeiling,
-    hitFloor,
-    hitAny: hitWall || hitCeiling || hitFloor
-  };
+function pointHitsRoomWall(x, z, radius) {
+  const limit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - radius;
+  return Math.abs(x) >= limit || Math.abs(z) >= limit;
 }
 
 function spawnGroundBall(weaponId, x, z) {
   if (weaponId !== 'std_ball' && weaponId !== 'heavy_ball') return;
-  const wallLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - 0.35;
-  const clampedX = Math.max(-wallLimit, Math.min(wallLimit, x));
-  const clampedZ = Math.max(-wallLimit, Math.min(wallLimit, z));
+  const limit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - 0.35;
+  const clampedX = Math.max(-limit, Math.min(limit, x));
+  const clampedZ = Math.max(-limit, Math.min(limit, z));
   const id = `gb_${groundSeq++}`;
   groundBalls.set(id, {
     id,
@@ -592,12 +578,17 @@ io.on('connection', (socket) => {
     player.lastShotAt = now;
     player.pendingThrow = true;
 
-    const x = Number.isFinite(Number(data.x)) ? Number(data.x) : player.x;
-    const y = Number.isFinite(Number(data.y)) ? Number(data.y) : player.eyeHeight;
-    const z = Number.isFinite(Number(data.z)) ? Number(data.z) : player.z;
+    const wallLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - (w.radius || 0.2) - 0.05;
+    const rawX = Number.isFinite(Number(data.x)) ? Number(data.x) : player.x;
+    const rawY = Number.isFinite(Number(data.y)) ? Number(data.y) : player.eyeHeight;
+    const rawZ = Number.isFinite(Number(data.z)) ? Number(data.z) : player.z;
     const vx = Number.isFinite(Number(data.vx)) ? Number(data.vx) : 0;
     const vy = Number.isFinite(Number(data.vy)) ? Number(data.vy) : 0;
     const vz = Number.isFinite(Number(data.vz)) ? Number(data.vz) : 0;
+
+    const startX = Math.max(-wallLimit, Math.min(wallLimit, rawX));
+    const startZ = Math.max(-wallLimit, Math.min(wallLimit, rawZ));
+    const startY = Math.max(w.radius || 0.2, Math.min(CEILING_HEIGHT - (w.radius || 0.2) - 0.05, rawY));
 
     const projId = `p_${projSeq++}`;
     projectiles.set(projId, {
@@ -610,9 +601,9 @@ io.on('connection', (socket) => {
       hitRadius: w.hitRadius || 0.44,
       radius: w.radius || 0.2,
       gravity: w.gravity,
-      x,
-      y,
-      z,
+      x: startX,
+      y: startY,
+      z: startZ,
       vx,
       vy,
       vz,
@@ -702,53 +693,80 @@ setInterval(() => {
   }
 
   for (const [id, proj] of projectiles.entries()) {
-    const prevX = proj.x;
-    const prevY = proj.y;
-    const prevZ = proj.z;
+    const startX = proj.x;
+    const startY = proj.y;
+    const startZ = proj.z;
 
     proj.vy -= proj.gravity * dt;
-    const nextX = proj.x + proj.vx * dt;
-    const nextY = proj.y + proj.vy * dt;
-    const nextZ = proj.z + proj.vz * dt;
+    const targetX = startX + proj.vx * dt;
+    const targetY = startY + proj.vy * dt;
+    const targetZ = startZ + proj.vz * dt;
 
-    // بررسی برخورد با دیوار سالن و سقف قبل از پیشروی کامل
-    const roomCheck = checkRoomBoundaryCollision(nextX, nextY, nextZ, proj.radius);
-    const bunkerCheck = checkBunkerCollision(nextX, nextY, nextZ, proj.radius);
+    // نمونه‌برداری پیوسته بین نقطه شروع و مقصد تا در سرعت‌های بالا از دیوار یا سنگر عبور نکند
+    const dist = Math.hypot(targetX - startX, targetY - startY, targetZ - startZ);
+    const steps = Math.max(1, Math.min(12, Math.ceil(dist / 0.14)));
 
-    if (roomCheck.hitWall || bunkerCheck) {
+    let safeX = startX;
+    let safeY = startY;
+    let safeZ = startZ;
+    let stoppedByObstacle = false;
+    let stoppedByFloor = false;
+
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const sx = startX + (targetX - startX) * t;
+      let sy = startY + (targetY - startY) * t;
+      const sz = startZ + (targetZ - startZ) * t;
+
+      if (sy + proj.radius >= CEILING_HEIGHT) {
+        sy = CEILING_HEIGHT - proj.radius;
+        proj.vy = -Math.abs(proj.vy) * 0.2;
+      }
+
+      if (pointHitsRoomWall(sx, sz, proj.radius) || pointHitsBunkerWall(sx, sy, sz, proj.radius)) {
+        stoppedByObstacle = true;
+        break;
+      }
+
+      if (sy - proj.radius <= 0) {
+        safeX = sx;
+        safeY = proj.radius;
+        safeZ = sz;
+        stoppedByFloor = true;
+        break;
+      }
+
+      safeX = sx;
+      safeY = sy;
+      safeZ = sz;
+    }
+
+    proj.x = safeX;
+    proj.y = safeY;
+    proj.z = safeZ;
+
+    if (stoppedByObstacle || stoppedByFloor) {
       if (proj.kind === 'ball') {
-        spawnGroundBall(proj.weaponId, prevX, prevZ);
+        spawnGroundBall(proj.weaponId, safeX, safeZ);
       }
       projectiles.delete(id);
       continue;
     }
 
-    if (roomCheck.hitCeiling) {
-      proj.y = CEILING_HEIGHT - proj.radius;
-      proj.vy = -Math.abs(proj.vy) * 0.25;
-    } else {
-      proj.y = nextY;
-    }
-
-    proj.x = nextX;
-    proj.z = nextZ;
-
     let hitPlayer = false;
-
     for (const target of players.values()) {
       if (!target.alive || target.id === proj.ownerId || proj.hitPlayers.has(target.id)) continue;
 
-      const bodyBottom = 0;
       const bodyTop = 1.65 * (1 - (target.crouchRatio || 0) * 0.42);
-      const bodyCenterY = (bodyBottom + bodyTop) * 0.5;
+      const bodyCenterY = bodyTop * 0.5;
       const horizDist = Math.hypot(proj.x - target.x, proj.z - target.z);
       const vertDist = Math.abs(proj.y - bodyCenterY);
 
       let isHit = false;
       if (proj.kind === 'ball') {
-        isHit = horizDist <= proj.toleranceRadius && proj.y >= -0.2 && proj.y <= bodyTop + 0.55;
+        isHit = horizDist <= proj.toleranceRadius && proj.y >= -0.1 && proj.y <= bodyTop + 0.5;
       } else {
-        isHit = horizDist <= proj.hitRadius && vertDist <= (bodyTop * 0.5 + 0.22);
+        isHit = horizDist <= proj.hitRadius && vertDist <= (bodyTop * 0.5 + 0.2);
       }
 
       if (isHit) {
@@ -792,14 +810,10 @@ setInterval(() => {
       }
     }
 
-    const hitFloor = proj.y <= proj.radius;
     const expired = now - proj.createdAt > 5000;
-
-    if (hitPlayer || hitFloor || expired) {
+    if (hitPlayer || expired) {
       if (proj.kind === 'ball') {
-        const dropX = hitFloor ? proj.x : prevX;
-        const dropZ = hitFloor ? proj.z : prevZ;
-        spawnGroundBall(proj.weaponId, dropX, dropZ);
+        spawnGroundBall(proj.weaponId, proj.x, proj.z);
       }
       projectiles.delete(id);
     }
