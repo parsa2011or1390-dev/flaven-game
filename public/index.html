@@ -303,7 +303,6 @@
     <div id="controls-top" class="hud-box">
       <button id="lock-btn">قفل ماوس (اول‌شخص)</button>
       <button id="sens-btn">حساسیت: نرمال</button>
-      <button id="light-btn">چراغ: روشن</button>
     </div>
   </div>
 
@@ -320,7 +319,7 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ • Enter چت</div>
+  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ روی دیوار • Enter چت</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -357,7 +356,6 @@
     const msgEl = document.getElementById('msg');
     const lockBtn = document.getElementById('lock-btn');
     const sensBtn = document.getElementById('sens-btn');
-    const lightBtn = document.getElementById('light-btn');
 
     const nameModal = document.getElementById('name-modal');
     const nameCard = document.getElementById('name-card');
@@ -437,8 +435,14 @@
     const glowingFixtureMeshes = [];
     let fixtureOnMat = null;
     let fixtureOffMat = null;
-    let switchRockerMesh = null;
-    const SWITCH_POS = { x: 0, y: 1.35, z: -19.85 };
+    const switchRockers = [];
+
+    // کلیدهای چراغ روی دیوار شمالی، شرقی و غربی
+    const WALL_SWITCHES = [
+      { x: 0, y: 1.35, z: -19.85, rotY: 0 },
+      { x: 19.85, y: 1.35, z: 0, rotY: -Math.PI / 2 },
+      { x: -19.85, y: 1.35, z: 0, rotY: Math.PI / 2 }
+    ];
 
     function applyRoomLights(isOn) {
       lightsOn = Boolean(isOn);
@@ -451,8 +455,9 @@
         for (const mesh of glowingFixtureMeshes) {
           if (fixtureOnMat) mesh.material = fixtureOnMat;
         }
-        if (switchRockerMesh) switchRockerMesh.rotation.x = -0.22;
-        lightBtn.textContent = 'چراغ: روشن';
+        for (const rocker of switchRockers) {
+          rocker.rotation.x = -0.22;
+        }
       } else {
         scene.background.setHex(0x0c1118);
         scene.fog.color.setHex(0x0c1118);
@@ -462,22 +467,31 @@
         for (const mesh of glowingFixtureMeshes) {
           if (fixtureOffMat) mesh.material = fixtureOffMat;
         }
-        if (switchRockerMesh) switchRockerMesh.rotation.x = 0.22;
-        lightBtn.textContent = 'چراغ: خاموش';
+        for (const rocker of switchRockers) {
+          rocker.rotation.x = 0.22;
+        }
       }
     }
 
-    function toggleRoomLights(fromNearSwitchOnly = false) {
-      if (fromNearSwitchOnly) {
-        const dist = Math.hypot(me.x - SWITCH_POS.x, me.z - SWITCH_POS.z);
-        if (dist > 3.2) return;
+    function getNearestWallSwitch() {
+      let best = null;
+      let bestDist = 3.2;
+      for (const sw of WALL_SWITCHES) {
+        const d = Math.hypot(me.x - sw.x, me.z - sw.z);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = sw;
+        }
       }
-      applyRoomLights(!lightsOn);
+      return best;
     }
 
-    lightBtn.addEventListener('click', () => {
-      toggleRoomLights(false);
-    });
+    function requestToggleRoomLights() {
+      if (!getNearestWallSwitch()) return;
+      const nextState = !lightsOn;
+      applyRoomLights(nextState);
+      socket.emit('toggleLights', nextState);
+    }
 
     function createReferenceFloorTexture() {
       const canvas = document.createElement('canvas');
@@ -545,13 +559,14 @@
       return tex;
     }
 
+    // سقف شطرنجیِ دقیق با اندازه کاشی 2.25 متر در جهان (40.5 / 18 = 2.25)
     function createReferenceCeilingTexture(lit) {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
       canvas.height = 512;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = lit ? '#52647c' : '#1e2736';
+      ctx.fillStyle = lit ? '#4b5c73' : '#1e2736';
       ctx.fillRect(0, 0, 512, 512);
 
       const gridSize = 64;
@@ -569,24 +584,10 @@
         ctx.stroke();
       }
 
-      const lights = [
-        [128, 128],
-        [384, 128],
-        [128, 384],
-        [384, 384]
-      ];
-      for (const [lx, ly] of lights) {
-        ctx.fillStyle = lit ? '#ffffff' : 'rgba(51, 65, 85, 0.45)';
-        ctx.fillRect(lx - 26, ly - 26, 52, 52);
-        ctx.strokeStyle = lit ? 'rgba(226, 232, 240, 0.9)' : 'rgba(15, 23, 42, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(lx - 26, ly - 26, 52, 52);
-      }
-
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(2, 2);
+      tex.repeat.set(18, 18);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
@@ -630,10 +631,7 @@
 
       ceilingOnMat = new THREE.MeshStandardMaterial({
         map: createReferenceCeilingTexture(true),
-        emissive: new THREE.Color(0xffffff),
-        emissiveMap: createReferenceCeilingTexture(true),
-        emissiveIntensity: 0.95,
-        roughness: 0.8,
+        roughness: 0.85,
         metalness: 0.04
       });
 
@@ -646,7 +644,7 @@
       fixtureOnMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 1.65,
+        emissiveIntensity: 1.7,
         roughness: 0.2
       });
 
@@ -721,42 +719,43 @@
       ceilingMeshRef.position.set(0, totalHeight, 0);
       roomGroup.add(ceilingMeshRef);
 
-      // پنل‌های چراغِ سقفی سفید و نورانی در زیر سقف
+      // چراغ‌های سقفی کاملاً منظم روی شبکه 3x3 با فاصله 6.75 متر و زیر سطح سقف
       glowingFixtureMeshes.length = 0;
-      const lampGeo = new THREE.BoxGeometry(2.6, 0.06, 2.6);
-      const lampCoords = [
-        [-6.5, -6.5],
-        [6.5, -6.5],
-        [-6.5, 6.5],
-        [6.5, 6.5],
-        [0, 0]
-      ];
-      for (const [lx, lz] of lampCoords) {
-        const lamp = new THREE.Mesh(lampGeo, fixtureOnMat);
-        lamp.position.set(lx, totalHeight - 0.03, lz);
-        roomGroup.add(lamp);
-        glowingFixtureMeshes.push(lamp);
+      const lampGeo = new THREE.BoxGeometry(1.9, 0.04, 1.9);
+      const gridCoords = [-6.75, 0, 6.75];
+      for (const gx of gridCoords) {
+        for (const gz of gridCoords) {
+          const lamp = new THREE.Mesh(lampGeo, fixtureOnMat);
+          lamp.position.set(gx, totalHeight - 0.025, gz);
+          roomGroup.add(lamp);
+          glowingFixtureMeshes.push(lamp);
+        }
       }
 
-      // کلید خاموش/روشن چراغ روی دیوار شمالی
-      const switchGroup = new THREE.Group();
-      switchGroup.position.set(SWITCH_POS.x, SWITCH_POS.y, SWITCH_POS.z);
+      // کلیدهای خاموش/روشن چراغ کنار دیوارها
+      switchRockers.length = 0;
+      const plateGeo = new THREE.BoxGeometry(0.24, 0.34, 0.04);
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+      const rockerGeo = new THREE.BoxGeometry(0.11, 0.16, 0.05);
+      const rockerMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 });
 
-      const plateMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.34, 0.04),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
-      );
-      switchGroup.add(plateMesh);
+      for (const sw of WALL_SWITCHES) {
+        const switchGroup = new THREE.Group();
+        switchGroup.position.set(sw.x, sw.y, sw.z);
+        switchGroup.rotation.y = sw.rotY;
 
-      switchRockerMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.16, 0.05),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
-      );
-      switchRockerMesh.position.set(0, 0, 0.03);
-      switchRockerMesh.rotation.x = -0.22;
-      switchGroup.add(switchRockerMesh);
+        const plateMesh = new THREE.Mesh(plateGeo, plateMat);
+        switchGroup.add(plateMesh);
 
-      roomGroup.add(switchGroup);
+        const rockerMesh = new THREE.Mesh(rockerGeo, rockerMat);
+        rockerMesh.position.set(0, 0, 0.03);
+        rockerMesh.rotation.x = -0.22;
+        switchGroup.add(rockerMesh);
+        switchRockers.push(rockerMesh);
+
+        roomGroup.add(switchGroup);
+      }
+
       scene.add(roomGroup);
     }
     buildReferenceRoom();
@@ -1102,7 +1101,7 @@
       } else if (e.code === 'KeyE') {
         pickupNearestBall();
       } else if (e.code === 'KeyF') {
-        toggleRoomLights(true);
+        requestToggleRoomLights();
       }
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -1231,6 +1230,10 @@
 
     const socket = io();
 
+    socket.on('lightsState', (isOn) => {
+      applyRoomLights(isOn);
+    });
+
     nameCard.addEventListener('submit', (e) => {
       e.preventDefault();
       const chosen = nameInput.value.trim() || `بازیکن-${Math.floor(100 + Math.random() * 900)}`;
@@ -1262,6 +1265,9 @@
 
     socket.on('initState', (data) => {
       me.id = data.id;
+      if (typeof data.lightsOn === 'boolean') {
+        applyRoomLights(data.lightsOn);
+      }
       buildBunkers(data.bunkers || []);
       const selfData = data.players?.[me.id];
       if (selfData) {
@@ -1391,11 +1397,11 @@
         me.x = resolved.x;
         me.z = resolved.z;
 
-        const nearSwitch = Math.hypot(me.x - SWITCH_POS.x, me.z - SWITCH_POS.z) <= 3.2;
+        const nearSwitch = getNearestWallSwitch();
         if (nearSwitch && !msgEl.dataset.override) {
-          msgEl.textContent = `کنار کلید چراغی! F را بزن تا چراغ ${lightsOn ? 'خاموش' : 'روشن'} شود`;
-        } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید چراغی!')) {
-          msgEl.textContent = 'WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ • Enter چت';
+          msgEl.textContent = `کنار کلید دیواری! F را بزن تا چراغ برای همه ${lightsOn ? 'خاموش' : 'روشن'} شود`;
+        } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید دیواری!')) {
+          msgEl.textContent = 'WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ روی دیوار • Enter چت';
         }
 
         me.eyeHeight += (me.targetEyeHeight - me.eyeHeight) * Math.min(1, dt * 14);
