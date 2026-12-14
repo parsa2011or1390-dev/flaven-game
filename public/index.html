@@ -107,17 +107,17 @@
     }
     #name-submit { width: 100%; padding: 9px; font-size: 14px; }
 
-    /* کادر چت ساده */
+    /* کادر چت ساده + ریپلای */
     #chat-box {
       position: fixed;
       bottom: 68px;
       right: 14px;
-      width: 270px;
+      width: 280px;
       z-index: 15;
       pointer-events: none;
     }
     #chat-messages {
-      max-height: 140px;
+      max-height: 150px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -126,12 +126,56 @@
       font-size: 12px;
     }
     .chat-line {
-      background: rgba(15, 20, 30, 0.65);
-      padding: 4px 8px;
+      background: rgba(15, 20, 30, 0.72);
+      padding: 5px 8px;
       border-radius: 6px;
       word-break: break-word;
+      cursor: pointer;
+      pointer-events: auto;
+      border: 1px solid transparent;
     }
-    .chat-sys { color: #9ca3af; font-style: italic; }
+    .chat-line:hover { border-color: rgba(96, 165, 250, 0.45); }
+    .chat-sys {
+      color: #9ca3af;
+      font-style: italic;
+      cursor: default;
+      pointer-events: none;
+    }
+    .chat-reply-quote {
+      font-size: 11px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.07);
+      border-right: 2px solid #60a5fa;
+      padding: 2px 6px;
+      margin-bottom: 3px;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #reply-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(30, 41, 59, 0.92);
+      border-right: 3px solid #60a5fa;
+      border-radius: 6px;
+      padding: 4px 8px;
+      margin-bottom: 5px;
+      font-size: 11px;
+      color: #e2e8f0;
+      pointer-events: auto;
+    }
+    #reply-bar.active { display: flex; }
+    #reply-cancel {
+      background: transparent;
+      color: #fca5a5;
+      padding: 0 4px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    #reply-cancel:hover { background: transparent; color: #f87171; }
     #chat-form {
       display: flex;
       gap: 6px;
@@ -240,6 +284,10 @@
 
   <div id="chat-box">
     <div id="chat-messages"></div>
+    <div id="reply-bar">
+      <span id="reply-preview"></span>
+      <button id="reply-cancel" type="button" title="لغو ریپلای">×</button>
+    </div>
     <form id="chat-form">
       <input id="chat-input" type="text" maxlength="120" placeholder="Enter یا T برای چت..." autocomplete="off" />
       <button type="submit">ارسال</button>
@@ -247,7 +295,7 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • Enter چت • C نشستن</div>
+  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • کلیک روی پیام = ریپلای • Enter چت</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -289,8 +337,32 @@
     const nameCard = document.getElementById('name-card');
     const nameInput = document.getElementById('name-input');
     const chatMessages = document.getElementById('chat-messages');
+    const replyBar = document.getElementById('reply-bar');
+    const replyPreview = document.getElementById('reply-preview');
+    const replyCancel = document.getElementById('reply-cancel');
     const chatForm = document.getElementById('chat-form');
     const chatInput = document.getElementById('chat-input');
+
+    let activeReply = null;
+
+    function setReplyTarget(target) {
+      activeReply = target ? { name: target.name, text: target.text.slice(0, 45) } : null;
+      if (activeReply) {
+        replyPreview.textContent = `ریپلای به ${activeReply.name}: ${activeReply.text}`;
+        replyBar.classList.add('active');
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        chatInput.focus();
+      } else {
+        replyPreview.textContent = '';
+        replyBar.classList.remove('active');
+      }
+    }
+
+    replyCancel.addEventListener('click', () => {
+      setReplyTarget(null);
+    });
 
     nameInput.value = state.playerName;
     nameInput.focus();
@@ -517,6 +589,17 @@
         line.classList.add('chat-sys');
         line.textContent = data.text;
       } else {
+        line.addEventListener('click', () => {
+          setReplyTarget({ name: data.name || 'بازیکن', text: data.text || '' });
+        });
+
+        if (data.replyTo && data.replyTo.name && data.replyTo.text) {
+          const quoteDiv = document.createElement('div');
+          quoteDiv.className = 'chat-reply-quote';
+          quoteDiv.textContent = `↩ ${data.replyTo.name}: ${data.replyTo.text}`;
+          line.appendChild(quoteDiv);
+        }
+
         const nameSpan = document.createElement('strong');
         nameSpan.style.color = data.color || '#60a5fa';
         nameSpan.textContent = `${data.name}: `;
@@ -702,8 +785,12 @@
       e.preventDefault();
       const text = chatInput.value.trim();
       if (text && me.joined) {
-        socket.emit('chatMessage', text);
+        socket.emit('chatMessage', {
+          text,
+          replyTo: activeReply
+        });
       }
+      setReplyTarget(null);
       chatInput.value = '';
       chatInput.blur();
     });
