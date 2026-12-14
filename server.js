@@ -9,8 +9,8 @@ const io = new Server(server);
 
 const PORT = process.env.PORT || 3000;
 const ARENA_LIMIT = 18;
-const ROOM_HALF_SPAN = 20.25;
 const ROOM_WALL_THICK = 0.5;
+const ROOM_HALF_SPAN = ARENA_LIMIT + ROOM_WALL_THICK * 0.5;
 const CEILING_HEIGHT = 6.2;
 const BUNKER_WALL_HEIGHT = 1.15;
 const BUNKER_HALF_SIZE = 1.6;
@@ -252,7 +252,6 @@ function finishReloadIfReady(p, now) {
   syncPlayerEconomy(p);
 }
 
-// برمی‌گرداند { nx, ny, nz } نرمال سطح برخورد در مختصات جهانی یا null اگر برخوردی نباشد
 function detectObstacleNormal(x, y, z, radius) {
   const roomLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - radius;
   if (x >= roomLimit) return { nx: -1, ny: 0, nz: 0 };
@@ -281,7 +280,6 @@ function detectObstacleNormal(x, y, z, radius) {
     let localNz = 0;
     let minPen = Infinity;
 
-    // دیوار جلویی در lz = -half
     const frontMinX = -(half + halfWallT + radius);
     const frontMaxX = half + halfWallT + radius;
     const frontMinZ = -half - halfWallT - radius;
@@ -295,7 +293,6 @@ function detectObstacleNormal(x, y, z, radius) {
       }
     }
 
-    // دیوار چپ در lx = -half
     const leftMinX = -half - halfWallT - radius;
     const leftMaxX = -half + halfWallT + radius;
     const leftMinZ = -half - halfWallT - radius;
@@ -309,7 +306,6 @@ function detectObstacleNormal(x, y, z, radius) {
       }
     }
 
-    // دیوار راست در lx = +half
     const rightMinX = half - halfWallT - radius;
     const rightMaxX = half + halfWallT + radius;
     const rightMinZ = -half - halfWallT - radius;
@@ -324,7 +320,6 @@ function detectObstacleNormal(x, y, z, radius) {
     }
 
     if (minPen < Infinity) {
-      // تبدیل نرمال محلی به مختصات جهانی (معکوس دوران rotY)
       const worldNx = localNx * c + localNz * s;
       const worldNz = -localNx * s + localNz * c;
       const len = Math.hypot(worldNx, worldNz) || 1;
@@ -781,7 +776,6 @@ setInterval(() => {
       let sy = startY + (targetY - startY) * t;
       const sz = startZ + (targetZ - startZ) * t;
 
-      // برخورد به سقف
       if (sy + proj.radius >= CEILING_HEIGHT) {
         sy = CEILING_HEIGHT - proj.radius;
         if (proj.kind === 'ball') {
@@ -796,13 +790,11 @@ setInterval(() => {
         }
       }
 
-      // برخورد به دیوار سنگر یا ۴ دیوار اصلی سالن
       const obsNormal = detectObstacleNormal(sx, sy, sz, proj.radius);
       if (obsNormal) {
         if (proj.kind === 'ball') {
           reflectVelocity(proj, obsNormal.nx, obsNormal.ny, obsNormal.nz, 0.9);
           proj.bounces += 1;
-          // کمی به سمت بیرون از سطح هل می‌دهیم تا در فریم بعد داخل دیوار گیر نکند
           curX = curX + obsNormal.nx * 0.06;
           curY = sy;
           curZ = curZ + obsNormal.nz * 0.06;
@@ -816,14 +808,12 @@ setInterval(() => {
         }
       }
 
-      // برخورد به کف سالن
       if (sy - proj.radius <= 0) {
         curX = sx;
         curY = proj.radius;
         curZ = sz;
         if (proj.kind === 'ball') {
           reflectVelocity(proj, 0, 1, 0, 0.88);
-          // اصطکاک جزئی روی زمین
           proj.vx *= 0.82;
           proj.vz *= 0.82;
           proj.bounces += 1;
@@ -963,4 +953,3 @@ setInterval(() => {
 server.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
-      
