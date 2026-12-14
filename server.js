@@ -170,17 +170,29 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('chatMessage', (rawMsg) => {
+  socket.on('chatMessage', (rawPayload) => {
     const p = players[socket.id];
     if (!p) return;
-    const text = sanitizeText(rawMsg, 120);
+
+    const rawText = typeof rawPayload === 'string' ? rawPayload : rawPayload?.text;
+    const text = sanitizeText(rawText, 120);
     if (!text) return;
+
+    let replyTo = null;
+    if (rawPayload && typeof rawPayload === 'object' && rawPayload.replyTo) {
+      const rName = sanitizeText(rawPayload.replyTo.name, 16);
+      const rText = sanitizeText(rawPayload.replyTo.text, 45);
+      if (rName && rText) {
+        replyTo = { name: rName, text: rText };
+      }
+    }
 
     io.emit('chatMessage', {
       id: socket.id,
       name: p.name,
       color: p.color,
-      text
+      text,
+      replyTo
     });
   });
 
