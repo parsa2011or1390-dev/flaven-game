@@ -10,7 +10,7 @@
     body {
       margin: 0;
       overflow: hidden;
-      background: #18202c;
+      background: #1b2432;
       color: #f3f4f6;
       font-family: Tahoma, sans-serif;
       user-select: none;
@@ -386,8 +386,8 @@
     });
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x232d3d);
-    scene.fog = new THREE.Fog(0x232d3d, 26, 56);
+    scene.background = new THREE.Color(0x233044);
+    scene.fog = new THREE.Fog(0x233044, 28, 60);
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
     camera.rotation.order = 'YXZ';
@@ -397,30 +397,30 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x263142, 1.15);
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x2c3e55, 1.2);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xf8fafc, 0.8);
+    const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.85);
     dirLight.position.set(10, 18, 12);
     scene.add(dirLight);
 
-    // کاغذدیواری با طرح ساده (خطوط عمودی ملایم + المان ساده تکراری)
+    // کاغذدیواری ساده با رنگ ملایم و گرم‌تر
     function createSimpleWallpaperTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 128;
       canvas.height = 128;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = '#3b4e68';
       ctx.fillRect(0, 0, 128, 128);
 
-      // خطوط عمودی ساده و کم‌رنگ
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.055)';
+      // خطوط عمودی ساده با رنگ ملایم و دلنشین
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.08)';
       ctx.fillRect(30, 0, 2, 128);
       ctx.fillRect(94, 0, 2, 128);
 
-      // یک طرح لوزی/نقطه بسیار ساده روی محورها
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.07)';
+      // طرح لوزی ساده روی محورها
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.1)';
       for (const y of [32, 96]) {
         ctx.beginPath();
         ctx.moveTo(64, y - 5);
@@ -439,23 +439,21 @@
       return tex;
     }
 
-    // کف با طرح کاشی خیلی ساده و کم‌رنگ
+    // کف با کاشیِ ساده، رنگی و چشم‌نواز (بدون خستگی چشم)
     function createSimpleTileTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 128;
       canvas.height = 128;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#3a475a';
+      ctx.fillStyle = '#3c5368';
       ctx.fillRect(0, 0, 128, 128);
 
-      // خط بندکشیِ نازک و ساده
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.14)';
       ctx.lineWidth = 2;
       ctx.strokeRect(1, 1, 126, 126);
 
-      // یک نقطه بسیار ساده وسط هر کاشی
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.09)';
       ctx.fillRect(62, 62, 4, 4);
 
       const tex = new THREE.CanvasTexture(canvas);
@@ -466,39 +464,70 @@
       return tex;
     }
 
+    // بافت ساده سقف
+    function createSimpleCeilingTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#2d3c52';
+      ctx.fillRect(0, 0, 128, 128);
+
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.09)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 126, 126);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 8);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(40, 40),
+      new THREE.PlaneGeometry(40.5, 40.5),
       new THREE.MeshStandardMaterial({
         map: createSimpleTileTexture(),
-        roughness: 0.9,
+        roughness: 0.88,
         metalness: 0.03
       })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    // دیوارهای اتاق با کاغذدیواری ساده و قرنیز مات
-    function buildRoomWalls() {
+    // دیوارها و سقفِ ساده و رنگی اتاق
+    function buildRoomEnclosure() {
       const roomGroup = new THREE.Group();
-      const wallHeight = 5.2;
+      const wallHeight = 5.4;
       const wallThick = 0.5;
       const span = 20.25;
+
       const wallpaperTex = createSimpleWallpaperTexture();
       const wallMat = new THREE.MeshStandardMaterial({
         map: wallpaperTex,
-        roughness: 0.93,
-        metalness: 0.02
+        roughness: 0.9,
+        metalness: 0.03
       });
+
       const baseboardMat = new THREE.MeshStandardMaterial({
-        color: 0x263040,
-        roughness: 0.88,
-        metalness: 0.04
+        color: 0x2a3a50,
+        roughness: 0.84,
+        metalness: 0.05
+      });
+
+      const ceilingMat = new THREE.MeshStandardMaterial({
+        map: createSimpleCeilingTexture(),
+        roughness: 0.92,
+        metalness: 0.02
       });
 
       const nsGeo = new THREE.BoxGeometry(span * 2 + wallThick, wallHeight, wallThick);
       const ewGeo = new THREE.BoxGeometry(wallThick, wallHeight, span * 2);
       const baseNsGeo = new THREE.BoxGeometry(span * 2, 0.24, 0.08);
       const baseEwGeo = new THREE.BoxGeometry(0.08, 0.24, span * 2);
+      const ceilingGeo = new THREE.PlaneGeometry(span * 2 + wallThick, span * 2 + wallThick);
 
       const north = new THREE.Mesh(nsGeo, wallMat);
       north.position.set(0, wallHeight / 2, -span);
@@ -532,9 +561,14 @@
       baseW.position.set(-span + 0.25, 0.12, 0);
       roomGroup.add(baseW);
 
+      const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(0, wallHeight, 0);
+      roomGroup.add(ceiling);
+
       scene.add(roomGroup);
     }
-    buildRoomWalls();
+    buildRoomEnclosure();
 
     const BUNKER_WALL_HEIGHT = 1.15;
     const BUNKER_HALF_SIZE = 1.6;
