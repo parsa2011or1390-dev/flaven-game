@@ -10,7 +10,7 @@
     body {
       margin: 0;
       overflow: hidden;
-      background: #1b2432;
+      background: #1b2433;
       color: #f3f4f6;
       font-family: Tahoma, sans-serif;
       user-select: none;
@@ -29,15 +29,28 @@
     }
     .hud-box {
       position: absolute;
-      background: rgba(15, 20, 30, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(24, 34, 48, 0.68);
+      border: 1px solid rgba(226, 232, 240, 0.22);
       border-radius: 10px;
       padding: 8px 14px;
       font-size: 13px;
       backdrop-filter: blur(4px);
     }
-    #stats { top: 14px; right: 14px; display: flex; gap: 16px; }
-    #controls-top { top: 14px; left: 14px; display: flex; gap: 8px; pointer-events: auto; }
+    #stats {
+      top: 14px;
+      right: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 112px;
+    }
+    #controls-top {
+      top: 14px;
+      left: 14px;
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
     button {
       background: #2563eb;
       color: #fff;
@@ -52,13 +65,24 @@
       position: fixed;
       top: 50%;
       left: 50%;
-      width: 10px;
-      height: 10px;
-      margin: -5px 0 0 -5px;
-      border: 2px solid rgba(255, 255, 255, 0.85);
+      width: 18px;
+      height: 18px;
+      margin: -9px 0 0 -9px;
+      border: 1.5px solid rgba(226, 232, 240, 0.65);
       border-radius: 50%;
       z-index: 10;
       pointer-events: none;
+    }
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 4px;
+      height: 4px;
+      margin: -2px 0 0 -2px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.8);
     }
     #msg {
       position: fixed;
@@ -386,8 +410,8 @@
     });
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x233044);
-    scene.fog = new THREE.Fog(0x233044, 28, 60);
+    scene.background = new THREE.Color(0x273549);
+    scene.fog = new THREE.Fog(0x273549, 28, 62);
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
     camera.rotation.order = 'YXZ';
@@ -397,64 +421,37 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x2c3e55, 1.2);
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.15);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.85);
-    dirLight.position.set(10, 18, 12);
+    const dirLight = new THREE.DirectionalLight(0xf1f5f9, 0.85);
+    dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
-    // کاغذدیواری ساده با رنگ ملایم و گرم‌تر
-    function createSimpleWallpaperTexture() {
+    // بافت کف شطرنجی دقیقاً شبیه تصویر مرجع
+    function createReferenceFloorTexture() {
       const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 128;
+      canvas.width = 256;
+      canvas.height = 256;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#3b4e68';
-      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#334257';
+      ctx.fillRect(0, 0, 256, 256);
 
-      // خطوط عمودی ساده با رنگ ملایم و دلنشین
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.08)';
-      ctx.fillRect(30, 0, 2, 128);
-      ctx.fillRect(94, 0, 2, 128);
-
-      // طرح لوزی ساده روی محورها
-      ctx.fillStyle = 'rgba(254, 243, 199, 0.1)';
-      for (const y of [32, 96]) {
-        ctx.beginPath();
-        ctx.moveTo(64, y - 5);
-        ctx.lineTo(69, y);
-        ctx.lineTo(64, y + 5);
-        ctx.lineTo(59, y);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(10, 2);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
-
-    // کف با کاشیِ ساده، رنگی و چشم‌نواز (بدون خستگی چشم)
-    function createSimpleTileTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-
-      ctx.fillStyle = '#3c5368';
-      ctx.fillRect(0, 0, 128, 128);
-
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.14)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(1, 1, 126, 126);
+      const step = 64;
+      for (let i = 0; i <= 256; i += step) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 256);
+        ctx.stroke();
 
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.09)';
-      ctx.fillRect(62, 62, 4, 4);
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(256, i);
+        ctx.stroke();
+      }
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
@@ -464,24 +461,87 @@
       return tex;
     }
 
-    // بافت ساده سقف
-    function createSimpleCeilingTexture() {
+    // بافت پنل‌های پایینی دیوار و لبه نورانیِ پایین دیوار
+    function createLowerWallPanelTexture() {
       const canvas = document.createElement('canvas');
-      canvas.width = 128;
+      canvas.width = 512;
       canvas.height = 128;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#2d3c52';
-      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, 0, 512, 128);
 
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.09)';
+      // پنل‌های عمودی کنار هم
+      const panelW = 64;
+      for (let x = 0; x < 512; x += panelW) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, 6, panelW - 2, 104);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 3, 8, panelW - 6, 100);
+      }
+
+      // قرنیز تیره و نوار نورِ ظریف در پایین پنل
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 110, 512, 12);
+
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.fillRect(0, 122, 512, 6);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(5, 1);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // بافت سقف شبکه‌ای با چراغ‌های مربعیِ روشن شبیه تصویر مرجع
+    function createReferenceCeilingTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#4b5b70';
+      ctx.fillRect(0, 0, 512, 512);
+
+      const gridSize = 64;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(1, 1, 126, 126);
+      for (let i = 0; i <= 512; i += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 512);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(512, i);
+        ctx.stroke();
+      }
+
+      // چراغ‌های سقفی مربعیِ ملایم
+      const lights = [
+        [128, 128],
+        [384, 128],
+        [128, 384],
+        [384, 384]
+      ];
+      for (const [lx, ly] of lights) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.fillRect(lx - 26, ly - 26, 52, 52);
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(lx - 26, ly - 26, 52, 52);
+      }
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(8, 8);
+      tex.repeat.set(2, 2);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
@@ -489,86 +549,114 @@
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(40.5, 40.5),
       new THREE.MeshStandardMaterial({
-        map: createSimpleTileTexture(),
-        roughness: 0.88,
-        metalness: 0.03
+        map: createReferenceFloorTexture(),
+        roughness: 0.86,
+        metalness: 0.04
       })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    // دیوارها و سقفِ ساده و رنگی اتاق
-    function buildRoomEnclosure() {
+    // ساخت اتاق دقیقاً مطابق تصویر مرجع (دیوار بالایی، پنل پایینی با نور خطی، و سقف چراغ‌دار)
+    function buildReferenceRoom() {
       const roomGroup = new THREE.Group();
-      const wallHeight = 5.4;
+      const totalHeight = 6.2;
+      const lowerHeight = 1.65;
+      const upperHeight = totalHeight - lowerHeight;
       const wallThick = 0.5;
       const span = 20.25;
 
-      const wallpaperTex = createSimpleWallpaperTexture();
-      const wallMat = new THREE.MeshStandardMaterial({
-        map: wallpaperTex,
-        roughness: 0.9,
-        metalness: 0.03
+      const upperWallMat = new THREE.MeshStandardMaterial({
+        color: 0x3b4d63,
+        roughness: 0.88,
+        metalness: 0.04
       });
 
-      const baseboardMat = new THREE.MeshStandardMaterial({
-        color: 0x2a3a50,
-        roughness: 0.84,
-        metalness: 0.05
+      const lowerPanelMat = new THREE.MeshStandardMaterial({
+        map: createLowerWallPanelTexture(),
+        roughness: 0.78,
+        metalness: 0.08
+      });
+
+      const railMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        roughness: 0.65,
+        metalness: 0.12
       });
 
       const ceilingMat = new THREE.MeshStandardMaterial({
-        map: createSimpleCeilingTexture(),
-        roughness: 0.92,
-        metalness: 0.02
+        map: createReferenceCeilingTexture(),
+        roughness: 0.85,
+        metalness: 0.04
       });
 
-      const nsGeo = new THREE.BoxGeometry(span * 2 + wallThick, wallHeight, wallThick);
-      const ewGeo = new THREE.BoxGeometry(wallThick, wallHeight, span * 2);
-      const baseNsGeo = new THREE.BoxGeometry(span * 2, 0.24, 0.08);
-      const baseEwGeo = new THREE.BoxGeometry(0.08, 0.24, span * 2);
+      const nsUpperGeo = new THREE.BoxGeometry(span * 2 + wallThick, upperHeight, wallThick);
+      const ewUpperGeo = new THREE.BoxGeometry(wallThick, upperHeight, span * 2);
+
+      const nsLowerGeo = new THREE.BoxGeometry(span * 2 + wallThick, lowerHeight, wallThick);
+      const ewLowerGeo = new THREE.BoxGeometry(wallThick, lowerHeight, span * 2);
+
+      const railNsGeo = new THREE.BoxGeometry(span * 2, 0.07, 0.1);
+      const railEwGeo = new THREE.BoxGeometry(0.1, 0.07, span * 2);
+
       const ceilingGeo = new THREE.PlaneGeometry(span * 2 + wallThick, span * 2 + wallThick);
 
-      const north = new THREE.Mesh(nsGeo, wallMat);
-      north.position.set(0, wallHeight / 2, -span);
-      roomGroup.add(north);
+      const northUpper = new THREE.Mesh(nsUpperGeo, upperWallMat);
+      northUpper.position.set(0, lowerHeight + upperHeight / 2, -span);
+      roomGroup.add(northUpper);
 
-      const south = new THREE.Mesh(nsGeo, wallMat);
-      south.position.set(0, wallHeight / 2, span);
-      roomGroup.add(south);
+      const southUpper = new THREE.Mesh(nsUpperGeo, upperWallMat);
+      southUpper.position.set(0, lowerHeight + upperHeight / 2, span);
+      roomGroup.add(southUpper);
 
-      const east = new THREE.Mesh(ewGeo, wallMat);
-      east.position.set(span, wallHeight / 2, 0);
-      roomGroup.add(east);
+      const eastUpper = new THREE.Mesh(ewUpperGeo, upperWallMat);
+      eastUpper.position.set(span, lowerHeight + upperHeight / 2, 0);
+      roomGroup.add(eastUpper);
 
-      const west = new THREE.Mesh(ewGeo, wallMat);
-      west.position.set(-span, wallHeight / 2, 0);
-      roomGroup.add(west);
+      const westUpper = new THREE.Mesh(ewUpperGeo, upperWallMat);
+      westUpper.position.set(-span, lowerHeight + upperHeight / 2, 0);
+      roomGroup.add(westUpper);
 
-      const baseN = new THREE.Mesh(baseNsGeo, baseboardMat);
-      baseN.position.set(0, 0.12, -span + 0.25);
-      roomGroup.add(baseN);
+      const northLower = new THREE.Mesh(nsLowerGeo, lowerPanelMat);
+      northLower.position.set(0, lowerHeight / 2, -span);
+      roomGroup.add(northLower);
 
-      const baseS = new THREE.Mesh(baseNsGeo, baseboardMat);
-      baseS.position.set(0, 0.12, span - 0.25);
-      roomGroup.add(baseS);
+      const southLower = new THREE.Mesh(nsLowerGeo, lowerPanelMat);
+      southLower.position.set(0, lowerHeight / 2, span);
+      roomGroup.add(southLower);
 
-      const baseE = new THREE.Mesh(baseEwGeo, baseboardMat);
-      baseE.position.set(span - 0.25, 0.12, 0);
-      roomGroup.add(baseE);
+      const eastLower = new THREE.Mesh(ewLowerGeo, lowerPanelMat);
+      eastLower.position.set(span, lowerHeight / 2, 0);
+      roomGroup.add(eastLower);
 
-      const baseW = new THREE.Mesh(baseEwGeo, baseboardMat);
-      baseW.position.set(-span + 0.25, 0.12, 0);
-      roomGroup.add(baseW);
+      const westLower = new THREE.Mesh(ewLowerGeo, lowerPanelMat);
+      westLower.position.set(-span, lowerHeight / 2, 0);
+      roomGroup.add(westLower);
+
+      const railN = new THREE.Mesh(railNsGeo, railMat);
+      railN.position.set(0, lowerHeight, -span + 0.25);
+      roomGroup.add(railN);
+
+      const railS = new THREE.Mesh(railNsGeo, railMat);
+      railS.position.set(0, lowerHeight, span - 0.25);
+      roomGroup.add(railS);
+
+      const railE = new THREE.Mesh(railEwGeo, railMat);
+      railE.position.set(span - 0.25, lowerHeight, 0);
+      roomGroup.add(railE);
+
+      const railW = new THREE.Mesh(railEwGeo, railMat);
+      railW.position.set(-span + 0.25, lowerHeight, 0);
+      roomGroup.add(railW);
 
       const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
       ceiling.rotation.x = Math.PI / 2;
-      ceiling.position.set(0, wallHeight, 0);
+      ceiling.position.set(0, totalHeight, 0);
       roomGroup.add(ceiling);
 
       scene.add(roomGroup);
     }
-    buildRoomEnclosure();
+    buildReferenceRoom();
 
     const BUNKER_WALL_HEIGHT = 1.15;
     const BUNKER_HALF_SIZE = 1.6;
@@ -577,14 +665,13 @@
     const ARENA_LIMIT = 18;
     const PICKUP_MAX_DIST = 2.2;
 
-    // رنگ ثابتِ قسمت بالایی هر پناهگاه
-    const BUNKER_TOP_COLORS = {
-      b1: 0x38bdf8,
-      b2: 0xf97316,
+    // رنگ‌بندی دقیق پناهگاه‌ها عین تصویر مرجع (نوار پایینی آبی، نارنجی/قرمز و بنفش؛ و آبی ماندگار هنگام تصاحب)
+    const BUNKER_ACCENT_COLORS = {
+      b1: 0x3b82f6,
+      b2: 0xef4444,
       b3: 0xa855f7
     };
     const BLUE_TRIM_COLOR = 0x3b82f6;
-    const DEFAULT_BOTTOM_COLOR = 0x64748b;
 
     let bunkers = [];
     const bunkerMeshes = new Map();
@@ -598,8 +685,9 @@
         }
         const bottomMat = bunkerBottomMats.get(b.id);
         if (bottomMat) {
+          const baseAccent = BUNKER_ACCENT_COLORS[b.id] || 0x3b82f6;
           bottomMat.color.setHex(
-            persistentBlueBunkers.has(b.id) ? BLUE_TRIM_COLOR : DEFAULT_BOTTOM_COLOR
+            persistentBlueBunkers.has(b.id) ? BLUE_TRIM_COLOR : baseAccent
           );
         }
       }
@@ -613,25 +701,28 @@
       bunkerMeshes.clear();
       bunkerBottomMats.clear();
 
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78, metalness: 0.05 });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb8c2ce, roughness: 0.72, metalness: 0.08 });
+      const topRimMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78, metalness: 0.1 });
+      const seamMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
 
       const frontGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS, BUNKER_WALL_HEIGHT, WALL_THICKNESS);
       const sideGeo = new THREE.BoxGeometry(WALL_THICKNESS, BUNKER_WALL_HEIGHT, BUNKER_HALF_SIZE * 2);
 
-      const frontTopGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.04, 0.14, WALL_THICKNESS + 0.04);
-      const sideTopGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.04, 0.14, BUNKER_HALF_SIZE * 2 + 0.04);
+      const frontRimGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.04, 0.09, WALL_THICKNESS + 0.04);
+      const sideRimGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.04, 0.09, BUNKER_HALF_SIZE * 2 + 0.04);
 
-      const frontBottomGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.03, 0.18, WALL_THICKNESS + 0.03);
-      const sideBottomGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.03, 0.18, BUNKER_HALF_SIZE * 2 + 0.03);
+      const frontBottomGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.03, 0.14, WALL_THICKNESS + 0.03);
+      const sideBottomGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.03, 0.14, BUNKER_HALF_SIZE * 2 + 0.03);
+
+      const seamGeo = new THREE.BoxGeometry(0.03, BUNKER_WALL_HEIGHT - 0.18, WALL_THICKNESS + 0.02);
 
       for (const b of bunkers) {
         const group = new THREE.Group();
         group.position.set(b.x, 0, b.z);
         group.rotation.y = b.rotY;
 
-        const topHex = BUNKER_TOP_COLORS[b.id] || 0x38bdf8;
-        const topMat = new THREE.MeshStandardMaterial({ color: topHex, roughness: 0.55 });
-        const bottomMat = new THREE.MeshStandardMaterial({ color: DEFAULT_BOTTOM_COLOR, roughness: 0.6 });
+        const accentHex = BUNKER_ACCENT_COLORS[b.id] || 0x3b82f6;
+        const bottomMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.55 });
         bunkerBottomMats.set(b.id, bottomMat);
 
         const frontWall = new THREE.Mesh(frontGeo, bodyMat);
@@ -646,28 +737,35 @@
         rightWall.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(rightWall);
 
-        const frontTop = new THREE.Mesh(frontTopGeo, topMat);
-        frontTop.position.set(0, BUNKER_WALL_HEIGHT + 0.03, -BUNKER_HALF_SIZE);
-        group.add(frontTop);
+        // خط عمودی ساده روی پنل جلویی شبیه عکس
+        const seam = new THREE.Mesh(seamGeo, seamMat);
+        seam.position.set(0.35, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
+        group.add(seam);
 
-        const leftTop = new THREE.Mesh(sideTopGeo, topMat);
-        leftTop.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.03, 0);
-        group.add(leftTop);
+        // لبه بالایی تیره
+        const frontRim = new THREE.Mesh(frontRimGeo, topRimMat);
+        frontRim.position.set(0, BUNKER_WALL_HEIGHT + 0.02, -BUNKER_HALF_SIZE);
+        group.add(frontRim);
 
-        const rightTop = new THREE.Mesh(sideTopGeo, topMat);
-        rightTop.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.03, 0);
-        group.add(rightTop);
+        const leftRim = new THREE.Mesh(sideRimGeo, topRimMat);
+        leftRim.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
+        group.add(leftRim);
 
+        const rightRim = new THREE.Mesh(sideRimGeo, topRimMat);
+        rightRim.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
+        group.add(rightRim);
+
+        // نوار رنگی پایینی
         const frontBottom = new THREE.Mesh(frontBottomGeo, bottomMat);
-        frontBottom.position.set(0, 0.09, -BUNKER_HALF_SIZE);
+        frontBottom.position.set(0, 0.16, -BUNKER_HALF_SIZE);
         group.add(frontBottom);
 
         const leftBottom = new THREE.Mesh(sideBottomGeo, bottomMat);
-        leftBottom.position.set(-BUNKER_HALF_SIZE, 0.09, 0);
+        leftBottom.position.set(-BUNKER_HALF_SIZE, 0.16, 0);
         group.add(leftBottom);
 
         const rightBottom = new THREE.Mesh(sideBottomGeo, bottomMat);
-        rightBottom.position.set(BUNKER_HALF_SIZE, 0.09, 0);
+        rightBottom.position.set(BUNKER_HALF_SIZE, 0.16, 0);
         group.add(rightBottom);
 
         scene.add(group);
@@ -743,33 +841,49 @@
     const otherTargets = new Map();
     const ballMeshes = new Map();
 
-    const ringGeo = new THREE.RingGeometry(0.32, 0.44, 24);
+    const ringGeo = new THREE.RingGeometry(0.35, 0.56, 28);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
+      color: 0xe2e8f0,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.24,
       side: THREE.DoubleSide
     });
 
+    // کاراکتر بازیکنِ دیگر دقیقاً با فرمِ رباتِ آبی و سفیدِ داخل تصویر
     function createOtherPlayerMesh(colorStr) {
       const group = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: colorStr || 0x38bdf8, roughness: 0.55 });
-      const headMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+      const blueMat = new THREE.MeshStandardMaterial({ color: colorStr || 0x2563eb, roughness: 0.45 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
 
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.35, 0.85, 4, 10),
-        bodyMat
+      const torso = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.32, 0.55, 6, 12),
+        blueMat
       );
-      body.position.y = 0.78;
-      group.add(body);
+      torso.position.y = 0.68;
+      group.add(torso);
+
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.3, 0.14, 14),
+        whiteMat
+      );
+      collar.position.y = 1.06;
+      group.add(collar);
 
       const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.24, 12, 12),
-        headMat
+        new THREE.SphereGeometry(0.23, 14, 14),
+        whiteMat
       );
-      head.position.y = 1.48;
+      head.position.y = 1.32;
       group.add(head);
+
+      const crest = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 12, 12),
+        darkMat
+      );
+      crest.position.set(0, 1.56, 0.04);
+      group.add(crest);
 
       scene.add(group);
       return group;
@@ -782,7 +896,7 @@
         let entry = ballMeshes.get(b.id);
         if (!entry) {
           const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(0.22, 12, 12),
+            new THREE.SphereGeometry(0.22, 14, 14),
             new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38 })
           );
           const ring = new THREE.Mesh(ringGeo, ringMat);
