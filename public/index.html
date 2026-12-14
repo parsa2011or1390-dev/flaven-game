@@ -6,12 +6,19 @@
   <link rel="icon" href="data:," />
   <title>Flaven 3D</title>
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       overflow: hidden;
       background: #12151c;
       color: #f3f4f6;
+      font-family: Tahoma, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input {
+      user-select: text;
+      -webkit-user-select: text;
       font-family: Tahoma, sans-serif;
     }
     #hud {
@@ -66,6 +73,81 @@
       pointer-events: none;
       text-align: center;
     }
+
+    /* پنجره ورود اسم */
+    #name-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 22, 0.86);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+    }
+    #name-card {
+      background: #1e2636;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 20px;
+      width: 90%;
+      max-width: 320px;
+      text-align: center;
+    }
+    #name-card h3 { margin: 0 0 12px; font-size: 16px; }
+    #name-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #111827;
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    #name-submit { width: 100%; padding: 9px; font-size: 14px; }
+
+    /* کادر چت ساده */
+    #chat-box {
+      position: fixed;
+      bottom: 68px;
+      right: 14px;
+      width: 270px;
+      z-index: 15;
+      pointer-events: none;
+    }
+    #chat-messages {
+      max-height: 140px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .chat-line {
+      background: rgba(15, 20, 30, 0.65);
+      padding: 4px 8px;
+      border-radius: 6px;
+      word-break: break-word;
+    }
+    .chat-sys { color: #9ca3af; font-style: italic; }
+    #chat-form {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    #chat-input {
+      flex: 1;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(17, 24, 39, 0.88);
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+
     #touch-controls {
       position: fixed;
       inset: 0;
@@ -136,6 +218,14 @@
   </style>
 </head>
 <body>
+  <div id="name-modal">
+    <form id="name-card">
+      <h3>اسمت رو وارد کن</h3>
+      <input id="name-input" type="text" maxlength="16" placeholder="مثلاً: پارسا" autocomplete="off" />
+      <button id="name-submit" type="submit">شروع بازی</button>
+    </form>
+  </div>
+
   <div id="hud">
     <div id="stats" class="hud-box">
       <div>جان: <strong id="hp-val">100</strong></div>
@@ -148,8 +238,16 @@
     </div>
   </div>
 
+  <div id="chat-box">
+    <div id="chat-messages"></div>
+    <form id="chat-form">
+      <input id="chat-input" type="text" maxlength="120" placeholder="Enter یا T برای چت..." autocomplete="off" />
+      <button type="submit">ارسال</button>
+    </form>
+  </div>
+
   <div id="crosshair"></div>
-  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ نزدیک • C نشستن</div>
+  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • Enter چت • C نشستن</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -174,7 +272,8 @@
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     const state = {
       kills: Number(saved.kills) || 0,
-      sensIndex: Number(saved.sensIndex) || 1
+      sensIndex: Number(saved.sensIndex) || 1,
+      playerName: typeof saved.playerName === 'string' ? saved.playerName : ''
     };
     const sensitivities = [0.0014, 0.0022, 0.0034];
     const sensNames = ['کم', 'نرمال', 'زیاد'];
@@ -186,11 +285,26 @@
     const lockBtn = document.getElementById('lock-btn');
     const sensBtn = document.getElementById('sens-btn');
 
+    const nameModal = document.getElementById('name-modal');
+    const nameCard = document.getElementById('name-card');
+    const nameInput = document.getElementById('name-input');
+    const chatMessages = document.getElementById('chat-messages');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+
+    nameInput.value = state.playerName;
+    nameInput.focus();
+
     killsEl.textContent = state.kills;
     sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
 
     function saveLocal() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function isTyping() {
+      const active = document.activeElement;
+      return active === nameInput || active === chatInput;
     }
 
     sensBtn.addEventListener('click', () => {
@@ -328,6 +442,7 @@
       hp: 100,
       ammo: 5,
       alive: true,
+      joined: false,
       lastThrowAt: 0,
       lastPickupRequestAt: 0
     };
@@ -394,8 +509,51 @@
       }
     }
 
+    function appendChatLine(data) {
+      const line = document.createElement('div');
+      line.className = 'chat-line';
+
+      if (data.system) {
+        line.classList.add('chat-sys');
+        line.textContent = data.text;
+      } else {
+        const nameSpan = document.createElement('strong');
+        nameSpan.style.color = data.color || '#60a5fa';
+        nameSpan.textContent = `${data.name}: `;
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = data.text;
+
+        line.appendChild(nameSpan);
+        line.appendChild(textSpan);
+      }
+
+      chatMessages.appendChild(line);
+      while (chatMessages.children.length > 25) {
+        chatMessages.removeChild(chatMessages.firstChild);
+      }
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
     const keys = new Set();
     window.addEventListener('keydown', (e) => {
+      if (isTyping()) {
+        if (e.code === 'Escape') {
+          chatInput.blur();
+        }
+        return;
+      }
+
+      if ((e.code === 'Enter' || e.code === 'KeyT') && me.joined) {
+        e.preventDefault();
+        keys.clear();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        chatInput.focus();
+        return;
+      }
+
       keys.add(e.code);
       if (e.code === 'KeyC') {
         me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
@@ -416,7 +574,7 @@
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== renderer.domElement || !me.alive) return;
+      if (document.pointerLockElement !== renderer.domElement || !me.alive || isTyping()) return;
       const sens = sensitivities[state.sensIndex];
       me.yaw -= e.movementX * sens;
       me.pitch -= e.movementY * sens;
@@ -424,7 +582,7 @@
     });
 
     function throwBall() {
-      if (!me.alive || me.ammo <= 0 || !me.id) return;
+      if (!me.alive || me.ammo <= 0 || !me.id || isTyping()) return;
       me.lastThrowAt = performance.now();
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
       const speed = 18;
@@ -529,6 +687,31 @@
 
     const socket = io();
 
+    nameCard.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const chosen = nameInput.value.trim() || `بازیکن-${Math.floor(100 + Math.random() * 900)}`;
+      state.playerName = chosen;
+      saveLocal();
+      me.joined = true;
+      nameModal.style.display = 'none';
+      nameInput.blur();
+      socket.emit('setName', chosen);
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (text && me.joined) {
+        socket.emit('chatMessage', text);
+      }
+      chatInput.value = '';
+      chatInput.blur();
+    });
+
+    socket.on('chatMessage', (data) => {
+      appendChatLine(data);
+    });
+
     socket.on('initState', (data) => {
       me.id = data.id;
       buildBunkers(data.bunkers || []);
@@ -545,6 +728,9 @@
         ammoEl.textContent = me.ammo;
       }
       updateBallMeshes(data.balls || []);
+      if (me.joined && state.playerName) {
+        socket.emit('setName', state.playerName);
+      }
     });
 
     socket.on('bunkersUpdate', (list) => {
@@ -625,7 +811,7 @@
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (me.alive) {
+      if (me.alive && me.joined && !isTyping()) {
         let forward = moveVec.z;
         let strafe = moveVec.x;
 
