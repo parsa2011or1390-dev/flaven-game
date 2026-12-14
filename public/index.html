@@ -352,8 +352,6 @@
 
     const EYE_STAND = 1.55;
     const EYE_CROUCH = 0.62;
-    const BODY_SCALE_STAND = 1.0;
-    const BODY_SCALE_CROUCH = 0.45;
 
     const hpEl = document.getElementById('hp-val');
     const ammoEl = document.getElementById('ammo-val');
@@ -420,6 +418,7 @@
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
     camera.rotation.order = 'YXZ';
+    scene.add(camera);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -432,6 +431,64 @@
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
+
+    // دست اول‌شخص و آیتم در دست دوربین
+    const fpRig = new THREE.Group();
+    camera.add(fpRig);
+
+    const fpArmPivot = new THREE.Group();
+    fpArmPivot.position.set(0.36, -0.34, -0.48);
+    fpArmPivot.rotation.set(0.35, -0.22, 0.08);
+    fpRig.add(fpArmPivot);
+
+    const fpSkinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
+    const fpSleeveMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
+
+    const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.14), fpSleeveMat);
+    fpUpperArm.position.set(0, -0.04, 0.04);
+    fpArmPivot.add(fpUpperArm);
+
+    const fpLowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.24, 0.13), fpSkinMat);
+    fpLowerArm.position.set(0, -0.25, -0.02);
+    fpArmPivot.add(fpLowerArm);
+
+    const fpHeldBall = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+    );
+    fpHeldBall.position.set(-0.02, -0.34, -0.11);
+    fpArmPivot.add(fpHeldBall);
+
+    let throwAnimTimer = 0;
+
+    function updateFirstPersonHand(dt, moveSpeedRatio, crouchRatio, hasBall, alive, joined) {
+      const visible = Boolean(alive && joined);
+      fpRig.visible = visible;
+      if (!visible) return;
+
+      fpHeldBall.visible = Boolean(hasBall);
+
+      if (throwAnimTimer > 0) {
+        throwAnimTimer = Math.max(0, throwAnimTimer - dt * 4.5);
+      }
+      const swing = Math.sin(throwAnimTimer * Math.PI);
+
+      const walkCycle = performance.now() * 0.009 * Math.max(0.2, moveSpeedRatio);
+      const bobX = moveSpeedRatio > 0.05 ? Math.cos(walkCycle * 0.5) * 0.018 * moveSpeedRatio : 0;
+      const bobY = moveSpeedRatio > 0.05 ? Math.abs(Math.sin(walkCycle)) * 0.022 * moveSpeedRatio : 0;
+      const crouchOffsetY = -crouchRatio * 0.06;
+
+      fpArmPivot.position.set(
+        0.36 + bobX - swing * 0.08,
+        -0.34 - bobY + crouchOffsetY + swing * 0.06,
+        -0.48 - swing * 0.18
+      );
+      fpArmPivot.rotation.set(
+        0.35 - swing * 0.65 + crouchRatio * 0.12,
+        -0.22 + swing * 0.25,
+        0.08
+      );
+    }
 
     let lightsOn = true;
     let ceilingOnMat = null;
@@ -1001,54 +1058,179 @@
       side: THREE.DoubleSide
     });
 
+    function createMinecraftHeadTexture(skinHex, accentHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+
+      const baseCol = '#' + new THREE.Color(skinHex).getHexString();
+      const hairCol = '#' + new THREE.Color(accentHex).getHexString();
+
+      ctx.fillStyle = baseCol;
+      ctx.fillRect(0, 0, 64, 64);
+
+      // موی بالای سر
+      ctx.fillStyle = hairCol;
+      ctx.fillRect(0, 0, 64, 18);
+
+      // چشم‌ها و ابروها
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(14, 28, 8, 8);
+      ctx.fillRect(42, 28, 8, 8);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(18, 29, 3, 3);
+      ctx.fillRect(46, 29, 3, 3);
+
+      // دهان ساده
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(24, 44, 16, 5);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // اسکین مکعبی لولایی شبیه شخصیت ماینکرفت + آیتم در دست
     function createOtherPlayerMesh(colorStr) {
       const group = new THREE.Group();
-      const bodyPivot = new THREE.Group();
-      group.add(bodyPivot);
+      const bodyRoot = new THREE.Group();
+      group.add(bodyRoot);
 
-      const blueMat = new THREE.MeshStandardMaterial({ color: colorStr || 0x2563eb, roughness: 0.45 });
-      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 });
-      const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+      const shirtColor = new THREE.Color(colorStr || 0x2563eb);
+      const pantsColor = shirtColor.clone().multiplyScalar(0.55);
+      const skinHex = 0xf1c29b;
+      const hairHex = 0x27272a;
 
-      const torso = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.32, 0.55, 6, 12),
-        blueMat
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.65 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.72 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.65 });
+      const headTex = createMinecraftHeadTexture(skinHex, hairHex);
+      const sideHeadMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.65 });
+      const topHeadMat = new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.75 });
+      const faceMat = new THREE.MeshStandardMaterial({ map: headTex, roughness: 0.6 });
+
+      const legHeight = 0.62;
+      const torsoHeight = 0.66;
+
+      // پای چپ و راست (لولا در لگن y = legHeight)
+      const leftLegPivot = new THREE.Group();
+      leftLegPivot.position.set(-0.125, legHeight, 0);
+      const leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, legHeight, 0.24), pantsMat);
+      leftLegMesh.position.y = -legHeight / 2;
+      leftLegPivot.add(leftLegMesh);
+      bodyRoot.add(leftLegPivot);
+
+      const rightLegPivot = new THREE.Group();
+      rightLegPivot.position.set(0.125, legHeight, 0);
+      const rightLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, legHeight, 0.24), pantsMat);
+      rightLegMesh.position.y = -legHeight / 2;
+      rightLegPivot.add(rightLegMesh);
+      bodyRoot.add(rightLegPivot);
+
+      // تنه مکعبی
+      const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, torsoHeight, 0.26), shirtMat);
+      torsoMesh.position.set(0, legHeight + torsoHeight / 2, 0);
+      bodyRoot.add(torsoMesh);
+
+      // سر مکعبی با صورت رو به جلو (+Z)
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, legHeight + torsoHeight, 0);
+      const headMaterials = [
+        sideHeadMat, // +X
+        sideHeadMat, // -X
+        topHeadMat,  // +Y
+        skinMat,     // -Y
+        faceMat,     // +Z صورت
+        sideHeadMat  // -Z
+      ];
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), headMaterials);
+      headMesh.position.y = 0.23;
+      headPivot.add(headMesh);
+      bodyRoot.add(headPivot);
+
+      // دست چپ (لولا در شانه)
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(-0.37, legHeight + torsoHeight - 0.06, 0);
+      const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), skinMat);
+      leftArmMesh.position.y = -0.25;
+      leftArmPivot.add(leftArmMesh);
+      bodyRoot.add(leftArmPivot);
+
+      // دست راست + نقطه اتصال آیتم در دست
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.37, legHeight + torsoHeight - 0.06, 0);
+      const rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), skinMat);
+      rightArmMesh.position.y = -0.25;
+      rightArmPivot.add(rightArmMesh);
+
+      const heldItemMount = new THREE.Group();
+      heldItemMount.position.set(0, -0.52, 0.14);
+      rightArmPivot.add(heldItemMount);
+
+      const heldBallMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
       );
-      torso.position.y = 0.68;
-      bodyPivot.add(torso);
+      heldItemMount.add(heldBallMesh);
 
-      const collar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.26, 0.3, 0.14, 14),
-        whiteMat
-      );
-      collar.position.y = 1.06;
-      bodyPivot.add(collar);
+      bodyRoot.add(rightArmPivot);
 
-      const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.23, 14, 14),
-        whiteMat
-      );
-      head.position.y = 1.32;
-      bodyPivot.add(head);
+      group.userData = {
+        bodyRoot,
+        headPivot,
+        leftArmPivot,
+        rightArmPivot,
+        leftLegPivot,
+        rightLegPivot,
+        heldBallMesh,
+        walkPhase: Math.random() * Math.PI * 2,
+        crouchRatio: 0
+      };
 
-      const crest = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 12, 12),
-        darkMat
-      );
-      crest.position.set(0, 1.56, 0.04);
-      bodyPivot.add(crest);
-
-      group.userData.bodyPivot = bodyPivot;
       scene.add(group);
       return group;
     }
 
-    function applyCharacterCrouchScale(mesh, crouchRatio) {
-      const bodyPivot = mesh?.userData?.bodyPivot;
-      if (!bodyPivot) return;
-      const r = Math.max(0, Math.min(1, Number(crouchRatio) || 0));
-      const scaleY = BODY_SCALE_STAND + (BODY_SCALE_CROUCH - BODY_SCALE_STAND) * r;
-      bodyPivot.scale.y = scaleY;
+    function updateOtherCharacterPose(mesh, target, dt) {
+      const ud = mesh.userData;
+      const lerpRate = Math.min(1, dt * 15);
+
+      const dx = target.x - mesh.position.x;
+      const dz = target.z - mesh.position.z;
+      const horizSpeed = Math.hypot(dx, dz) / Math.max(0.001, dt);
+      const moveFactor = Math.min(1, horizSpeed / 6.2);
+
+      mesh.position.x += dx * lerpRate;
+      mesh.position.z += dz * lerpRate;
+      mesh.rotation.y = target.yaw;
+
+      const nextCrouch = ud.crouchRatio + ((target.crouchRatio ?? 0) - ud.crouchRatio) * lerpRate;
+      ud.crouchRatio = nextCrouch;
+
+      // کوتاه شدن ارتفاع کاراکتر هنگام نشستن
+      const heightScale = 1 - nextCrouch * 0.42;
+      ud.bodyRoot.scale.set(1, heightScale, 1);
+
+      if (moveFactor > 0.04) {
+        ud.walkPhase += dt * (7 + moveFactor * 6);
+      } else {
+        ud.walkPhase += (0 - ud.walkPhase) * lerpRate;
+      }
+
+      const swingAngle = Math.sin(ud.walkPhase) * 0.75 * moveFactor;
+      ud.leftLegPivot.rotation.x = swingAngle;
+      ud.rightLegPivot.rotation.x = -swingAngle;
+      ud.leftArmPivot.rotation.x = -swingAngle * 0.85 - nextCrouch * 0.25;
+      ud.rightArmPivot.rotation.x = swingAngle * 0.85 - nextCrouch * 0.25;
+      ud.headPivot.rotation.x = nextCrouch * 0.15;
+
+      if (ud.heldBallMesh) {
+        ud.heldBallMesh.visible = (target.ammo ?? 0) > 0;
+      }
     }
 
     function updateBallMeshes(ballList) {
@@ -1201,6 +1383,7 @@
     function throwBall() {
       if (!me.alive || me.ammo <= 0 || !me.id || isTyping()) return;
       me.lastThrowAt = performance.now();
+      throwAnimTimer = 1;
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
       const speed = 18;
       socket.emit('throwBall', {
@@ -1451,7 +1634,8 @@
           x: p.x,
           z: p.z,
           yaw: p.yaw || 0,
-          crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0
+          crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0,
+          ammo: p.ammo ?? 0
         });
       }
 
@@ -1472,6 +1656,8 @@
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
+      let moveSpeedRatio = 0;
+
       if (me.alive && me.joined && !isTyping()) {
         let forward = moveVec.z;
         let strafe = moveVec.x;
@@ -1491,9 +1677,10 @@
         const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
         const sprintMultiplier = wantsSprint ? 1.55 : 1.0;
 
-        // وقتی نشسته است کمی آرام‌تر حرکت می‌کند
         const crouchFactor = 1 - me.crouchRatio * 0.35;
         const speed = 6.2 * crouchFactor * sprintMultiplier;
+        moveSpeedRatio = isMoving ? Math.min(1.55, len * sprintMultiplier) : 0;
+
         const sinY = Math.sin(me.yaw);
         const cosY = Math.cos(me.yaw);
 
@@ -1514,7 +1701,7 @@
         if (nearSwitch && !msgEl.dataset.override) {
           msgEl.textContent = `کنار کلید دیواری! F را بزن تا چراغ برای همه ${lightsOn ? 'خاموش' : 'روشن'} شود`;
         } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید دیواری!')) {
-          msgEl.textContent = 'Shift+WASD دویدن • اسکرول نشستن • کلیک قفل/پرتاب • ESC خروج • E توپ • F چراغ';
+          msgEl.textContent = 'Shift+WASD دویدن • اسکرول نشستن • کلیک پرتاب • ESC خروج • E توپ • F چراغ';
         }
 
         const smooth = Math.min(1, dt * 15);
@@ -1536,17 +1723,19 @@
         }
       }
 
+      updateFirstPersonHand(
+        dt,
+        moveSpeedRatio,
+        me.crouchRatio,
+        me.ammo > 0,
+        me.alive,
+        me.joined
+      );
+
       for (const [id, target] of otherTargets.entries()) {
         const mesh = otherMeshes.get(id);
         if (!mesh) continue;
-        const lerpRate = Math.min(1, dt * 15);
-        mesh.position.x += (target.x - mesh.position.x) * lerpRate;
-        mesh.position.z += (target.z - mesh.position.z) * lerpRate;
-        mesh.rotation.y = target.yaw;
-        const currentRatio = mesh.userData.crouchRatio ?? 0;
-        const nextRatio = currentRatio + ((target.crouchRatio ?? 0) - currentRatio) * lerpRate;
-        mesh.userData.crouchRatio = nextRatio;
-        applyCharacterCrouchScale(mesh, nextRatio);
+        updateOtherCharacterPose(mesh, target, dt);
       }
 
       renderer.render(scene, camera);
