@@ -10,7 +10,7 @@
     body {
       margin: 0;
       overflow: hidden;
-      background: #12151c;
+      background: #18202c;
       color: #f3f4f6;
       font-family: Tahoma, sans-serif;
       user-select: none;
@@ -386,8 +386,8 @@
     });
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1b2432);
-    scene.fog = new THREE.Fog(0x1b2432, 24, 52);
+    scene.background = new THREE.Color(0x232d3d);
+    scene.fog = new THREE.Fog(0x232d3d, 26, 56);
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
     camera.rotation.order = 'YXZ';
@@ -397,38 +397,72 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.15);
+    const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x263142, 1.15);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xe2e8f0, 0.85);
+    const dirLight = new THREE.DirectionalLight(0xf8fafc, 0.8);
     dirLight.position.set(10, 18, 12);
     scene.add(dirLight);
 
-    // کف اتاق با گرید ظریف و مات
+    // بافت نرم کاغذدیواری / رنگ دیواری بدون کاشی
+    function createWallpaperTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, 0, 128, 128);
+
+      // راه‌راه و نقطه‌های بسیار ظریف شبیه کاغذدیواری مات
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+      for (let x = 0; x < 128; x += 16) {
+        ctx.fillRect(x, 0, 2, 128);
+      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+      for (let y = 8; y < 128; y += 16) {
+        for (let x = 8; x < 128; x += 16) {
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 2);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // کف رنگ‌شده ساده (بدون کاشی)
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshStandardMaterial({ color: 0x2a3648, roughness: 0.88, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ color: 0x3b485c, roughness: 0.92, metalness: 0.02 })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(40, 40, 0x3f5069, 0x232d3d);
-    grid.position.y = 0.01;
-    scene.add(grid);
-
-    // دیوارهای محیطی کم‌جزئیات دور اتاق برای حس یکپارچه بدون حواس‌پرتی
+    // دیوارهای اتاق با رنگ‌آموزی و کاغذدیواری مات
     function buildRoomWalls() {
       const roomGroup = new THREE.Group();
       const wallHeight = 5.2;
       const wallThick = 0.5;
       const span = 20.25;
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0x222c3c, roughness: 0.92, metalness: 0.05 });
-      const dadoMat = new THREE.MeshStandardMaterial({ color: 0x2f3c50, roughness: 0.85, metalness: 0.08 });
+      const wallpaperTex = createWallpaperTexture();
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: wallpaperTex,
+        roughness: 0.94,
+        metalness: 0.02
+      });
+      const baseboardMat = new THREE.MeshStandardMaterial({
+        color: 0x263040,
+        roughness: 0.88,
+        metalness: 0.04
+      });
 
       const nsGeo = new THREE.BoxGeometry(span * 2 + wallThick, wallHeight, wallThick);
       const ewGeo = new THREE.BoxGeometry(wallThick, wallHeight, span * 2);
-      const dadoNsGeo = new THREE.BoxGeometry(span * 2, 0.95, 0.12);
-      const dadoEwGeo = new THREE.BoxGeometry(0.12, 0.95, span * 2);
+      const baseNsGeo = new THREE.BoxGeometry(span * 2, 0.24, 0.08);
+      const baseEwGeo = new THREE.BoxGeometry(0.08, 0.24, span * 2);
 
       const north = new THREE.Mesh(nsGeo, wallMat);
       north.position.set(0, wallHeight / 2, -span);
@@ -446,21 +480,21 @@
       west.position.set(-span, wallHeight / 2, 0);
       roomGroup.add(west);
 
-      const dadoN = new THREE.Mesh(dadoNsGeo, dadoMat);
-      dadoN.position.set(0, 0.475, -span + 0.25);
-      roomGroup.add(dadoN);
+      const baseN = new THREE.Mesh(baseNsGeo, baseboardMat);
+      baseN.position.set(0, 0.12, -span + 0.25);
+      roomGroup.add(baseN);
 
-      const dadoS = new THREE.Mesh(dadoNsGeo, dadoMat);
-      dadoS.position.set(0, 0.475, span - 0.25);
-      roomGroup.add(dadoS);
+      const baseS = new THREE.Mesh(baseNsGeo, baseboardMat);
+      baseS.position.set(0, 0.12, span - 0.25);
+      roomGroup.add(baseS);
 
-      const dadoE = new THREE.Mesh(dadoEwGeo, dadoMat);
-      dadoE.position.set(span - 0.25, 0.475, 0);
-      roomGroup.add(dadoE);
+      const baseE = new THREE.Mesh(baseEwGeo, baseboardMat);
+      baseE.position.set(span - 0.25, 0.12, 0);
+      roomGroup.add(baseE);
 
-      const dadoW = new THREE.Mesh(dadoEwGeo, dadoMat);
-      dadoW.position.set(-span + 0.25, 0.475, 0);
-      roomGroup.add(dadoW);
+      const baseW = new THREE.Mesh(baseEwGeo, baseboardMat);
+      baseW.position.set(-span + 0.25, 0.12, 0);
+      roomGroup.add(baseW);
 
       scene.add(roomGroup);
     }
@@ -473,22 +507,30 @@
     const ARENA_LIMIT = 18;
     const PICKUP_MAX_DIST = 2.2;
 
+    // رنگ ثابتِ قسمت بالایی هر پناهگاه
+    const BUNKER_TOP_COLORS = {
+      b1: 0x38bdf8,
+      b2: 0xf97316,
+      b3: 0xa855f7
+    };
+    const BLUE_TRIM_COLOR = 0x3b82f6;
+    const DEFAULT_BOTTOM_COLOR = 0x64748b;
+
     let bunkers = [];
     const bunkerMeshes = new Map();
-    const bunkerTrimMats = new Map();
-    const playerColors = new Map();
+    const bunkerBottomMats = new Map();
+    const persistentBlueBunkers = new Set();
 
-    function applyBunkerOwnershipColors() {
-      const neutralColor = new THREE.Color(0x94a3b8);
+    function applyBunkerColors() {
       for (const b of bunkers) {
-        const mat = bunkerTrimMats.get(b.id);
-        if (!mat) continue;
-        if (b.owner && b.owner === me.id) {
-          mat.color.setHex(0x38bdf8);
-        } else if (b.owner && playerColors.has(b.owner)) {
-          mat.color.set(playerColors.get(b.owner));
-        } else {
-          mat.color.copy(neutralColor);
+        if (b.owner) {
+          persistentBlueBunkers.add(b.id);
+        }
+        const bottomMat = bunkerBottomMats.get(b.id);
+        if (bottomMat) {
+          bottomMat.color.setHex(
+            persistentBlueBunkers.has(b.id) ? BLUE_TRIM_COLOR : DEFAULT_BOTTOM_COLOR
+          );
         }
       }
     }
@@ -499,25 +541,28 @@
         scene.remove(group);
       }
       bunkerMeshes.clear();
-      bunkerTrimMats.clear();
+      bunkerBottomMats.clear();
 
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, metalness: 0.1 });
-      const capMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78 });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78, metalness: 0.05 });
 
       const frontGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS, BUNKER_WALL_HEIGHT, WALL_THICKNESS);
       const sideGeo = new THREE.BoxGeometry(WALL_THICKNESS, BUNKER_WALL_HEIGHT, BUNKER_HALF_SIZE * 2);
-      const frontCapGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.04, 0.08, WALL_THICKNESS + 0.04);
-      const sideCapGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.04, 0.08, BUNKER_HALF_SIZE * 2 + 0.04);
-      const frontTrimGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.02, 0.12, WALL_THICKNESS + 0.02);
-      const sideTrimGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.02, 0.12, BUNKER_HALF_SIZE * 2 + 0.02);
+
+      const frontTopGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.04, 0.14, WALL_THICKNESS + 0.04);
+      const sideTopGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.04, 0.14, BUNKER_HALF_SIZE * 2 + 0.04);
+
+      const frontBottomGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.03, 0.18, WALL_THICKNESS + 0.03);
+      const sideBottomGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.03, 0.18, BUNKER_HALF_SIZE * 2 + 0.03);
 
       for (const b of bunkers) {
         const group = new THREE.Group();
         group.position.set(b.x, 0, b.z);
         group.rotation.y = b.rotY;
 
-        const trimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5 });
-        bunkerTrimMats.set(b.id, trimMat);
+        const topHex = BUNKER_TOP_COLORS[b.id] || 0x38bdf8;
+        const topMat = new THREE.MeshStandardMaterial({ color: topHex, roughness: 0.55 });
+        const bottomMat = new THREE.MeshStandardMaterial({ color: DEFAULT_BOTTOM_COLOR, roughness: 0.6 });
+        bunkerBottomMats.set(b.id, bottomMat);
 
         const frontWall = new THREE.Mesh(frontGeo, bodyMat);
         frontWall.position.set(0, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
@@ -531,35 +576,37 @@
         rightWall.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(rightWall);
 
-        const frontCap = new THREE.Mesh(frontCapGeo, capMat);
-        frontCap.position.set(0, BUNKER_WALL_HEIGHT + 0.02, -BUNKER_HALF_SIZE);
-        group.add(frontCap);
+        // قسمت بالایی با رنگ اختصاصیِ هر پناهگاه
+        const frontTop = new THREE.Mesh(frontTopGeo, topMat);
+        frontTop.position.set(0, BUNKER_WALL_HEIGHT + 0.03, -BUNKER_HALF_SIZE);
+        group.add(frontTop);
 
-        const leftCap = new THREE.Mesh(sideCapGeo, capMat);
-        leftCap.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
-        group.add(leftCap);
+        const leftTop = new THREE.Mesh(sideTopGeo, topMat);
+        leftTop.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.03, 0);
+        group.add(leftTop);
 
-        const rightCap = new THREE.Mesh(sideCapGeo, capMat);
-        rightCap.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
-        group.add(rightCap);
+        const rightTop = new THREE.Mesh(sideTopGeo, topMat);
+        rightTop.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.03, 0);
+        group.add(rightTop);
 
-        const frontTrim = new THREE.Mesh(frontTrimGeo, trimMat);
-        frontTrim.position.set(0, 0.14, -BUNKER_HALF_SIZE);
-        group.add(frontTrim);
+        // قسمت پایینی که با ورود به پناهگاه آبی می‌شود و می‌ماند
+        const frontBottom = new THREE.Mesh(frontBottomGeo, bottomMat);
+        frontBottom.position.set(0, 0.09, -BUNKER_HALF_SIZE);
+        group.add(frontBottom);
 
-        const leftTrim = new THREE.Mesh(sideTrimGeo, trimMat);
-        leftTrim.position.set(-BUNKER_HALF_SIZE, 0.14, 0);
-        group.add(leftTrim);
+        const leftBottom = new THREE.Mesh(sideBottomGeo, bottomMat);
+        leftBottom.position.set(-BUNKER_HALF_SIZE, 0.09, 0);
+        group.add(leftBottom);
 
-        const rightTrim = new THREE.Mesh(sideTrimGeo, trimMat);
-        rightTrim.position.set(BUNKER_HALF_SIZE, 0.14, 0);
-        group.add(rightTrim);
+        const rightBottom = new THREE.Mesh(sideBottomGeo, bottomMat);
+        rightBottom.position.set(BUNKER_HALF_SIZE, 0.09, 0);
+        group.add(rightBottom);
 
         scene.add(group);
         bunkerMeshes.set(b.id, group);
       }
 
-      applyBunkerOwnershipColors();
+      applyBunkerColors();
     }
 
     function toLocal(x, z, bunker) {
@@ -933,12 +980,6 @@
 
     socket.on('initState', (data) => {
       me.id = data.id;
-      playerColors.clear();
-      if (data.players) {
-        for (const p of Object.values(data.players)) {
-          if (p.color) playerColors.set(p.id, p.color);
-        }
-      }
       buildBunkers(data.bunkers || []);
       const selfData = data.players?.[me.id];
       if (selfData) {
@@ -960,7 +1001,7 @@
 
     socket.on('bunkersUpdate', (list) => {
       bunkers = list || [];
-      applyBunkerOwnershipColors();
+      applyBunkerColors();
     });
 
     socket.on('ammoUpdate', (ammo) => {
@@ -996,7 +1037,6 @@
     });
 
     socket.on('playerLeft', (id) => {
-      playerColors.delete(id);
       const mesh = otherMeshes.get(id);
       if (mesh) {
         scene.remove(mesh);
@@ -1010,7 +1050,6 @@
       const activeIds = new Set();
 
       for (const p of sync.players || []) {
-        if (p.color) playerColors.set(p.id, p.color);
         if (p.id === me.id) continue;
 
         activeIds.add(p.id);
@@ -1021,8 +1060,6 @@
         }
         otherTargets.set(p.id, { x: p.x, z: p.z, yaw: p.yaw || 0 });
       }
-
-      applyBunkerOwnershipColors();
 
       for (const [id, mesh] of otherMeshes.entries()) {
         if (!activeIds.has(id)) {
