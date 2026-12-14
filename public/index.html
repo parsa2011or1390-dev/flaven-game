@@ -42,7 +42,7 @@
       display: flex;
       flex-direction: column;
       gap: 5px;
-      min-width: 148px;
+      min-width: 152px;
     }
     #controls-top {
       top: 14px;
@@ -99,7 +99,6 @@
       max-width: 92vw;
     }
 
-    /* پنجره ورود اسم */
     #name-modal {
       position: fixed;
       inset: 0;
@@ -132,7 +131,6 @@
     }
     #name-submit { width: 100%; padding: 9px; font-size: 14px; }
 
-    /* پنل بازار کوچک */
     #shop-modal {
       position: fixed;
       inset: 0;
@@ -194,7 +192,6 @@
     .btn-close { background: #475569; }
     .btn-close:hover { background: #334155; }
 
-    /* کادر چت ساده + ریپلای */
     #chat-box {
       position: fixed;
       bottom: 68px;
@@ -375,7 +372,7 @@
       <div>جان: <strong id="hp-val">100</strong></div>
       <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
       <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
-      <div>تیر: <strong id="ammo-val">-</strong></div>
+      <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
       <div>حذف‌ها: <strong id="kills-val">0</strong></div>
       <div>نشستن: <strong id="crouch-val">0%</strong></div>
     </div>
@@ -399,14 +396,14 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">1-6 سلاح • B بازار • R ریلود • Shift+WASD دویدن • اسکرول نشستن • F چراغ</div>
+  <div id="msg">1-6 سلاح • B بازار • E برداشتن توپ • R ریلود • Shift+WASD دویدن • F چراغ</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
     <div id="stick" class="touch-pad"></div>
     <button id="crouch-btn">نشستن</button>
     <button id="fire-btn">شلیک</button>
-    <button id="pickup-btn">بازار</button>
+    <button id="pickup-btn">برداشتن</button>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
@@ -432,6 +429,7 @@
 
     const EYE_STAND = 1.55;
     const EYE_CROUCH = 0.62;
+    const PICKUP_MAX_DIST = 2.4;
 
     const hpEl = document.getElementById('hp-val');
     const coinsEl = document.getElementById('coins-val');
@@ -467,11 +465,19 @@
       activeWeapon: null,
       ownedWeapons: {},
       ammoState: {},
+      ballCounts: { std_ball: 0, heavy_ball: 0 },
       reloadingUntil: 0
     };
 
     function getWeaponById(id) {
       return weaponsCatalog.find((w) => w.id === id) || null;
+    }
+
+    function getWeaponCount(w) {
+      if (!w) return 0;
+      if (w.kind === 'ball') return econ.ballCounts[w.id] || 0;
+      const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+      return st.mag + st.reserve;
     }
 
     function updateEconomyHud() {
@@ -485,7 +491,8 @@
       } else {
         weaponEl.textContent = `[${w.slot}] ${w.name}`;
         if (w.kind === 'ball') {
-          ammoEl.textContent = 'نامحدود (پرتابی)';
+          const cnt = econ.ballCounts[w.id] || 0;
+          ammoEl.textContent = `${cnt} دونه`;
         } else {
           const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
           const isReloading = econ.reloadingUntil > Date.now();
@@ -503,7 +510,9 @@
     function renderShopItems() {
       shopItemsEl.innerHTML = '';
       for (const w of weaponsCatalog) {
-        const owned = Boolean(econ.ownedWeapons[w.id]);
+        const isBall = w.kind === 'ball';
+        const ballCnt = econ.ballCounts[w.id] || 0;
+        const owned = isBall ? ballCnt > 0 : Boolean(econ.ownedWeapons[w.id]);
         const equipped = econ.activeWeapon === w.id;
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
 
@@ -512,10 +521,13 @@
 
         const info = document.createElement('div');
         info.className = 'shop-info';
-        const hitNote = w.kind === 'ball' ? 'برخورد با تلورانس نزدیک' : 'فقط برخورد دقیق با بدن';
+        const hitNote = isBall
+          ? `پرتابیِ تک‌تایی • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`
+          : 'فقط برخورد دقیق با بدن';
+
         info.innerHTML = `
           <div><strong>[${w.slot}] ${w.name}</strong> — دمیج: <strong>${w.damage}</strong></div>
-          <div class="shop-sub">${hitNote} • قیمت سلاح: ${w.price} سکه${
+          <div class="shop-sub">${hitNote} • قیمت: ${w.price} سکه${
             w.kind === 'gun' ? ` • تیر (${st.mag}/${st.reserve}): بسته ${w.packSize}تایی = ${w.packPrice} سکه` : ''
           }</div>
         `;
@@ -523,39 +535,66 @@
         const actions = document.createElement('div');
         actions.className = 'shop-actions';
 
-        if (!owned) {
-          const buyBtn = document.createElement('button');
-          buyBtn.type = 'button';
-          buyBtn.className = 'btn-buy';
-          buyBtn.textContent = `خرید (${w.price})`;
-          buyBtn.disabled = econ.coins < w.price;
-          buyBtn.addEventListener('click', () => {
+        if (isBall) {
+          const buyOneBtn = document.createElement('button');
+          buyOneBtn.type = 'button';
+          buyOneBtn.className = 'btn-buy';
+          buyOneBtn.textContent = `خرید ۱ دونه (${w.price})`;
+          buyOneBtn.disabled = econ.coins < w.price;
+          buyOneBtn.addEventListener('click', () => {
             socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
           });
-          actions.appendChild(buyBtn);
-        } else if (!equipped) {
-          const eqBtn = document.createElement('button');
-          eqBtn.type = 'button';
-          eqBtn.className = 'btn-equip';
-          eqBtn.textContent = 'انتخاب';
-          eqBtn.addEventListener('click', () => {
-            socket.emit('selectWeapon', w.id);
-          });
-          actions.appendChild(eqBtn);
-        } else {
-          const badge = document.createElement('span');
-          badge.style.color = '#60a5fa';
-          badge.style.fontSize = '11px';
-          badge.textContent = 'در دست';
-          actions.appendChild(badge);
-        }
+          actions.appendChild(buyOneBtn);
 
-        if (w.kind === 'gun' && owned) {
+          if (ballCnt > 0 && !equipped) {
+            const eqBtn = document.createElement('button');
+            eqBtn.type = 'button';
+            eqBtn.className = 'btn-equip';
+            eqBtn.textContent = 'انتخاب';
+            eqBtn.addEventListener('click', () => {
+              socket.emit('selectWeapon', w.id);
+            });
+            actions.appendChild(eqBtn);
+          } else if (equipped && ballCnt > 0) {
+            const badge = document.createElement('span');
+            badge.style.color = '#60a5fa';
+            badge.style.fontSize = '11px';
+            badge.textContent = 'در دست';
+            actions.appendChild(badge);
+          }
+        } else {
+          if (!owned) {
+            const buyBtn = document.createElement('button');
+            buyBtn.type = 'button';
+            buyBtn.className = 'btn-buy';
+            buyBtn.textContent = `خرید (${w.price})`;
+            buyBtn.disabled = econ.coins < w.price;
+            buyBtn.addEventListener('click', () => {
+              socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+            });
+            actions.appendChild(buyBtn);
+          } else if (!equipped) {
+            const eqBtn = document.createElement('button');
+            eqBtn.type = 'button';
+            eqBtn.className = 'btn-equip';
+            eqBtn.textContent = 'انتخاب';
+            eqBtn.addEventListener('click', () => {
+              socket.emit('selectWeapon', w.id);
+            });
+            actions.appendChild(eqBtn);
+          } else {
+            const badge = document.createElement('span');
+            badge.style.color = '#60a5fa';
+            badge.style.fontSize = '11px';
+            badge.textContent = 'در دست';
+            actions.appendChild(badge);
+          }
+
           const ammoBtn = document.createElement('button');
           ammoBtn.type = 'button';
           ammoBtn.className = 'btn-ammo';
           ammoBtn.textContent = `+${w.packSize} تیر (${w.packPrice})`;
-          ammoBtn.disabled = econ.coins < w.packPrice;
+          ammoBtn.disabled = !owned || econ.coins < w.packPrice;
           ammoBtn.addEventListener('click', () => {
             socket.emit('buyItem', { type: 'ammo', weaponId: w.id });
           });
@@ -650,7 +689,6 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
-    // دست اول‌شخص و انیمیشن شلیک/پرتاب + ریلود
     const fpRig = new THREE.Group();
     camera.add(fpRig);
 
@@ -718,14 +756,19 @@
       if (!visible) return;
 
       const w = getWeaponById(econ.activeWeapon);
-      const isBall = w?.kind === 'ball';
+      const count = getWeaponCount(w);
+      const isBall = w?.kind === 'ball' && count > 0;
       const isGun = w?.kind === 'gun';
 
       fpHeldBall.visible = Boolean(isBall);
-      if (isBall && w.id === 'heavy_ball') {
-        fpHeldBall.scale.setScalar(1.25);
-      } else {
-        fpHeldBall.scale.setScalar(1.0);
+      if (isBall) {
+        if (w.id === 'heavy_ball') {
+          fpHeldBall.material.color.setHex(0xf97316);
+          fpHeldBall.scale.setScalar(1.25);
+        } else {
+          fpHeldBall.material.color.setHex(0xfacc15);
+          fpHeldBall.scale.setScalar(1.0);
+        }
       }
       fpGunGroup.visible = Boolean(isGun);
 
@@ -755,7 +798,6 @@
         }
       }
 
-      // انیمیشن عوض کردن خشاب در اول‌شخص
       const now = Date.now();
       const isReloading = econ.reloadingUntil > now;
       let reloadDropY = 0;
@@ -945,7 +987,6 @@
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    // ساخت غرفه بازار کوچک در گوشه زمین
     const shopVisualGroup = new THREE.Group();
     function buildShopBooth() {
       shopVisualGroup.clear();
@@ -1274,7 +1315,8 @@
       hp: 100,
       alive: true,
       joined: false,
-      lastThrowAt: 0
+      lastThrowAt: 0,
+      lastPickupAt: 0
     };
 
     function syncCrouchHud() {
@@ -1291,6 +1333,7 @@
     const otherMeshes = new Map();
     const otherTargets = new Map();
     const ballMeshes = new Map();
+    const groundBallMeshes = new Map();
 
     function resolveOtherPlayerCollisions(x, z) {
       let rx = x;
@@ -1514,8 +1557,18 @@
       ud.headPivot.rotation.x = -nextCrouch * 0.15;
 
       const w = getWeaponById(target.activeWeapon);
-      if (ud.heldBallMesh) ud.heldBallMesh.visible = w?.kind === 'ball';
-      if (ud.heldGunMesh) ud.heldGunMesh.visible = w?.kind === 'gun';
+      const hasItem = target.hasItemInHand !== false;
+      if (ud.heldBallMesh) {
+        ud.heldBallMesh.visible = Boolean(w?.kind === 'ball' && hasItem);
+        if (w?.id === 'heavy_ball') {
+          ud.heldBallMesh.material.color.setHex(0xf97316);
+          ud.heldBallMesh.scale.setScalar(1.25);
+        } else {
+          ud.heldBallMesh.material.color.setHex(0xfacc15);
+          ud.heldBallMesh.scale.setScalar(1.0);
+        }
+      }
+      if (ud.heldGunMesh) ud.heldGunMesh.visible = Boolean(w?.kind === 'gun');
     }
 
     function updateBallMeshes(ballList) {
@@ -1548,6 +1601,71 @@
           ballMeshes.delete(id);
         }
       }
+    }
+
+    function updateGroundBallMeshes(list) {
+      const seen = new Set();
+      for (const gb of list || []) {
+        seen.add(gb.id);
+        let entry = groundBallMeshes.get(gb.id);
+        if (!entry) {
+          const isHeavy = gb.weaponId === 'heavy_ball';
+          const sphere = new THREE.Mesh(
+            new THREE.SphereGeometry(isHeavy ? 0.25 : 0.2, 14, 14),
+            new THREE.MeshStandardMaterial({
+              color: isHeavy ? 0xf97316 : 0xfacc15,
+              emissive: isHeavy ? 0x7c2d12 : 0x713f12,
+              roughness: 0.35
+            })
+          );
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.32, 0.52, 24).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({
+              color: isHeavy ? 0xfb923c : 0xfef08a,
+              transparent: true,
+              opacity: 0.45,
+              side: THREE.DoubleSide
+            })
+          );
+          ring.position.y = 0.02;
+          scene.add(sphere);
+          scene.add(ring);
+          entry = { sphere, ring };
+          groundBallMeshes.set(gb.id, entry);
+        }
+        entry.sphere.position.set(gb.x, gb.y ?? 0.2, gb.z);
+        entry.ring.position.set(gb.x, 0.02, gb.z);
+      }
+      for (const [id, entry] of groundBallMeshes.entries()) {
+        if (!seen.has(id)) {
+          scene.remove(entry.sphere);
+          scene.remove(entry.ring);
+          groundBallMeshes.delete(id);
+        }
+      }
+    }
+
+    function getNearestGroundBallId() {
+      let bestId = null;
+      let bestDist = PICKUP_MAX_DIST;
+      for (const [id, entry] of groundBallMeshes.entries()) {
+        const d = Math.hypot(entry.sphere.position.x - me.x, entry.sphere.position.z - me.z);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestId = id;
+        }
+      }
+      return bestId;
+    }
+
+    function requestPickupGroundBall() {
+      if (!me.alive || !me.id || isTyping() || shopModal.classList.contains('open')) return;
+      const now = performance.now();
+      if (now - me.lastPickupAt < 150) return;
+      const ballId = getNearestGroundBallId();
+      if (!ballId) return;
+      me.lastPickupAt = now;
+      socket.emit('pickupGroundBall', ballId);
     }
 
     function appendChatLine(data) {
@@ -1611,13 +1729,19 @@
 
       if (e.code === 'KeyB') {
         openShop();
+      } else if (e.code === 'KeyE') {
+        requestPickupGroundBall();
       } else if (e.code === 'KeyR') {
         socket.emit('reloadWeapon');
       } else if (e.code.startsWith('Digit')) {
         const slotNum = Number(e.code.replace('Digit', ''));
         const matched = weaponsCatalog.find((w) => w.slot === slotNum);
-        if (matched && econ.ownedWeapons[matched.id]) {
-          socket.emit('selectWeapon', matched.id);
+        if (matched) {
+          if (matched.kind === 'ball' && (econ.ballCounts[matched.id] || 0) > 0) {
+            socket.emit('selectWeapon', matched.id);
+          } else if (matched.kind === 'gun' && econ.ownedWeapons[matched.id]) {
+            socket.emit('selectWeapon', matched.id);
+          }
         }
       } else if (e.code === 'KeyC') {
         setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
@@ -1638,9 +1762,9 @@
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === renderer.domElement;
       if (!locked && me.joined && !isTyping() && !shopModal.classList.contains('open') && !msgEl.textContent.startsWith('حذف شدی!')) {
-        msgEl.textContent = 'ماوس آزاد شد (ESC) • B بازار • R ریلود • کلیک برای قفل ماوس';
+        msgEl.textContent = 'ماوس آزاد شد (ESC) • B بازار • E برداشتن • R ریلود • کلیک برای قفل ماوس';
       } else if (locked && me.joined) {
-        msgEl.textContent = '1-6 سلاح • B بازار • R ریلود • Shift+WASD دویدن • اسکرول نشستن • F چراغ';
+        msgEl.textContent = '1-6 سلاح • B بازار • E برداشتن توپ • R ریلود • Shift+WASD دویدن • F چراغ';
       }
     });
 
@@ -1659,11 +1783,16 @@
 
       const w = getWeaponById(econ.activeWeapon);
       if (!w) {
-        msgEl.textContent = 'کنار بازار (B) برو و یک سلاح بخر!';
+        msgEl.textContent = 'از بازار (B) سلاح/توپ بخر یا توپ افتاده را با E بردار!';
         return;
       }
 
-      if (w.kind === 'gun') {
+      if (w.kind === 'ball') {
+        if ((econ.ballCounts[w.id] || 0) <= 0) {
+          msgEl.textContent = `${w.name} تمام شد! از زمین با E بردار یا از بازار بخر.`;
+          return;
+        }
+      } else if (w.kind === 'gun') {
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
         if (econ.reloadingUntil > Date.now() || st.mag <= 0) return;
       }
@@ -1773,7 +1902,11 @@
 
     pickupBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      openShop();
+      if (getNearestGroundBallId()) {
+        requestPickupGroundBall();
+      } else {
+        openShop();
+      }
     });
 
     const socket = io();
@@ -1786,6 +1919,7 @@
       econ.activeWeapon = data.activeWeapon ?? null;
       econ.ownedWeapons = data.ownedWeapons || econ.ownedWeapons;
       econ.ammoState = data.ammoState || econ.ammoState;
+      econ.ballCounts = data.ballCounts || econ.ballCounts;
       econ.reloadingUntil = data.reloadingUntil || 0;
       updateEconomyHud();
     });
@@ -1864,6 +1998,7 @@
         econ.activeWeapon = data.economy.activeWeapon ?? null;
         econ.ownedWeapons = data.economy.ownedWeapons || {};
         econ.ammoState = data.economy.ammoState || {};
+        econ.ballCounts = data.economy.ballCounts || { std_ball: 0, heavy_ball: 0 };
         econ.reloadingUntil = data.economy.reloadingUntil || 0;
         updateEconomyHud();
       }
@@ -1885,6 +2020,7 @@
         syncCrouchHud();
       }
       updateBallMeshes(data.balls || []);
+      updateGroundBallMeshes(data.groundBalls || []);
       if (me.joined && state.playerName) {
         socket.emit('setName', state.playerName);
       }
@@ -1946,6 +2082,7 @@
         applyRoomLights(sync.lightsOn);
       }
       updateBallMeshes(sync.balls || []);
+      updateGroundBallMeshes(sync.groundBalls || []);
       const activeIds = new Set();
 
       for (const p of sync.players || []) {
@@ -1963,6 +2100,7 @@
           yaw: p.yaw || 0,
           crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0,
           activeWeapon: p.activeWeapon || null,
+          hasItemInHand: p.hasItemInHand !== false,
           reloading: Boolean(p.reloading),
           pendingSwing: Boolean(p.threw) || Boolean(prevTarget?.pendingSwing)
         });
@@ -2028,8 +2166,12 @@
 
         const nearSwitch = getNearestWallSwitch();
         const nearShop = Math.hypot(me.x - shopZone.x, me.z - shopZone.z) <= shopZone.radius;
-        if (nearShop) {
-          msgEl.textContent = 'داخل محدوده بازار کوچک هستی! B را بزن تا سلاح یا تیر بخری';
+        const nearGroundBall = Boolean(getNearestGroundBallId());
+
+        if (nearGroundBall) {
+          msgEl.textContent = 'توپ روی زمین است! E را بزن تا برداری';
+        } else if (nearShop) {
+          msgEl.textContent = 'داخل محدوده بازار کوچک هستی! B را بزن تا سلاح، توپ یا تیر بخری';
         } else if (nearSwitch) {
           msgEl.textContent = `کنار کلید دیواری! F را بزن تا چراغ برای همه ${lightsOn ? 'خاموش' : 'روشن'} شود`;
         }
