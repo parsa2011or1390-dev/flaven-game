@@ -432,31 +432,31 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
-    // دست اول‌شخص و آیتم در دست دوربین
+    // دست اول‌شخص باریک و آیتم در دست دوربین
     const fpRig = new THREE.Group();
     camera.add(fpRig);
 
     const fpArmPivot = new THREE.Group();
-    fpArmPivot.position.set(0.36, -0.34, -0.48);
+    fpArmPivot.position.set(0.35, -0.33, -0.49);
     fpArmPivot.rotation.set(0.35, -0.22, 0.08);
     fpRig.add(fpArmPivot);
 
     const fpSkinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
     const fpSleeveMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
 
-    const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.14), fpSleeveMat);
+    const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.34, 0.095), fpSleeveMat);
     fpUpperArm.position.set(0, -0.04, 0.04);
     fpArmPivot.add(fpUpperArm);
 
-    const fpLowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.24, 0.13), fpSkinMat);
+    const fpLowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.24, 0.088), fpSkinMat);
     fpLowerArm.position.set(0, -0.25, -0.02);
     fpArmPivot.add(fpLowerArm);
 
     const fpHeldBall = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 12, 12),
+      new THREE.SphereGeometry(0.1, 12, 12),
       new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
     );
-    fpHeldBall.position.set(-0.02, -0.34, -0.11);
+    fpHeldBall.position.set(-0.015, -0.33, -0.095);
     fpArmPivot.add(fpHeldBall);
 
     let throwAnimTimer = 0;
@@ -479,9 +479,9 @@
       const crouchOffsetY = -crouchRatio * 0.06;
 
       fpArmPivot.position.set(
-        0.36 + bobX - swing * 0.08,
-        -0.34 - bobY + crouchOffsetY + swing * 0.06,
-        -0.48 - swing * 0.18
+        0.35 + bobX - swing * 0.08,
+        -0.33 - bobY + crouchOffsetY + swing * 0.06,
+        -0.49 - swing * 0.18
       );
       fpArmPivot.rotation.set(
         0.35 - swing * 0.65 + crouchRatio * 0.12,
@@ -1070,11 +1070,9 @@
       ctx.fillStyle = baseCol;
       ctx.fillRect(0, 0, 64, 64);
 
-      // موی بالای سر
       ctx.fillStyle = hairCol;
       ctx.fillRect(0, 0, 64, 18);
 
-      // چشم‌ها و ابروها
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(14, 28, 8, 8);
       ctx.fillRect(42, 28, 8, 8);
@@ -1083,7 +1081,6 @@
       ctx.fillRect(18, 29, 3, 3);
       ctx.fillRect(46, 29, 3, 3);
 
-      // دهان ساده
       ctx.fillStyle = '#7c2d12';
       ctx.fillRect(24, 44, 16, 5);
 
@@ -1094,7 +1091,6 @@
       return tex;
     }
 
-    // اسکین مکعبی لولایی شبیه شخصیت ماینکرفت + آیتم در دست
     function createOtherPlayerMesh(colorStr) {
       const group = new THREE.Group();
       const bodyRoot = new THREE.Group();
@@ -1116,7 +1112,6 @@
       const legHeight = 0.62;
       const torsoHeight = 0.66;
 
-      // پای چپ و راست (لولا در لگن y = legHeight)
       const leftLegPivot = new THREE.Group();
       leftLegPivot.position.set(-0.125, legHeight, 0);
       const leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, legHeight, 0.24), pantsMat);
@@ -1131,28 +1126,25 @@
       rightLegPivot.add(rightLegMesh);
       bodyRoot.add(rightLegPivot);
 
-      // تنه مکعبی
       const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, torsoHeight, 0.26), shirtMat);
       torsoMesh.position.set(0, legHeight + torsoHeight / 2, 0);
       bodyRoot.add(torsoMesh);
 
-      // سر مکعبی با صورت رو به جلو (+Z)
       const headPivot = new THREE.Group();
       headPivot.position.set(0, legHeight + torsoHeight, 0);
       const headMaterials = [
-        sideHeadMat, // +X
-        sideHeadMat, // -X
-        topHeadMat,  // +Y
-        skinMat,     // -Y
-        faceMat,     // +Z صورت
-        sideHeadMat  // -Z
+        sideHeadMat,
+        sideHeadMat,
+        topHeadMat,
+        skinMat,
+        faceMat,
+        sideHeadMat
       ];
       const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), headMaterials);
       headMesh.position.y = 0.23;
       headPivot.add(headMesh);
       bodyRoot.add(headPivot);
 
-      // دست چپ (لولا در شانه)
       const leftArmPivot = new THREE.Group();
       leftArmPivot.position.set(-0.37, legHeight + torsoHeight - 0.06, 0);
       const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), skinMat);
@@ -1160,7 +1152,6 @@
       leftArmPivot.add(leftArmMesh);
       bodyRoot.add(leftArmPivot);
 
-      // دست راست + نقطه اتصال آیتم در دست
       const rightArmPivot = new THREE.Group();
       rightArmPivot.position.set(0.37, legHeight + torsoHeight - 0.06, 0);
       const rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), skinMat);
@@ -1211,7 +1202,6 @@
       const nextCrouch = ud.crouchRatio + ((target.crouchRatio ?? 0) - ud.crouchRatio) * lerpRate;
       ud.crouchRatio = nextCrouch;
 
-      // کوتاه شدن ارتفاع کاراکتر هنگام نشستن
       const heightScale = 1 - nextCrouch * 0.42;
       ud.bodyRoot.scale.set(1, heightScale, 1);
 
