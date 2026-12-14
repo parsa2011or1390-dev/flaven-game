@@ -1,6 +1,6 @@
 const path = require('path');
-const http = require('http');
 const express = require('express');
+const http = require('http');
 const { Server } = require('socket.io');
 
 const app = express();
@@ -8,372 +8,484 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 const PORT = process.env.PORT || 3000;
-
-app.use(express.static(path.join(__dirname, 'public')));
-app.use(
-  '/three',
-  express.static(path.join(__dirname, 'node_modules', 'three'))
-);
-
 const ARENA_LIMIT = 18;
-const CEILING_Y = 6.2;
-const PLAYER_RADIUS = 0.42;
-const BALL_RADIUS = 0.22;
-const BUNKER_WALL_HEIGHT = 1.15;
 const BUNKER_HALF_SIZE = 1.6;
 const WALL_THICKNESS = 0.25;
+const PLAYER_RADIUS = 0.42;
+const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
-const PLAYER_COLORS = ['#38bdf8', '#f97316', '#a855f7', '#22c55e', '#eab308', '#ec4899'];
-let colorIdx = 0;
+// بازار کوچک در گوشه زمین
+const SHOP_ZONE = {
+  x: -13.5,
+  z: -13.5,
+  radius: 3.6
+};
 
-let roomLightsOn = true;
+const WEAPONS = {
+  std_ball: {
+    id: 'std_ball',
+    slot: 1,
+    name: 'توپ استاندارد',
+    kind: 'ball',
+    damage: 2,
+    price: 5,
+    toleranceRadius: 0.78,
+    cooldownMs: 320,
+    speed: 18,
+    gravity: 16
+  },
+  heavy_ball: {
+    id: 'heavy_ball',
+    slot: 2,
+    name: 'توپ سنگین',
+    kind: 'ball',
+    damage: 5,
+    price: 15,
+    toleranceRadius: 1.05,
+    cooldownMs: 480,
+    speed: 14.5,
+    gravity: 21
+  },
+  pistol: {
+    id: 'pistol',
+    slot: 3,
+    name: 'کلت',
+    kind: 'gun',
+    damage: 15,
+    price: 40,
+    packSize: 10,
+    packPrice: 8,
+    magSize: 10,
+    maxReserve: 40,
+    reloadMs: 950,
+    cooldownMs: 240,
+    speed: 38,
+    gravity: 2.5,
+    hitRadius: 0.44
+  },
+  bow: {
+    id: 'bow',
+    slot: 4,
+    name: 'تیرکمون',
+    kind: 'gun',
+    damage: 22,
+    price: 55,
+    packSize: 8,
+    packPrice: 10,
+    magSize: 1,
+    maxReserve: 24,
+    reloadMs: 750,
+    cooldownMs: 520,
+    speed: 32,
+    gravity: 7.5,
+    hitRadius: 0.42
+  },
+  m4: {
+    id: 'm4',
+    slot: 5,
+    name: 'رگباری M4',
+    kind: 'gun',
+    damage: 12,
+    price: 75,
+    packSize: 20,
+    packPrice: 15,
+    magSize: 20,
+    maxReserve: 80,
+    reloadMs: 1200,
+    cooldownMs: 115,
+    speed: 44,
+    gravity: 1.8,
+    hitRadius: 0.44
+  },
+  shotgun: {
+    id: 'shotgun',
+    slot: 6,
+    name: 'شاتگان',
+    kind: 'gun',
+    damage: 45,
+    price: 100,
+    packSize: 5,
+    packPrice: 12,
+    magSize: 5,
+    maxReserve: 20,
+    reloadMs: 1350,
+    cooldownMs: 720,
+    speed: 34,
+    gravity: 4.5,
+    hitRadius: 0.44
+  }
+};
 
-function yawFacingCenter(x, z) {
-  const toCenterX = -x;
-  const toCenterZ = -z;
-  return Math.atan2(-toCenterX, -toCenterZ);
-}
+const WEAPON_LIST = Object.values(WEAPONS).sort((a, b) => a.slot - b.slot);
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.use('/three', express.static(path.join(__dirname, 'node_modules/three')));
 
 const bunkers = [
-  { id: 'b1', x: -9, z: 0, rotY: yawFacingCenter(-9, 0), owner: null },
-  { id: 'b2', x: 0, z: -9, rotY: yawFacingCenter(0, -9), owner: null },
-  { id: 'b3', x: 9, z: 0, rotY: yawFacingCenter(9, 0), owner: null },
-  { id: 'b4', x: 0, z: 9, rotY: yawFacingCenter(0, 9), owner: null }
+  { id: 'b1', x: -7, z: -7 },
+  { id: 'b2', x: 7, z: -7 },
+  { id: 'b3', x: -7, z: 7 },
+  { id: 'b4', x: 7, z: 7 }
 ];
 
+const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#06b6d4'];
+let colorIdx = 0;
+
 const players = new Map();
-const balls = new Map();
-let ballCounter = 1;
-
-function toLocalBunker(x, z, bunker) {
-  const dx = x - bunker.x;
-  const dz = z - bunker.z;
-  const c = Math.cos(bunker.rotY);
-  const s = Math.sin(bunker.rotY);
-  return { lx: dx * c - dz * s, lz: dx * s + dz * c };
-}
-
-function toWorldBunker(lx, lz, bunker) {
-  const c = Math.cos(bunker.rotY);
-  const s = Math.sin(bunker.rotY);
-  return { x: bunker.x + (lx * c + lz * s), z: bunker.z + (-lx * s + lz * c) };
-}
-
-function rotateVecToWorld(vx, vz, rotY) {
-  const c = Math.cos(rotY);
-  const s = Math.sin(rotY);
-  return { vx: vx * c + vz * s, vz: -vx * s + vz * c };
-}
-
-function rotateVecToLocal(vx, vz, rotY) {
-  const c = Math.cos(rotY);
-  const s = Math.sin(rotY);
-  return { lvx: vx * c - vz * s, lvz: vx * s + vz * c };
-}
-
-function resolveBallBunkerCollisions(b) {
-  if (b.y - BALL_RADIUS > BUNKER_WALL_HEIGHT) return;
-
-  const half = BUNKER_HALF_SIZE;
-  const minDist = WALL_THICKNESS / 2 + BALL_RADIUS;
-
-  for (const bunker of bunkers) {
-    if (Math.hypot(b.x - bunker.x, b.z - bunker.z) > half + 2.5) continue;
-
-    const { lx, lz } = toLocalBunker(b.x, b.z, bunker);
-    let { lvx, lvz } = rotateVecToLocal(b.vx, b.vz, bunker.rotY);
-    let newLx = lx;
-    let newLz = lz;
-    let hit = false;
-
-    if (Math.abs(lx) <= half + minDist && Math.abs(lz - (-half)) < minDist) {
-      newLz = lz <= -half ? -half - minDist : -half + minDist;
-      lvz = -lvz * 0.65;
-      lvx *= 0.82;
-      hit = true;
-    }
-
-    if (lz >= -half - minDist && lz <= half && Math.abs(lx - (-half)) < minDist) {
-      newLx = lx <= -half ? -half - minDist : -half + minDist;
-      lvx = -lvx * 0.65;
-      lvz *= 0.82;
-      hit = true;
-    }
-
-    if (lz >= -half - minDist && lz <= half && Math.abs(lx - half) < minDist) {
-      newLx = lx >= half ? half + minDist : half - minDist;
-      lvx = -lvx * 0.65;
-      lvz *= 0.82;
-      hit = true;
-    }
-
-    if (hit) {
-      const worldPos = toWorldBunker(newLx, newLz, bunker);
-      const worldVel = rotateVecToWorld(lvx, lvz, bunker.rotY);
-      b.x = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, worldPos.x));
-      b.z = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, worldPos.z));
-      b.vx = worldVel.vx;
-      b.vz = worldVel.vz;
-    }
-  }
-}
-
-function resolvePlayerCollisionsServer(activePlayer) {
-  const minSep = PLAYER_RADIUS * 2;
-  for (const other of players.values()) {
-    if (other.id === activePlayer.id || !other.alive) continue;
-    const dx = activePlayer.x - other.x;
-    const dz = activePlayer.z - other.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < minSep) {
-      const nx = dist > 0.0001 ? dx / dist : 1;
-      const nz = dist > 0.0001 ? dz / dist : 0;
-      const overlap = minSep - dist;
-      activePlayer.x = Math.max(
-        -ARENA_LIMIT + PLAYER_RADIUS,
-        Math.min(ARENA_LIMIT - PLAYER_RADIUS, activePlayer.x + nx * overlap)
-      );
-      activePlayer.z = Math.max(
-        -ARENA_LIMIT + PLAYER_RADIUS,
-        Math.min(ARENA_LIMIT - PLAYER_RADIUS, activePlayer.z + nz * overlap)
-      );
-    }
-  }
-}
+const projectiles = new Map();
+let projSeq = 1;
+let lightsOn = true;
 
 function randomSpawn() {
-  const angle = Math.random() * Math.PI * 2;
-  const dist = 3 + Math.random() * 6;
-  return {
-    x: Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, Math.cos(angle) * dist)),
-    z: Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, Math.sin(angle) * dist)),
-    yaw: angle + Math.PI
-  };
-}
-
-function seedBalls() {
-  balls.clear();
-  const initialCoords = [
-    { x: -3.2, z: 2.5 },
-    { x: 3.2, z: 2.5 },
-    { x: 0, z: -2.2 },
-    { x: -7.5, z: -5.5 },
-    { x: 7.5, z: 5.5 }
+  const spots = [
+    { x: -11, z: 0 },
+    { x: 11, z: 0 },
+    { x: 0, z: -11 },
+    { x: 0, z: 11 },
+    { x: -3.5, z: -11 },
+    { x: 3.5, z: 11 }
   ];
-  for (const pt of initialCoords) {
-    const id = `ball_${ballCounter++}`;
-    balls.set(id, {
-      id,
-      x: pt.x,
-      y: BALL_RADIUS,
-      z: pt.z,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      ownerId: null,
-      active: false,
-      lastHitTargetId: null,
-      lastHitAt: 0
-    });
-  }
+  return spots[Math.floor(Math.random() * spots.length)];
 }
 
-seedBalls();
+function createInitialWeaponsState() {
+  const owned = {};
+  const ammo = {};
+  for (const w of WEAPON_LIST) {
+    owned[w.id] = false;
+    ammo[w.id] = { mag: 0, reserve: 0 };
+  }
+  return { owned, ammo };
+}
 
-function updateBunkerOwners() {
-  let changed = false;
+function syncPlayerEconomy(p) {
+  const socket = io.sockets.sockets.get(p.id);
+  if (!socket) return;
+  socket.emit('economyUpdate', {
+    coins: p.coins,
+    activeWeapon: p.activeWeapon,
+    ownedWeapons: p.ownedWeapons,
+    ammoState: p.ammoState,
+    reloadingUntil: p.reloadingUntil
+  });
+}
+
+function awardCoins(p, amount) {
+  if (!p || amount <= 0) return;
+  p.coins += amount;
+  syncPlayerEconomy(p);
+}
+
+function isNearShop(p) {
+  return Math.hypot(p.x - SHOP_ZONE.x, p.z - SHOP_ZONE.z) <= SHOP_ZONE.radius;
+}
+
+function startReloadIfPossible(p, now) {
+  const w = WEAPONS[p.activeWeapon];
+  if (!w || w.kind !== 'gun') return false;
+  if (p.reloadingUntil > now) return true;
+  const st = p.ammoState[w.id];
+  if (!st || st.mag >= w.magSize || st.reserve <= 0) return false;
+  p.reloadingUntil = now + w.reloadMs;
+  p.reloadTargetWeapon = w.id;
+  io.emit('playerReload', { playerId: p.id, durationMs: w.reloadMs });
+  syncPlayerEconomy(p);
+  return true;
+}
+
+function finishReloadIfReady(p, now) {
+  if (!p.reloadingUntil || now < p.reloadingUntil) return;
+  const wId = p.reloadTargetWeapon || p.activeWeapon;
+  const w = WEAPONS[wId];
+  p.reloadingUntil = 0;
+  p.reloadTargetWeapon = null;
+  if (!w || w.kind !== 'gun') {
+    syncPlayerEconomy(p);
+    return;
+  }
+  const st = p.ammoState[w.id];
+  if (st) {
+    const needed = Math.max(0, w.magSize - st.mag);
+    const take = Math.min(needed, st.reserve);
+    st.mag += take;
+    st.reserve -= take;
+  }
+  syncPlayerEconomy(p);
+}
+
+function resolveBunkerWallHit(x, y, z) {
+  if (y > 1.2) return false;
+  const half = BUNKER_HALF_SIZE;
+  const pad = WALL_THICKNESS * 0.5 + 0.16;
   for (const b of bunkers) {
-    let occupier = null;
-    for (const p of players.values()) {
-      if (!p.alive) continue;
-      if (Math.hypot(p.x - b.x, p.z - b.z) <= 2.1) {
-        occupier = p.id;
-        break;
-      }
-    }
-    if (occupier && b.owner !== occupier) {
-      b.owner = occupier;
-      changed = true;
-    }
+    if (Math.abs(x - b.x) > half + 2 || Math.abs(z - b.z) > half + 2) continue;
+    const dx = x - b.x;
+    const dz = z - b.z;
+    const frontHit = Math.abs(dx) <= half + pad && Math.abs(dz - (-half)) <= pad;
+    const leftHit = dz >= -half - pad && dz <= half + pad && Math.abs(dx - (-half)) <= pad;
+    const rightHit = dz >= -half - pad && dz <= half + pad && Math.abs(dx - half) <= pad;
+    if (frontHit || leftHit || rightHit) return true;
   }
-  if (changed) {
-    io.emit('bunkersUpdate', bunkers);
-  }
+  return false;
 }
 
 io.on('connection', (socket) => {
   const spawn = randomSpawn();
+  const color = COLORS[colorIdx++ % COLORS.length];
+  const initW = createInitialWeaponsState();
+
   const player = {
     id: socket.id,
     name: `بازیکن-${socket.id.slice(0, 4)}`,
-    color: PLAYER_COLORS[colorIdx++ % PLAYER_COLORS.length],
+    color,
     x: spawn.x,
     z: spawn.z,
-    yaw: spawn.yaw,
+    yaw: 0,
     eyeHeight: 1.55,
     crouchRatio: 0,
     hp: 100,
-    ammo: 5,
-    alive: true
+    coins: 10,
+    activeWeapon: null,
+    ownedWeapons: initW.owned,
+    ammoState: initW.ammo,
+    reloadingUntil: 0,
+    reloadTargetWeapon: null,
+    lastShotAt: 0,
+    pendingThrow: false,
+    alive: true,
+    respawnAt: 0,
+    lastSurvivalTick: Date.now(),
+    recentKills: new Map()
   };
-  players.set(socket.id, player);
 
-  const playersObj = {};
-  for (const [id, p] of players.entries()) {
-    playersObj[id] = p;
-  }
+  players.set(socket.id, player);
 
   socket.emit('initState', {
     id: socket.id,
-    lightsOn: roomLightsOn,
+    lightsOn,
     bunkers,
-    players: playersObj,
-    balls: Array.from(balls.values())
-  });
-
-  socket.broadcast.emit('chatMessage', {
-    system: true,
-    text: `${player.name} وارد بازی شد.`
+    shopZone: SHOP_ZONE,
+    weaponsCatalog: WEAPON_LIST,
+    players: Object.fromEntries(players),
+    balls: [],
+    economy: {
+      coins: player.coins,
+      activeWeapon: player.activeWeapon,
+      ownedWeapons: player.ownedWeapons,
+      ammoState: player.ammoState,
+      reloadingUntil: player.reloadingUntil
+    }
   });
 
   socket.on('setName', (rawName) => {
     const clean = String(rawName || '').trim().slice(0, 16);
     if (clean) {
+      const prev = player.name;
       player.name = clean;
+      io.emit('chatMessage', {
+        system: true,
+        text: `${prev} با نام «${clean}» وارد بازی شد.`
+      });
     }
   });
 
   socket.on('toggleLights', (nextState) => {
     if (typeof nextState === 'boolean') {
-      roomLightsOn = nextState;
+      lightsOn = nextState;
     } else {
-      roomLightsOn = !roomLightsOn;
+      lightsOn = !lightsOn;
     }
-    io.emit('lightsState', roomLightsOn);
+    io.emit('lightsState', lightsOn);
   });
 
   socket.on('updateState', (data) => {
     if (!data || !player.alive) return;
-    if (typeof data.x === 'number' && Number.isFinite(data.x)) {
-      player.x = Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, data.x));
-    }
-    if (typeof data.z === 'number' && Number.isFinite(data.z)) {
-      player.z = Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, data.z));
-    }
-    if (typeof data.yaw === 'number' && Number.isFinite(data.yaw)) {
-      player.yaw = data.yaw;
-    }
-    if (typeof data.eyeHeight === 'number' && Number.isFinite(data.eyeHeight)) {
-      player.eyeHeight = Math.max(0.5, Math.min(1.8, data.eyeHeight));
-    }
-    if (typeof data.crouchRatio === 'number' && Number.isFinite(data.crouchRatio)) {
-      player.crouchRatio = Math.max(0, Math.min(1, data.crouchRatio));
-    }
-    resolvePlayerCollisionsServer(player);
-    updateBunkerOwners();
+    const x = Number(data.x);
+    const z = Number(data.z);
+    const yaw = Number(data.yaw);
+    const eyeHeight = Number(data.eyeHeight);
+    const crouchRatio = Number(data.crouchRatio);
+
+    if (Number.isFinite(x)) player.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x));
+    if (Number.isFinite(z)) player.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z));
+    if (Number.isFinite(yaw)) player.yaw = yaw;
+    if (Number.isFinite(eyeHeight)) player.eyeHeight = Math.max(0.45, Math.min(1.8, eyeHeight));
+    if (Number.isFinite(crouchRatio)) player.crouchRatio = Math.max(0, Math.min(1, crouchRatio));
   });
 
-  socket.on('throwBall', (shot) => {
-    if (!player.alive || player.ammo <= 0 || !shot) return;
-    player.ammo -= 1;
-    socket.emit('ammoUpdate', player.ammo);
+  socket.on('selectWeapon', (weaponId) => {
+    if (!player.alive) return;
+    if (weaponId === null) {
+      player.activeWeapon = null;
+      player.reloadingUntil = 0;
+      player.reloadTargetWeapon = null;
+      syncPlayerEconomy(player);
+      return;
+    }
+    const w = WEAPONS[weaponId];
+    if (!w || !player.ownedWeapons[weaponId]) return;
+    player.reloadingUntil = 0;
+    player.reloadTargetWeapon = null;
+    player.activeWeapon = weaponId;
+    syncPlayerEconomy(player);
+  });
 
-    const sx = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, Number(shot.x) || player.x));
-    const sy = Math.max(BALL_RADIUS, Math.min(CEILING_Y - BALL_RADIUS, Number(shot.y) || player.eyeHeight));
-    const sz = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, Number(shot.z) || player.z));
+  socket.on('buyItem', (payload) => {
+    if (!player.alive || !payload) return;
+    if (!isNearShop(player)) {
+      socket.emit('shopResult', { ok: false, message: 'برای خرید باید کنار بازار کوچک باشی!' });
+      return;
+    }
 
-    let vx = Number(shot.vx) || 0;
-    let vy = Number(shot.vy) || 2;
-    let vz = Number(shot.vz) || 0;
+    const type = payload.type;
+    const weaponId = payload.weaponId;
+    const w = WEAPONS[weaponId];
+    if (!w) return;
 
-    const speed = Math.hypot(vx, vy, vz);
-    if (speed > 0.1) {
-      const dirX = vx / speed;
-      const dirY = vy / speed;
-      const dirZ = vz / speed;
+    if (type === 'weapon') {
+      if (player.ownedWeapons[weaponId]) {
+        player.activeWeapon = weaponId;
+        syncPlayerEconomy(player);
+        socket.emit('shopResult', { ok: true, message: `${w.name} در دست انتخاب شد.` });
+        return;
+      }
+      if (player.coins < w.price) {
+        socket.emit('shopResult', { ok: false, message: `سکه کافی نیست! (${w.price} سکه لازم است)` });
+        return;
+      }
+      player.coins -= w.price;
+      player.ownedWeapons[weaponId] = true;
+      player.activeWeapon = weaponId;
 
-      let bestTarget = null;
-      let bestAlignment = 0.965;
-
-      for (const candidate of players.values()) {
-        if (!candidate.alive || candidate.id === socket.id) continue;
-        const crouchRatio = Math.max(0, Math.min(1, Number(candidate.crouchRatio) || 0));
-        const targetHeight = (candidate.eyeHeight || 1.55) * (1 - crouchRatio * 0.45) + 0.35;
-        const toX = candidate.x - sx;
-        const toY = targetHeight - sy;
-        const toZ = candidate.z - sz;
-        const dist = Math.hypot(toX, toY, toZ);
-        if (dist < 1.2 || dist > 26) continue;
-
-        const alignment = (dirX * toX + dirY * toY + dirZ * toZ) / dist;
-        if (alignment > bestAlignment) {
-          bestAlignment = alignment;
-          bestTarget = { x: candidate.x, y: targetHeight, z: candidate.z, dist };
-        }
+      if (w.kind === 'gun') {
+        const st = player.ammoState[weaponId];
+        const initialAmmo = Math.min(w.maxReserve, w.packSize);
+        const toMag = Math.min(w.magSize, initialAmmo);
+        st.mag = toMag;
+        st.reserve = Math.max(0, initialAmmo - toMag);
       }
 
-      if (bestTarget) {
-        const blend = 0.28;
-        const aimX = bestTarget.x - sx;
-        const aimY = bestTarget.y - sy + 0.5 * 18 * (bestTarget.dist / speed);
-        const aimZ = bestTarget.z - sz;
-        const aimLen = Math.hypot(aimX, aimY, aimZ) || 1;
+      syncPlayerEconomy(player);
+      socket.emit('shopResult', { ok: true, message: `${w.name} خریداری شد!` });
+      return;
+    }
 
-        const mixedX = dirX * (1 - blend) + (aimX / aimLen) * blend;
-        const mixedY = dirY * (1 - blend) + (aimY / aimLen) * blend;
-        const mixedZ = dirZ * (1 - blend) + (aimZ / aimLen) * blend;
-        const mixedLen = Math.hypot(mixedX, mixedY, mixedZ) || 1;
+    if (type === 'ammo') {
+      if (w.kind !== 'gun') {
+        socket.emit('shopResult', { ok: false, message: 'توپ‌ها نیازی به خرید تیر ندارند.' });
+        return;
+      }
+      if (!player.ownedWeapons[weaponId]) {
+        socket.emit('shopResult', { ok: false, message: `ابتدا خودِ «${w.name}» را بخر.` });
+        return;
+      }
+      const st = player.ammoState[weaponId];
+      if (st.mag + st.reserve >= w.maxReserve + w.magSize) {
+        socket.emit('shopResult', { ok: false, message: 'ظرفیت تیر این سلاح پر است!' });
+        return;
+      }
+      if (player.coins < w.packPrice) {
+        socket.emit('shopResult', { ok: false, message: `سکه کافی نیست! (${w.packPrice} سکه لازم است)` });
+        return;
+      }
+      player.coins -= w.packPrice;
+      st.reserve = Math.min(w.maxReserve, st.reserve + w.packSize);
+      if (st.mag === 0 && st.reserve > 0) {
+        const moveToMag = Math.min(w.magSize, st.reserve);
+        st.mag = moveToMag;
+        st.reserve -= moveToMag;
+      }
+      syncPlayerEconomy(player);
+      socket.emit('shopResult', { ok: true, message: `+${w.packSize} تیر برای ${w.name} خریدی!` });
+    }
+  });
 
-        vx = (mixedX / mixedLen) * speed;
-        vy = (mixedY / mixedLen) * speed;
-        vz = (mixedZ / mixedLen) * speed;
+  socket.on('reloadWeapon', () => {
+    if (!player.alive) return;
+    startReloadIfPossible(player, Date.now());
+  });
+
+  socket.on('throwBall', (data) => {
+    const now = Date.now();
+    finishReloadIfReady(player, now);
+
+    if (!player.alive || !data) return;
+    if (player.reloadingUntil > now) return;
+
+    const w = WEAPONS[player.activeWeapon];
+    if (!w) {
+      socket.emit('shopResult', { ok: false, message: 'ابتدا از بازار یک سلاح بخر و انتخاب کن!' });
+      return;
+    }
+
+    if (now - player.lastShotAt < w.cooldownMs) return;
+
+    if (w.kind === 'gun') {
+      const st = player.ammoState[w.id];
+      if (!st || st.mag <= 0) {
+        const started = startReloadIfPossible(player, now);
+        if (!started) {
+          socket.emit('shopResult', { ok: false, message: `تیرِ ${w.name} تمام شد! از بازار تیر بخر.` });
+        }
+        return;
+      }
+      st.mag -= 1;
+      syncPlayerEconomy(player);
+      if (st.mag === 0 && st.reserve > 0) {
+        startReloadIfPossible(player, now);
       }
     }
 
-    const id = `ball_${ballCounter++}`;
-    balls.set(id, {
-      id,
-      x: sx,
-      y: sy,
-      z: sz,
+    player.lastShotAt = now;
+    player.pendingThrow = true;
+
+    const x = Number.isFinite(Number(data.x)) ? Number(data.x) : player.x;
+    const y = Number.isFinite(Number(data.y)) ? Number(data.y) : player.eyeHeight;
+    const z = Number.isFinite(Number(data.z)) ? Number(data.z) : player.z;
+    const vx = Number.isFinite(Number(data.vx)) ? Number(data.vx) : 0;
+    const vy = Number.isFinite(Number(data.vy)) ? Number(data.vy) : 0;
+    const vz = Number.isFinite(Number(data.vz)) ? Number(data.vz) : 0;
+
+    const projId = `p_${projSeq++}`;
+    projectiles.set(projId, {
+      id: projId,
+      ownerId: socket.id,
+      weaponId: w.id,
+      kind: w.kind,
+      damage: w.damage,
+      toleranceRadius: w.toleranceRadius || 0,
+      hitRadius: w.hitRadius || 0.44,
+      gravity: w.gravity,
+      x,
+      y,
+      z,
       vx,
       vy,
       vz,
-      ownerId: socket.id,
-      active: true,
-      lastHitTargetId: null,
-      lastHitAt: 0
+      createdAt: now,
+      hitPlayers: new Set()
     });
-  });
 
-  socket.on('pickupBall', (ballId) => {
-    if (!player.alive) return;
-    const b = balls.get(ballId);
-    if (!b) return;
-    const dist = Math.hypot(b.x - player.x, b.z - player.z);
-    if (dist <= 2.6 && b.y <= 1.5) {
-      balls.delete(ballId);
-      player.ammo += 1;
-      socket.emit('ammoUpdate', player.ammo);
-    }
+    io.emit('playerThrow', { playerId: socket.id, weaponId: w.id });
   });
 
   socket.on('chatMessage', (payload) => {
-    const text =
-      typeof payload === 'string'
-        ? payload.trim()
-        : String(payload?.text || '').trim();
+    const text = typeof payload === 'string'
+      ? payload.trim()
+      : String(payload?.text || '').trim();
     if (!text) return;
 
-    const replyTo =
-      payload && typeof payload === 'object' && payload.replyTo && payload.replyTo.name && payload.replyTo.text
-        ? {
-            name: String(payload.replyTo.name).slice(0, 20),
-            text: String(payload.replyTo.text).slice(0, 45)
-          }
-        : null;
+    let replyTo = null;
+    if (payload && typeof payload === 'object' && payload.replyTo) {
+      const rName = String(payload.replyTo.name || '').trim().slice(0, 20);
+      const rText = String(payload.replyTo.text || '').trim().slice(0, 50);
+      if (rName && rText) {
+        replyTo = { name: rName, text: rText };
+      }
+    }
 
     io.emit('chatMessage', {
+      id: socket.id,
       name: player.name,
       color: player.color,
       text: text.slice(0, 120),
@@ -382,155 +494,175 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    const leftName = player.name;
     players.delete(socket.id);
     io.emit('playerLeft', socket.id);
     io.emit('chatMessage', {
       system: true,
-      text: `${player.name} از بازی خارج شد.`
+      text: `${leftName} از بازی خارج شد.`
     });
   });
 });
 
 setInterval(() => {
   const now = Date.now();
-  const dt = 0.04;
-  const gravity = 18;
-  const wallMin = -ARENA_LIMIT + BALL_RADIUS;
-  const wallMax = ARENA_LIMIT - BALL_RADIUS;
-  const ceilingLimit = CEILING_Y - BALL_RADIUS;
+  const dt = 0.05;
 
-  for (const b of balls.values()) {
-    if (!b.active) continue;
+  for (const p of players.values()) {
+    finishReloadIfReady(p, now);
 
-    b.vy -= gravity * dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.z += b.vz * dt;
-
-    if (b.x < wallMin) {
-      b.x = wallMin;
-      b.vx = Math.abs(b.vx) * 0.65;
-    } else if (b.x > wallMax) {
-      b.x = wallMax;
-      b.vx = -Math.abs(b.vx) * 0.65;
+    if (p.alive && now - p.lastSurvivalTick >= 18000) {
+      p.lastSurvivalTick = now;
+      awardCoins(p, 1);
     }
 
-    if (b.z < wallMin) {
-      b.z = wallMin;
-      b.vz = Math.abs(b.vz) * 0.65;
-    } else if (b.z > wallMax) {
-      b.z = wallMax;
-      b.vz = -Math.abs(b.vz) * 0.65;
-    }
-
-    if (b.y > ceilingLimit) {
-      b.y = ceilingLimit;
-      if (b.vy > 0) {
-        b.vy = -b.vy * 0.55;
+    if (!p.alive && p.respawnAt && now >= p.respawnAt) {
+      const sp = randomSpawn();
+      p.x = sp.x;
+      p.z = sp.z;
+      p.hp = 100;
+      p.alive = true;
+      p.respawnAt = 0;
+      p.reloadingUntil = 0;
+      p.reloadTargetWeapon = null;
+      p.lastSurvivalTick = now;
+      for (const w of WEAPON_LIST) {
+        if (w.kind === 'gun' && p.ownedWeapons[w.id]) {
+          const st = p.ammoState[w.id];
+          if (st.mag === 0 && st.reserve > 0) {
+            const take = Math.min(w.magSize, st.reserve);
+            st.mag = take;
+            st.reserve -= take;
+          }
+        }
       }
+      syncPlayerEconomy(p);
+      io.emit('playerRespawn', {
+        id: p.id,
+        x: p.x,
+        z: p.z,
+        yaw: p.yaw,
+        hp: p.hp
+      });
     }
+  }
 
-    resolveBallBunkerCollisions(b);
+  for (const [id, proj] of projectiles.entries()) {
+    proj.vy -= proj.gravity * dt;
+    proj.x += proj.vx * dt;
+    proj.y += proj.vy * dt;
+    proj.z += proj.vz * dt;
 
-    if (b.y <= BALL_RADIUS) {
-      b.y = BALL_RADIUS;
-      if (Math.abs(b.vy) > 1.5) {
-        b.vy = -b.vy * 0.45;
-        b.vx *= 0.78;
-        b.vz *= 0.78;
-      } else {
-        b.vx = 0;
-        b.vy = 0;
-        b.vz = 0;
-        b.active = false;
-      }
-    }
+    let hitSomething = false;
 
     for (const target of players.values()) {
-      if (!target.alive || target.id === b.ownerId) continue;
-      if (b.lastHitTargetId === target.id && now - b.lastHitAt < 450) continue;
+      if (!target.alive || target.id === proj.ownerId || proj.hitPlayers.has(target.id)) continue;
 
-      const crouchRatio = Math.max(0, Math.min(1, Number(target.crouchRatio) || 0));
-      const effectiveTopY = (target.eyeHeight || 1.55) + 0.25 - crouchRatio * 0.25;
-      const dist = Math.hypot(b.x - target.x, b.z - target.z);
-      const hitRadius = PLAYER_RADIUS + BALL_RADIUS + 0.24;
+      const bodyBottom = 0;
+      const bodyTop = 1.65 * (1 - (target.crouchRatio || 0) * 0.42);
+      const bodyCenterY = (bodyBottom + bodyTop) * 0.5;
+      const horizDist = Math.hypot(proj.x - target.x, proj.z - target.z);
+      const vertDist = Math.abs(proj.y - bodyCenterY);
 
-      if (dist <= hitRadius && b.y <= effectiveTopY && b.y >= 0.05) {
-        b.lastHitTargetId = target.id;
-        b.lastHitAt = now;
-
-        // کمانه کردن توپ به سمت بیرون از بدن دشمن (مثل برخورد به دیوار)
-        const nx = dist > 0.0001 ? (b.x - target.x) / dist : 1;
-        const nz = dist > 0.0001 ? (b.z - target.z) / dist : 0;
-        const pushDist = hitRadius + 0.04;
-        b.x = Math.max(wallMin, Math.min(wallMax, target.x + nx * pushDist));
-        b.z = Math.max(wallMin, Math.min(wallMax, target.z + nz * pushDist));
-
-        const speedAlongNormal = b.vx * nx + b.vz * nz;
-        const bounceFactor = 0.65;
-        if (speedAlongNormal < 0) {
-          b.vx = (b.vx - (1 + bounceFactor) * speedAlongNormal * nx) * 0.8;
-          b.vz = (b.vz - (1 + bounceFactor) * speedAlongNormal * nz) * 0.8;
-        } else {
-          const currentSpeed = Math.hypot(b.vx, b.vz) || 8;
-          b.vx = nx * currentSpeed * 0.55;
-          b.vz = nz * currentSpeed * 0.55;
-        }
-        b.vy = Math.max(2.2, Math.abs(b.vy) * 0.55 + 1.5);
-
-        target.hp = Math.max(0, target.hp - 25);
-        io.emit('playerHit', { targetId: target.id, hp: target.hp });
-
-        if (target.hp <= 0 && target.alive) {
-          target.alive = false;
-          const attacker = players.get(b.ownerId);
-          io.emit('chatMessage', {
-            system: true,
-            text: `${attacker ? attacker.name : 'یک بازیکن'} توانست ${target.name} را حذف کند!`
-          });
-
-          setTimeout(() => {
-            if (!players.has(target.id)) return;
-            const nextSpawn = randomSpawn();
-            target.x = nextSpawn.x;
-            target.z = nextSpawn.z;
-            target.yaw = nextSpawn.yaw;
-            target.hp = 100;
-            target.ammo = 5;
-            target.crouchRatio = 0;
-            target.alive = true;
-            io.emit('playerRespawn', target);
-          }, 3000);
-        }
-        break;
+      let isHit = false;
+      if (proj.kind === 'ball') {
+        // توپ استاندارد و توپ سنگین: تلورانس نزدیک بودن هم دمیج می‌دهد
+        const maxR = proj.toleranceRadius;
+        isHit = horizDist <= maxR && proj.y >= -0.2 && proj.y <= bodyTop + 0.55;
+      } else {
+        // تیرکمون، کلت، رگباری، شاتگان: فقط برخورد دقیق با بدن بازیکن
+        isHit = horizDist <= proj.hitRadius && vertDist <= (bodyTop * 0.5 + 0.22);
       }
+
+      if (isHit) {
+        proj.hitPlayers.add(target.id);
+        const wasAlive = target.alive;
+        target.hp = Math.max(0, target.hp - proj.damage);
+
+        const attacker = players.get(proj.ownerId);
+        if (attacker) {
+          awardCoins(attacker, 2);
+        }
+
+        io.emit('playerHit', {
+          targetId: target.id,
+          attackerId: proj.ownerId,
+          hp: target.hp,
+          weaponId: proj.weaponId
+        });
+
+        if (target.hp <= 0 && wasAlive) {
+          target.alive = false;
+          target.respawnAt = now + 3000;
+          if (attacker) {
+            const lastKillAt = attacker.recentKills.get(target.id) || 0;
+            const killReward = now - lastKillAt < 12000 ? 6 : 18;
+            attacker.recentKills.set(target.id, now);
+            awardCoins(attacker, killReward);
+            io.emit('playerKill', {
+              killerId: attacker.id,
+              killerName: attacker.name,
+              victimId: target.id,
+              victimName: target.name
+            });
+          }
+        }
+
+        if (proj.kind === 'gun') {
+          hitSomething = true;
+          break;
+        }
+      }
+    }
+
+    if (!hitSomething && resolveBunkerWallHit(proj.x, proj.y, proj.z)) {
+      hitSomething = true;
+    }
+
+    if (
+      hitSomething ||
+      proj.y <= 0.16 ||
+      Math.abs(proj.x) > ARENA_LIMIT + 1 ||
+      Math.abs(proj.z) > ARENA_LIMIT + 1 ||
+      now - proj.createdAt > 5000
+    ) {
+      projectiles.delete(id);
     }
   }
 
-  if (balls.size < 3) {
-    const id = `ball_${ballCounter++}`;
-    balls.set(id, {
-      id,
-      x: (Math.random() - 0.5) * 20,
-      y: BALL_RADIUS,
-      z: (Math.random() - 0.5) * 20,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      ownerId: null,
-      active: false,
-      lastHitTargetId: null,
-      lastHitAt: 0
+  const syncPlayers = [];
+  for (const p of players.values()) {
+    if (!p.alive) continue;
+    syncPlayers.push({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      x: p.x,
+      z: p.z,
+      yaw: p.yaw,
+      crouchRatio: p.crouchRatio,
+      activeWeapon: p.activeWeapon,
+      reloading: p.reloadingUntil > now,
+      threw: p.pendingThrow
     });
+    p.pendingThrow = false;
   }
 
+  const syncBalls = Array.from(projectiles.values()).map((pr) => ({
+    id: pr.id,
+    x: pr.x,
+    y: pr.y,
+    z: pr.z,
+    weaponId: pr.weaponId
+  }));
+
   io.emit('worldSync', {
-    lightsOn: roomLightsOn,
-    players: Array.from(players.values()),
-    balls: Array.from(balls.values())
+    lightsOn,
+    players: syncPlayers,
+    balls: syncBalls
   });
-}, 40);
+}, 50);
 
 server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  console.log(`Server running on http://localhost:${PORT}`);
 });
