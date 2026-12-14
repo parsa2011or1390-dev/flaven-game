@@ -412,8 +412,8 @@
     });
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x273549);
-    scene.fog = new THREE.Fog(0x273549, 28, 62);
+    scene.background = new THREE.Color(0x2a394f);
+    scene.fog = new THREE.Fog(0x2a394f, 30, 65);
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
     camera.rotation.order = 'YXZ';
@@ -423,10 +423,10 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.15);
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x243447, 1.55);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xf1f5f9, 0.85);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
@@ -434,17 +434,23 @@
     let ceilingOnMat = null;
     let ceilingOffMat = null;
     let ceilingMeshRef = null;
+    const glowingFixtureMeshes = [];
+    let fixtureOnMat = null;
+    let fixtureOffMat = null;
     let switchRockerMesh = null;
     const SWITCH_POS = { x: 0, y: 1.35, z: -19.85 };
 
     function applyRoomLights(isOn) {
       lightsOn = Boolean(isOn);
       if (lightsOn) {
-        scene.background.setHex(0x273549);
-        scene.fog.color.setHex(0x273549);
-        hemiLight.intensity = 1.15;
-        dirLight.intensity = 0.85;
+        scene.background.setHex(0x2a394f);
+        scene.fog.color.setHex(0x2a394f);
+        hemiLight.intensity = 1.55;
+        dirLight.intensity = 1.25;
         if (ceilingMeshRef && ceilingOnMat) ceilingMeshRef.material = ceilingOnMat;
+        for (const mesh of glowingFixtureMeshes) {
+          if (fixtureOnMat) mesh.material = fixtureOnMat;
+        }
         if (switchRockerMesh) switchRockerMesh.rotation.x = -0.22;
         lightBtn.textContent = 'چراغ: روشن';
       } else {
@@ -453,6 +459,9 @@
         hemiLight.intensity = 0.24;
         dirLight.intensity = 0.14;
         if (ceilingMeshRef && ceilingOffMat) ceilingMeshRef.material = ceilingOffMat;
+        for (const mesh of glowingFixtureMeshes) {
+          if (fixtureOffMat) mesh.material = fixtureOffMat;
+        }
         if (switchRockerMesh) switchRockerMesh.rotation.x = 0.22;
         lightBtn.textContent = 'چراغ: خاموش';
       }
@@ -470,7 +479,6 @@
       toggleRoomLights(false);
     });
 
-    // بافت کف شطرنجی دقیقاً شبیه تصویر مرجع
     function createReferenceFloorTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 256;
@@ -503,7 +511,6 @@
       return tex;
     }
 
-    // بافت پنل‌های پایینی دیوار و لبه نورانیِ پایین دیوار
     function createLowerWallPanelTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
@@ -538,14 +545,13 @@
       return tex;
     }
 
-    // بافت سقف شبکه‌ای با چراغ‌های مربعی (روشن و خاموش)
     function createReferenceCeilingTexture(lit) {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
       canvas.height = 512;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = lit ? '#4b5b70' : '#1e2736';
+      ctx.fillStyle = lit ? '#52647c' : '#1e2736';
       ctx.fillRect(0, 0, 512, 512);
 
       const gridSize = 64;
@@ -570,9 +576,9 @@
         [384, 384]
       ];
       for (const [lx, ly] of lights) {
-        ctx.fillStyle = lit ? 'rgba(226, 232, 240, 0.72)' : 'rgba(51, 65, 85, 0.45)';
+        ctx.fillStyle = lit ? '#ffffff' : 'rgba(51, 65, 85, 0.45)';
         ctx.fillRect(lx - 26, ly - 26, 52, 52);
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.strokeStyle = lit ? 'rgba(226, 232, 240, 0.9)' : 'rgba(15, 23, 42, 0.55)';
         ctx.lineWidth = 2;
         ctx.strokeRect(lx - 26, ly - 26, 52, 52);
       }
@@ -624,7 +630,10 @@
 
       ceilingOnMat = new THREE.MeshStandardMaterial({
         map: createReferenceCeilingTexture(true),
-        roughness: 0.85,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: createReferenceCeilingTexture(true),
+        emissiveIntensity: 0.95,
+        roughness: 0.8,
         metalness: 0.04
       });
 
@@ -632,6 +641,20 @@
         map: createReferenceCeilingTexture(false),
         roughness: 0.92,
         metalness: 0.02
+      });
+
+      fixtureOnMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 1.65,
+        roughness: 0.2
+      });
+
+      fixtureOffMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        emissive: new THREE.Color(0x000000),
+        emissiveIntensity: 0,
+        roughness: 0.85
       });
 
       const nsUpperGeo = new THREE.BoxGeometry(span * 2 + wallThick, upperHeight, wallThick);
@@ -697,6 +720,23 @@
       ceilingMeshRef.rotation.x = Math.PI / 2;
       ceilingMeshRef.position.set(0, totalHeight, 0);
       roomGroup.add(ceilingMeshRef);
+
+      // پنل‌های چراغِ سقفی سفید و نورانی در زیر سقف
+      glowingFixtureMeshes.length = 0;
+      const lampGeo = new THREE.BoxGeometry(2.6, 0.06, 2.6);
+      const lampCoords = [
+        [-6.5, -6.5],
+        [6.5, -6.5],
+        [-6.5, 6.5],
+        [6.5, 6.5],
+        [0, 0]
+      ];
+      for (const [lx, lz] of lampCoords) {
+        const lamp = new THREE.Mesh(lampGeo, fixtureOnMat);
+        lamp.position.set(lx, totalHeight - 0.03, lz);
+        roomGroup.add(lamp);
+        glowingFixtureMeshes.push(lamp);
+      }
 
       // کلید خاموش/روشن چراغ روی دیوار شمالی
       const switchGroup = new THREE.Group();
