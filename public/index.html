@@ -118,6 +118,18 @@
       pointer-events: auto;
       touch-action: none;
     }
+    #pickup-btn {
+      position: absolute;
+      bottom: 36px;
+      left: 245px;
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: rgba(16, 185, 129, 0.85);
+      font-size: 12px;
+      pointer-events: auto;
+      touch-action: none;
+    }
     @media (hover: none) and (pointer: coarse) {
       #touch-controls { display: block; }
     }
@@ -137,13 +149,14 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">WASD یا کلیدهای جهت‌دار برای حرکت • ماوس برای چرخش • کلیک برای پرتاب توپ • C برای نشستن</div>
+  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ نزدیک • C نشستن</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
     <div id="stick" class="touch-pad"></div>
     <button id="crouch-btn">نشستن</button>
     <button id="fire-btn">پرتاب</button>
+    <button id="pickup-btn">برداشتن</button>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
@@ -220,6 +233,7 @@
     const WALL_THICKNESS = 0.25;
     const PLAYER_RADIUS = 0.42;
     const ARENA_LIMIT = 18;
+    const PICKUP_MAX_DIST = 2.2;
 
     let bunkers = [];
     const bunkerMeshes = new Map();
@@ -357,18 +371,26 @@
       }
     }
 
-    function tryPickupBalls(now) {
+    function pickupNearestBall() {
+      const now = performance.now();
       if (!me.alive || !me.id) return;
-      if (now - me.lastThrowAt < 600) return;
-      if (now - me.lastPickupRequestAt < 180) return;
+      if (now - me.lastThrowAt < 450) return;
+      if (now - me.lastPickupRequestAt < 150) return;
+
+      let closestId = null;
+      let closestDist = PICKUP_MAX_DIST;
 
       for (const [id, mesh] of ballMeshes.entries()) {
         const horizDist = Math.hypot(mesh.position.x - me.x, mesh.position.z - me.z);
-        if (horizDist <= 2.1 && mesh.position.y <= 1.2) {
-          me.lastPickupRequestAt = now;
-          socket.emit('pickupBall', id);
-          break;
+        if (horizDist <= closestDist && mesh.position.y <= 1.25) {
+          closestDist = horizDist;
+          closestId = id;
         }
+      }
+
+      if (closestId) {
+        me.lastPickupRequestAt = now;
+        socket.emit('pickupBall', closestId);
       }
     }
 
@@ -377,6 +399,8 @@
       keys.add(e.code);
       if (e.code === 'KeyC') {
         me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
+      } else if (e.code === 'KeyE') {
+        pickupNearestBall();
       }
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -424,6 +448,7 @@
     const lookAreaEl = document.getElementById('look-area');
     const fireBtn = document.getElementById('fire-btn');
     const crouchBtn = document.getElementById('crouch-btn');
+    const pickupBtn = document.getElementById('pickup-btn');
     let stickTouchId = null;
     let lookTouchId = null;
     let lastLookX = 0;
@@ -495,6 +520,11 @@
     crouchBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
       me.targetEyeHeight = me.targetEyeHeight < 1.0 ? 1.55 : 0.65;
+    });
+
+    pickupBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      pickupNearestBall();
     });
 
     const socket = io();
@@ -625,8 +655,6 @@
         const resolved = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
         me.x = resolved.x;
         me.z = resolved.z;
-
-        tryPickupBalls(now);
 
         me.eyeHeight += (me.targetEyeHeight - me.eyeHeight) * Math.min(1, dt * 14);
         camera.position.set(me.x, me.eyeHeight, me.z);
