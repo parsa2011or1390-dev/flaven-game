@@ -61,6 +61,10 @@
       cursor: pointer;
     }
     button:hover { background: #1d4ed8; }
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
     #crosshair {
       position: fixed;
       top: 50%;
@@ -424,9 +428,9 @@
   <div id="touch-controls">
     <div id="look-area"></div>
     <div id="stick" class="touch-pad"></div>
-    <button id="crouch-btn">نشستن</button>
-    <button id="fire-btn">شلیک</button>
-    <button id="pickup-btn">برداشتن</button>
+    <button id="crouch-btn" type="button">نشستن</button>
+    <button id="fire-btn" type="button">شلیک</button>
+    <button id="pickup-btn" type="button">برداشتن</button>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
@@ -453,6 +457,13 @@
     const EYE_STAND = 1.55;
     const EYE_CROUCH = 0.62;
     const PICKUP_MAX_DIST = 2.4;
+
+    const BUNKER_WALL_HEIGHT = 1.15;
+    const BUNKER_HALF_SIZE = 1.6;
+    const WALL_THICKNESS = 0.25;
+    const PLAYER_RADIUS = 0.42;
+    const ARENA_LIMIT = 18;
+    const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
     const hpEl = document.getElementById('hp-val');
     const coinsEl = document.getElementById('coins-val');
@@ -498,6 +509,29 @@
       active: false,
       startedAt: 0
     };
+
+    const me = {
+      id: null,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+      crouchRatio: 0,
+      targetCrouchRatio: 0,
+      eyeHeight: EYE_STAND,
+      hp: 100,
+      alive: true,
+      joined: false,
+      lastThrowAt: 0,
+      lastPickupAt: 0
+    };
+
+    const keys = new Set();
+    const otherMeshes = new Map();
+    const otherTargets = new Map();
+    const ballMeshes = new Map();
+    const groundBallMeshes = new Map();
+    const pendingLocalBalls = [];
 
     function getWeaponById(id) {
       return weaponsCatalog.find((w) => w.id === id) || null;
@@ -652,30 +686,14 @@
       }
     }
 
-    function openShop() {
-      if (!me.joined || !me.alive) return;
-      triggerHold.active = false;
-      keys.clear();
-      if (document.pointerLockElement === renderer.domElement) {
-        document.exitPointerLock?.();
-      }
-      renderShopItems();
-      shopModal.classList.add('open');
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
-    function closeShop() {
-      shopModal.classList.remove('open');
-      if (me.joined && !isTyping() && !('ontouchstart' in window)) {
-        renderer.domElement.requestPointerLock?.();
-      }
+    function isTyping() {
+      const active = document.activeElement;
+      return active === nameInput || active === chatInput;
     }
-
-    shopOpenBtn.addEventListener('click', () => {
-      if (shopModal.classList.contains('open')) closeShop();
-      else openShop();
-    });
-    shopCloseBtn.addEventListener('click', closeShop);
-    reloadBtn.addEventListener('click', () => socket.emit('reloadWeapon'));
 
     function setReplyTarget(target) {
       activeReply = target ? { name: target.name, text: target.text.slice(0, 45) } : null;
@@ -696,18 +714,8 @@
 
     nameInput.value = state.playerName;
     nameInput.focus();
-
     killsEl.textContent = state.kills;
     sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
-
-    function saveLocal() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    }
-
-    function isTyping() {
-      const active = document.activeElement;
-      return active === nameInput || active === chatInput;
-    }
 
     sensBtn.addEventListener('click', () => {
       state.sensIndex = (state.sensIndex + 1) % sensitivities.length;
@@ -728,6 +736,41 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
+    function safeRequestPointerLock() {
+      if ('ontouchstart' in window && navigator.maxTouchPoints > 0) return;
+      try {
+        const promise = renderer.domElement.requestPointerLock?.();
+        if (promise && typeof promise.catch === 'function') {
+          promise.catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    function openShop() {
+      if (!me.joined || !me.alive) return;
+      triggerHold.active = false;
+      keys.clear();
+      if (document.pointerLockElement === renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+      renderShopItems();
+      shopModal.classList.add('open');
+    }
+
+    function closeShop() {
+      shopModal.classList.remove('open');
+      if (me.joined && !isTyping()) {
+        safeRequestPointerLock();
+      }
+    }
+
+    shopOpenBtn.addEventListener('click', () => {
+      if (shopModal.classList.contains('open')) closeShop();
+      else openShop();
+    });
+    shopCloseBtn.addEventListener('click', closeShop);
+    reloadBtn.addEventListener('click', () => socket.emit('reloadWeapon'));
+
     const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x243447, 1.55);
     scene.add(hemiLight);
 
@@ -735,7 +778,7 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
-    // دست اول‌شخص باریک‌تر و بالاتر برای دید بازتر و حس اکشن مشابه COD
+    // دست اول‌شخص باریک‌تر و بالاتر برای دید بازتر و مدل سلاح‌های اختصاصی
     const fpRig = new THREE.Group();
     camera.add(fpRig);
 
@@ -766,12 +809,11 @@
     fpHeldBall.position.set(-0.02, -0.22, -0.12);
     fpArmPivot.add(fpHeldBall);
 
-    // گروه سلاح‌ها که روی دست قرار می‌گیرد و بسته به سلاح فعال تغییر شکل می‌دهد
     const fpWeaponRoot = new THREE.Group();
     fpWeaponRoot.position.set(-0.03, -0.22, -0.18);
     fpArmPivot.add(fpWeaponRoot);
 
-    // ۱. مدل کلت (Pistol)
+    // ۱. مدل کلت
     const fpPistolGroup = new THREE.Group();
     const pistolSlide = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.2), fpGunDarkMat);
     pistolSlide.position.set(0, 0.02, -0.03);
@@ -803,13 +845,13 @@
     const m4Sight = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.026, 0.06), fpGunSteelMat);
     m4Sight.position.set(0, 0.045, -0.02);
     fpM4Group.add(m4Sight);
-    const m4Mag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.125, 0.058), fpMagMat);
-    m4Mag.position.set(0, -0.085, -0.04);
-    m4Mag.rotation.x = -0.18;
-    fpM4Group.add(m4Mag);
+    const fpM4Mag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.125, 0.058), fpMagMat);
+    fpM4Mag.position.set(0, -0.085, -0.04);
+    fpM4Mag.rotation.x = -0.18;
+    fpM4Group.add(fpM4Mag);
     fpWeaponRoot.add(fpM4Group);
 
-    // ۳. مدل شاتگان (Shotgun)
+    // ۳. مدل شاتگان
     const fpShotgunGroup = new THREE.Group();
     const sgBody = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.072, 0.26), fpWoodMat);
     fpShotgunGroup.add(sgBody);
@@ -826,7 +868,7 @@
     fpShotgunGroup.add(sgPump);
     fpWeaponRoot.add(fpShotgunGroup);
 
-    // ۴. مدل تیرکمون (Bow) با زه متحرک و پیکان
+    // ۴. مدل تیرکمون
     const fpBowGroup = new THREE.Group();
     fpBowGroup.position.set(-0.02, 0.0, -0.14);
     const bowRiser = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.042), fpWoodMat);
@@ -928,7 +970,6 @@
         powerFillEl.style.width = '0%';
       }
 
-      // کشش زه و پیکان تیرکمون در زمان شارژ
       if (fpBowGroup.visible) {
         const pullBack = chargeRatio * 0.16;
         bowArrowGroup.position.z = -0.085 + pullBack;
@@ -1009,13 +1050,6 @@
         0.05 + mcRotZ + reloadTiltZ
       );
     }
-
-    const BUNKER_WALL_HEIGHT = 1.15;
-    const BUNKER_HALF_SIZE = 1.6;
-    const WALL_THICKNESS = 0.25;
-    const PLAYER_RADIUS = 0.42;
-    const ARENA_LIMIT = 18;
-    const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
     let lightsOn = true;
     let ceilingOnMat = null;
@@ -1339,7 +1373,12 @@
       return Math.atan2(-toCenterX, -toCenterZ);
     }
 
-    let bunkers = [];
+    let bunkers = [
+      { id: 'b1', x: -7, z: -7 },
+      { id: 'b2', x: 7, z: -7 },
+      { id: 'b3', x: -7, z: 7 },
+      { id: 'b4', x: 7, z: 7 }
+    ];
     const bunkerMeshes = new Map();
     const bunkerBottomMats = new Map();
 
@@ -1377,7 +1416,7 @@
     }
 
     function buildBunkers(bunkerList) {
-      bunkers = bunkerList;
+      bunkers = Array.isArray(bunkerList) && bunkerList.length > 0 ? bunkerList : bunkers;
       for (const group of bunkerMeshes.values()) scene.remove(group);
       bunkerMeshes.clear();
       bunkerBottomMats.clear();
@@ -1444,6 +1483,7 @@
 
       updateBunkerTrimColors();
     }
+    buildBunkers(bunkers);
 
     function toLocal(x, z, bunker) {
       const dx = x - bunker.x;
@@ -1486,22 +1526,6 @@
       return { x, z };
     }
 
-    const me = {
-      id: null,
-      x: 0,
-      z: 0,
-      yaw: 0,
-      pitch: 0,
-      crouchRatio: 0,
-      targetCrouchRatio: 0,
-      eyeHeight: EYE_STAND,
-      hp: 100,
-      alive: true,
-      joined: false,
-      lastThrowAt: 0,
-      lastPickupAt: 0
-    };
-
     function syncCrouchHud() {
       const pct = Math.round(Math.max(0, Math.min(1, me.targetCrouchRatio)) * 100);
       crouchEl.textContent = `${pct}%`;
@@ -1512,12 +1536,6 @@
       me.targetCrouchRatio = Math.max(0, Math.min(1, nextRatio));
       syncCrouchHud();
     }
-
-    const otherMeshes = new Map();
-    const otherTargets = new Map();
-    const ballMeshes = new Map();
-    const groundBallMeshes = new Map();
-    const pendingLocalBalls = [];
 
     function resolveOtherPlayerCollisions(x, z) {
       let rx = x;
@@ -2024,7 +2042,6 @@
       chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
-    const keys = new Set();
     window.addEventListener('keydown', (e) => {
       if (shopModal.classList.contains('open')) {
         if (e.code === 'Escape' || e.code === 'KeyB') {
@@ -2206,7 +2223,7 @@
       if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal')) return;
 
       if (document.pointerLockElement !== renderer.domElement) {
-        renderer.domElement.requestPointerLock?.();
+        safeRequestPointerLock();
         return;
       }
       handleTriggerDown();
@@ -2370,7 +2387,7 @@
       nameModal.style.display = 'none';
       nameInput.blur();
       socket.emit('setName', chosen);
-      renderer.domElement.requestPointerLock?.();
+      safeRequestPointerLock();
     });
 
     chatForm.addEventListener('submit', (e) => {
@@ -2406,7 +2423,7 @@
         updateEconomyHud();
       }
 
-      buildBunkers(data.bunkers || []);
+      buildBunkers(data.bunkers || bunkers);
       const selfData = data.players?.[me.id];
       if (selfData) {
         me.x = selfData.x;
@@ -2431,7 +2448,7 @@
 
     socket.on('bunkersUpdate', (list) => {
       for (const b of list || []) b.rotY = yawFacingCenter(b.x, b.z);
-      bunkers = list || [];
+      bunkers = list || bunkers;
       for (const b of bunkers) {
         const group = bunkerMeshes.get(b.id);
         if (group) {
