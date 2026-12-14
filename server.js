@@ -171,7 +171,9 @@ function seedBalls() {
       vy: 0,
       vz: 0,
       ownerId: null,
-      active: false
+      active: false,
+      lastHitTargetId: null,
+      lastHitAt: 0
     });
   }
 }
@@ -338,7 +340,9 @@ io.on('connection', (socket) => {
       vy,
       vz,
       ownerId: socket.id,
-      active: true
+      active: true,
+      lastHitTargetId: null,
+      lastHitAt: 0
     });
   });
 
@@ -388,13 +392,14 @@ io.on('connection', (socket) => {
 });
 
 setInterval(() => {
+  const now = Date.now();
   const dt = 0.04;
   const gravity = 18;
   const wallMin = -ARENA_LIMIT + BALL_RADIUS;
   const wallMax = ARENA_LIMIT - BALL_RADIUS;
   const ceilingLimit = CEILING_Y - BALL_RADIUS;
 
-  for (const [id, b] of balls.entries()) {
+  for (const b of balls.values()) {
     if (!b.active) continue;
 
     b.vy -= gravity * dt;
@@ -443,15 +448,38 @@ setInterval(() => {
 
     for (const target of players.values()) {
       if (!target.alive || target.id === b.ownerId) continue;
+      if (b.lastHitTargetId === target.id && now - b.lastHitAt < 450) continue;
+
       const crouchRatio = Math.max(0, Math.min(1, Number(target.crouchRatio) || 0));
       const effectiveTopY = (target.eyeHeight || 1.55) + 0.25 - crouchRatio * 0.25;
       const dist = Math.hypot(b.x - target.x, b.z - target.z);
       const hitRadius = PLAYER_RADIUS + BALL_RADIUS + 0.24;
 
       if (dist <= hitRadius && b.y <= effectiveTopY && b.y >= 0.05) {
+        b.lastHitTargetId = target.id;
+        b.lastHitAt = now;
+
+        // کمانه کردن توپ به سمت بیرون از بدن دشمن (مثل برخورد به دیوار)
+        const nx = dist > 0.0001 ? (b.x - target.x) / dist : 1;
+        const nz = dist > 0.0001 ? (b.z - target.z) / dist : 0;
+        const pushDist = hitRadius + 0.04;
+        b.x = Math.max(wallMin, Math.min(wallMax, target.x + nx * pushDist));
+        b.z = Math.max(wallMin, Math.min(wallMax, target.z + nz * pushDist));
+
+        const speedAlongNormal = b.vx * nx + b.vz * nz;
+        const bounceFactor = 0.65;
+        if (speedAlongNormal < 0) {
+          b.vx = (b.vx - (1 + bounceFactor) * speedAlongNormal * nx) * 0.8;
+          b.vz = (b.vz - (1 + bounceFactor) * speedAlongNormal * nz) * 0.8;
+        } else {
+          const currentSpeed = Math.hypot(b.vx, b.vz) || 8;
+          b.vx = nx * currentSpeed * 0.55;
+          b.vz = nz * currentSpeed * 0.55;
+        }
+        b.vy = Math.max(2.2, Math.abs(b.vy) * 0.55 + 1.5);
+
         target.hp = Math.max(0, target.hp - 25);
         io.emit('playerHit', { targetId: target.id, hp: target.hp });
-        balls.delete(id);
 
         if (target.hp <= 0 && target.alive) {
           target.alive = false;
@@ -490,7 +518,9 @@ setInterval(() => {
       vy: 0,
       vz: 0,
       ownerId: null,
-      active: false
+      active: false,
+      lastHitTargetId: null,
+      lastHitAt: 0
     });
   }
 
