@@ -21,6 +21,20 @@
       -webkit-user-select: text;
       font-family: Tahoma, sans-serif;
     }
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 8;
+      opacity: 0;
+      background: radial-gradient(
+        circle at center,
+        rgba(220, 38, 38, 0) 46%,
+        rgba(220, 38, 38, 0.24) 76%,
+        rgba(185, 28, 28, 0.56) 100%
+      );
+      transition: opacity 0.08s ease-out;
+    }
     #hud {
       position: fixed;
       inset: 0;
@@ -372,6 +386,8 @@
   </style>
 </head>
 <body>
+  <div id="damage-vignette"></div>
+
   <div id="name-modal">
     <form id="name-card">
       <h3>اسمت رو وارد کن</h3>
@@ -465,6 +481,7 @@
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
+    const vignetteEl = document.getElementById('damage-vignette');
     const hpEl = document.getElementById('hp-val');
     const coinsEl = document.getElementById('coins-val');
     const shopCoinsEl = document.getElementById('shop-coins-val');
@@ -528,7 +545,9 @@
       knockVz: 0,
       cameraShakeTime: 0,
       cameraShakeDuration: 0.34,
-      cameraRollDir: 1
+      cameraRollDir: 1,
+      hurtVignetteTime: 0,
+      hurtVignetteDuration: 0.45
     };
 
     const keys = new Set();
@@ -783,7 +802,6 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
-    // دست اول‌شخص باریک‌تر و بالاتر برای دید بازتر و مدل سلاح‌های اختصاصی
     const fpRig = new THREE.Group();
     camera.add(fpRig);
 
@@ -818,7 +836,6 @@
     fpWeaponRoot.position.set(-0.03, -0.22, -0.18);
     fpArmPivot.add(fpWeaponRoot);
 
-    // ۱. مدل کلت
     const fpPistolGroup = new THREE.Group();
     const pistolSlide = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.2), fpGunDarkMat);
     pistolSlide.position.set(0, 0.02, -0.03);
@@ -833,7 +850,6 @@
     fpPistolGroup.add(pistolMag);
     fpWeaponRoot.add(fpPistolGroup);
 
-    // ۲. مدل رگباری M4
     const fpM4Group = new THREE.Group();
     const m4Receiver = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.066, 0.24), fpGunDarkMat);
     fpM4Group.add(m4Receiver);
@@ -856,7 +872,6 @@
     fpM4Group.add(fpM4Mag);
     fpWeaponRoot.add(fpM4Group);
 
-    // ۳. مدل شاتگان
     const fpShotgunGroup = new THREE.Group();
     const sgBody = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.072, 0.26), fpWoodMat);
     fpShotgunGroup.add(sgBody);
@@ -873,7 +888,6 @@
     fpShotgunGroup.add(sgPump);
     fpWeaponRoot.add(fpShotgunGroup);
 
-    // ۴. مدل تیرکمون
     const fpBowGroup = new THREE.Group();
     fpBowGroup.position.set(-0.02, 0.0, -0.14);
     const bowRiser = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.042), fpWoodMat);
@@ -2587,6 +2601,9 @@
         me.cameraShakeTime = me.cameraShakeDuration;
         me.cameraRollDir = Math.random() < 0.5 ? -1 : 1;
 
+        me.hurtVignetteDuration = 0.45;
+        me.hurtVignetteTime = me.hurtVignetteDuration;
+
         if (hp <= 0) {
           me.alive = false;
           triggerHold.active = false;
@@ -2626,6 +2643,8 @@
         me.alive = true;
         me.knockVx = 0;
         me.knockVz = 0;
+        me.hurtVignetteTime = 0;
+        vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
         syncCrouchHud();
         updateEconomyHud();
@@ -2787,6 +2806,17 @@
           });
         }
       }
+
+      if (me.hurtVignetteTime > 0) {
+        me.hurtVignetteTime = Math.max(0, me.hurtVignetteTime - dt);
+      }
+      const hitPulse = me.hurtVignetteTime > 0
+        ? Math.sin((me.hurtVignetteTime / Math.max(0.01, me.hurtVignetteDuration)) * Math.PI) * 0.72
+        : 0;
+      const lowHpGlow = (me.alive && me.joined && me.hp > 0 && me.hp <= 25)
+        ? ((25 - me.hp) / 25) * 0.22
+        : 0;
+      vignetteEl.style.opacity = Math.min(0.85, Math.max(hitPulse, lowHpGlow)).toFixed(3);
 
       if (econ.reloadingUntil > 0 && Date.now() >= econ.reloadingUntil) {
         updateEconomyHud();
