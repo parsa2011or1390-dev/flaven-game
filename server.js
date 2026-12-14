@@ -280,15 +280,63 @@ io.on('connection', (socket) => {
     const sy = Math.max(BALL_RADIUS, Math.min(CEILING_Y - BALL_RADIUS, Number(shot.y) || player.eyeHeight));
     const sz = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, Number(shot.z) || player.z));
 
+    let vx = Number(shot.vx) || 0;
+    let vy = Number(shot.vy) || 2;
+    let vz = Number(shot.vz) || 0;
+
+    const speed = Math.hypot(vx, vy, vz);
+    if (speed > 0.1) {
+      const dirX = vx / speed;
+      const dirY = vy / speed;
+      const dirZ = vz / speed;
+
+      let bestTarget = null;
+      let bestAlignment = 0.965;
+
+      for (const candidate of players.values()) {
+        if (!candidate.alive || candidate.id === socket.id) continue;
+        const crouchRatio = Math.max(0, Math.min(1, Number(candidate.crouchRatio) || 0));
+        const targetHeight = (candidate.eyeHeight || 1.55) * (1 - crouchRatio * 0.45) + 0.35;
+        const toX = candidate.x - sx;
+        const toY = targetHeight - sy;
+        const toZ = candidate.z - sz;
+        const dist = Math.hypot(toX, toY, toZ);
+        if (dist < 1.2 || dist > 26) continue;
+
+        const alignment = (dirX * toX + dirY * toY + dirZ * toZ) / dist;
+        if (alignment > bestAlignment) {
+          bestAlignment = alignment;
+          bestTarget = { x: candidate.x, y: targetHeight, z: candidate.z, dist };
+        }
+      }
+
+      if (bestTarget) {
+        const blend = 0.28;
+        const aimX = bestTarget.x - sx;
+        const aimY = bestTarget.y - sy + 0.5 * 18 * (bestTarget.dist / speed);
+        const aimZ = bestTarget.z - sz;
+        const aimLen = Math.hypot(aimX, aimY, aimZ) || 1;
+
+        const mixedX = dirX * (1 - blend) + (aimX / aimLen) * blend;
+        const mixedY = dirY * (1 - blend) + (aimY / aimLen) * blend;
+        const mixedZ = dirZ * (1 - blend) + (aimZ / aimLen) * blend;
+        const mixedLen = Math.hypot(mixedX, mixedY, mixedZ) || 1;
+
+        vx = (mixedX / mixedLen) * speed;
+        vy = (mixedY / mixedLen) * speed;
+        vz = (mixedZ / mixedLen) * speed;
+      }
+    }
+
     const id = `ball_${ballCounter++}`;
     balls.set(id, {
       id,
       x: sx,
       y: sy,
       z: sz,
-      vx: Number(shot.vx) || 0,
-      vy: Number(shot.vy) || 2,
-      vz: Number(shot.vz) || 0,
+      vx,
+      vy,
+      vz,
       ownerId: socket.id,
       active: true
     });
@@ -395,8 +443,12 @@ setInterval(() => {
 
     for (const target of players.values()) {
       if (!target.alive || target.id === b.ownerId) continue;
+      const crouchRatio = Math.max(0, Math.min(1, Number(target.crouchRatio) || 0));
+      const effectiveTopY = (target.eyeHeight || 1.55) + 0.25 - crouchRatio * 0.25;
       const dist = Math.hypot(b.x - target.x, b.z - target.z);
-      if (dist <= PLAYER_RADIUS + BALL_RADIUS + 0.12 && b.y <= target.eyeHeight + 0.25 && b.y >= 0.1) {
+      const hitRadius = PLAYER_RADIUS + BALL_RADIUS + 0.24;
+
+      if (dist <= hitRadius && b.y <= effectiveTopY && b.y >= 0.05) {
         target.hp = Math.max(0, target.hp - 25);
         io.emit('playerHit', { targetId: target.id, hp: target.hp });
         balls.delete(id);
