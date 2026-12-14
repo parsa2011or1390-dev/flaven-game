@@ -16,6 +16,7 @@ app.use(
 );
 
 const ARENA_LIMIT = 18;
+const CEILING_Y = 6.2;
 const PLAYER_RADIUS = 0.42;
 const BALL_RADIUS = 0.22;
 const BUNKER_WALL_HEIGHT = 1.15;
@@ -85,7 +86,6 @@ function resolveBallBunkerCollisions(b) {
     let newLz = lz;
     let hit = false;
 
-    // دیواره جلو در lz = -half
     if (Math.abs(lx) <= half + minDist && Math.abs(lz - (-half)) < minDist) {
       newLz = lz <= -half ? -half - minDist : -half + minDist;
       lvz = -lvz * 0.65;
@@ -93,7 +93,6 @@ function resolveBallBunkerCollisions(b) {
       hit = true;
     }
 
-    // دیواره چپ در lx = -half
     if (lz >= -half - minDist && lz <= half && Math.abs(lx - (-half)) < minDist) {
       newLx = lx <= -half ? -half - minDist : -half + minDist;
       lvx = -lvx * 0.65;
@@ -101,7 +100,6 @@ function resolveBallBunkerCollisions(b) {
       hit = true;
     }
 
-    // دیواره راست در lx = half
     if (lz >= -half - minDist && lz <= half && Math.abs(lx - half) < minDist) {
       newLx = lx >= half ? half + minDist : half - minDist;
       lvx = -lvx * 0.65;
@@ -275,13 +273,14 @@ io.on('connection', (socket) => {
     socket.emit('ammoUpdate', player.ammo);
 
     const sx = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, Number(shot.x) || player.x));
+    const sy = Math.max(BALL_RADIUS, Math.min(CEILING_Y - BALL_RADIUS, Number(shot.y) || player.eyeHeight));
     const sz = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, Number(shot.z) || player.z));
 
     const id = `ball_${ballCounter++}`;
     balls.set(id, {
       id,
       x: sx,
-      y: Math.max(BALL_RADIUS, Number(shot.y) || player.eyeHeight),
+      y: sy,
       z: sz,
       vx: Number(shot.vx) || 0,
       vy: Number(shot.vy) || 2,
@@ -341,6 +340,7 @@ setInterval(() => {
   const gravity = 18;
   const wallMin = -ARENA_LIMIT + BALL_RADIUS;
   const wallMax = ARENA_LIMIT - BALL_RADIUS;
+  const ceilingLimit = CEILING_Y - BALL_RADIUS;
 
   for (const [id, b] of balls.entries()) {
     if (!b.active) continue;
@@ -350,7 +350,6 @@ setInterval(() => {
     b.y += b.vy * dt;
     b.z += b.vz * dt;
 
-    // برخورد دقیق با دیوارهای زمین (با لحاظ شعاع توپ)
     if (b.x < wallMin) {
       b.x = wallMin;
       b.vx = Math.abs(b.vx) * 0.65;
@@ -367,10 +366,15 @@ setInterval(() => {
       b.vz = -Math.abs(b.vz) * 0.65;
     }
 
-    // برخورد توپ با دیواره‌های پناهگاه‌ها
+    if (b.y > ceilingLimit) {
+      b.y = ceilingLimit;
+      if (b.vy > 0) {
+        b.vy = -b.vy * 0.55;
+      }
+    }
+
     resolveBallBunkerCollisions(b);
 
-    // برخورد توپ با کف زمین
     if (b.y <= BALL_RADIUS) {
       b.y = BALL_RADIUS;
       if (Math.abs(b.vy) > 1.5) {
@@ -385,7 +389,6 @@ setInterval(() => {
       }
     }
 
-    // برخورد توپ با بازیکنان
     for (const target of players.values()) {
       if (!target.alive || target.id === b.ownerId) continue;
       const dist = Math.hypot(b.x - target.x, b.z - target.z);
