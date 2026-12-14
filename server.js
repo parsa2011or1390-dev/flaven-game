@@ -209,6 +209,7 @@ io.on('connection', (socket) => {
     z: spawn.z,
     yaw: spawn.yaw,
     eyeHeight: 1.55,
+    crouchRatio: 0,
     hp: 100,
     ammo: 5,
     alive: true
@@ -262,6 +263,9 @@ io.on('connection', (socket) => {
     }
     if (typeof data.eyeHeight === 'number' && Number.isFinite(data.eyeHeight)) {
       player.eyeHeight = Math.max(0.5, Math.min(1.8, data.eyeHeight));
+    }
+    if (typeof data.crouchRatio === 'number' && Number.isFinite(data.crouchRatio)) {
+      player.crouchRatio = Math.max(0, Math.min(1, data.crouchRatio));
     }
     resolvePlayerCollisionsServer(player);
     updateBunkerOwners();
@@ -413,6 +417,7 @@ setInterval(() => {
             target.yaw = nextSpawn.yaw;
             target.hp = 100;
             target.ammo = 5;
+            target.crouchRatio = 0;
             target.alive = true;
             io.emit('playerRespawn', target);
           }, 3000);
