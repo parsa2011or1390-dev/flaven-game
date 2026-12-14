@@ -880,9 +880,18 @@
     const bunkerMeshes = new Map();
     const bunkerBottomMats = new Map();
 
+    // فقط زمانی که مرکز بازیکن واقعاً داخل فضای داخلی پناهگاه (درون دیوارها) قرار بگیرد
     function isPositionInsideBunker(x, z, bunker) {
-      const margin = BUNKER_HALF_SIZE + WALL_THICKNESS + PLAYER_RADIUS;
-      return Math.abs(x - bunker.x) <= margin && Math.abs(z - bunker.z) <= margin;
+      const rotY = bunker.rotY ?? yawFacingCenter(bunker.x, bunker.z);
+      const dx = x - bunker.x;
+      const dz = z - bunker.z;
+      const c = Math.cos(rotY);
+      const s = Math.sin(rotY);
+      const lx = dx * c - dz * s;
+      const lz = dx * s + dz * c;
+
+      const innerLimit = BUNKER_HALF_SIZE - WALL_THICKNESS * 0.5 - PLAYER_RADIUS * 0.35;
+      return Math.abs(lx) <= innerLimit && Math.abs(lz) <= innerLimit;
     }
 
     function updateBunkerTrimColors() {
@@ -890,8 +899,8 @@
         const bottomMat = bunkerBottomMats.get(b.id);
         if (!bottomMat) continue;
 
-        let occupied = Boolean(b.owner);
-        if (!occupied && me.joined && me.alive && isPositionInsideBunker(me.x, me.z, b)) {
+        let occupied = false;
+        if (me.joined && me.alive && isPositionInsideBunker(me.x, me.z, b)) {
           occupied = true;
         }
         if (!occupied) {
