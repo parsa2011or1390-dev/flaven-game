@@ -404,53 +404,89 @@
     dirLight.position.set(10, 18, 12);
     scene.add(dirLight);
 
-    // بافت نرم کاغذدیواری / رنگ دیواری بدون کاشی
-    function createWallpaperTexture() {
+    // کاغذدیواری با طرح ساده (خطوط عمودی ملایم + المان ساده تکراری)
+    function createSimpleWallpaperTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 128;
       canvas.height = 128;
       const ctx = canvas.getContext('2d');
+
       ctx.fillStyle = '#334155';
       ctx.fillRect(0, 0, 128, 128);
 
-      // راه‌راه و نقطه‌های بسیار ظریف شبیه کاغذدیواری مات
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-      for (let x = 0; x < 128; x += 16) {
-        ctx.fillRect(x, 0, 2, 128);
-      }
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
-      for (let y = 8; y < 128; y += 16) {
-        for (let x = 8; x < 128; x += 16) {
-          ctx.fillRect(x, y, 2, 2);
-        }
+      // خطوط عمودی ساده و کم‌رنگ
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.055)';
+      ctx.fillRect(30, 0, 2, 128);
+      ctx.fillRect(94, 0, 2, 128);
+
+      // یک طرح لوزی/نقطه بسیار ساده روی محورها
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.07)';
+      for (const y of [32, 96]) {
+        ctx.beginPath();
+        ctx.moveTo(64, y - 5);
+        ctx.lineTo(69, y);
+        ctx.lineTo(64, y + 5);
+        ctx.lineTo(59, y);
+        ctx.closePath();
+        ctx.fill();
       }
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(8, 2);
+      tex.repeat.set(10, 2);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // کف رنگ‌شده ساده (بدون کاشی)
+    // کف با طرح کاشی خیلی ساده و کم‌رنگ
+    function createSimpleTileTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#3a475a';
+      ctx.fillRect(0, 0, 128, 128);
+
+      // خط بندکشیِ نازک و ساده
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 126, 126);
+
+      // یک نقطه بسیار ساده وسط هر کاشی
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fillRect(62, 62, 4, 4);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 10);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshStandardMaterial({ color: 0x3b485c, roughness: 0.92, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({
+        map: createSimpleTileTexture(),
+        roughness: 0.9,
+        metalness: 0.03
+      })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    // دیوارهای اتاق با رنگ‌آموزی و کاغذدیواری مات
+    // دیوارهای اتاق با کاغذدیواری ساده و قرنیز مات
     function buildRoomWalls() {
       const roomGroup = new THREE.Group();
       const wallHeight = 5.2;
       const wallThick = 0.5;
       const span = 20.25;
-      const wallpaperTex = createWallpaperTexture();
+      const wallpaperTex = createSimpleWallpaperTexture();
       const wallMat = new THREE.MeshStandardMaterial({
         map: wallpaperTex,
-        roughness: 0.94,
+        roughness: 0.93,
         metalness: 0.02
       });
       const baseboardMat = new THREE.MeshStandardMaterial({
@@ -576,7 +612,6 @@
         rightWall.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(rightWall);
 
-        // قسمت بالایی با رنگ اختصاصیِ هر پناهگاه
         const frontTop = new THREE.Mesh(frontTopGeo, topMat);
         frontTop.position.set(0, BUNKER_WALL_HEIGHT + 0.03, -BUNKER_HALF_SIZE);
         group.add(frontTop);
@@ -589,7 +624,6 @@
         rightTop.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.03, 0);
         group.add(rightTop);
 
-        // قسمت پایینی که با ورود به پناهگاه آبی می‌شود و می‌ماند
         const frontBottom = new THREE.Mesh(frontBottomGeo, bottomMat);
         frontBottom.position.set(0, 0.09, -BUNKER_HALF_SIZE);
         group.add(frontBottom);
