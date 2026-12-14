@@ -33,6 +33,11 @@ const players = {};
 const balls = [];
 let ballSeq = 1;
 
+function sanitizeText(val, maxLen) {
+  if (typeof val !== 'string') return '';
+  return val.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
 function toLocal(x, z, bunker) {
   const dx = x - bunker.x;
   const dz = z - bunker.z;
@@ -58,7 +63,6 @@ function isInsideBunkerZone(x, z, bunker) {
   return Math.abs(lx) <= BUNKER_HALF_SIZE && Math.abs(lz) <= BUNKER_HALF_SIZE;
 }
 
-// برخورد نرم با ۳ دیواره هر پناهگاه
 function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ) {
   let x = nextX;
   let z = nextZ;
@@ -66,23 +70,19 @@ function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ) {
   const minDist = WALL_THICKNESS / 2 + PLAYER_RADIUS;
 
   for (const bunker of BUNKERS) {
-    // اگر بازیکن نزدیک این پناهگاه نیست، از آن رد شو
     if (Math.hypot(x - bunker.x, z - bunker.z) > half + 2.5) continue;
 
     const prevLocal = toLocal(prevX, prevZ, bunker);
     let { lx, lz } = toLocal(x, z, bunker);
 
-    // دیواره جلو (lz = -half)
     if (Math.abs(lx) <= half + minDist && Math.abs(lz - (-half)) < minDist) {
       lz = prevLocal.lz <= -half ? -half - minDist : -half + minDist;
     }
 
-    // دیواره چپ (lx = -half)
     if (lz >= -half - minDist && lz <= half && Math.abs(lx - (-half)) < minDist) {
       lx = prevLocal.lx <= -half ? -half - minDist : -half + minDist;
     }
 
-    // دیواره راست (lx = +half)
     if (lz >= -half - minDist && lz <= half && Math.abs(lx - half) < minDist) {
       lx = prevLocal.lx >= half ? half + minDist : half - minDist;
     }
@@ -137,6 +137,7 @@ io.on('connection', (socket) => {
 
   players[socket.id] = {
     id: socket.id,
+    name: `بازیکن-${socket.id.slice(0, 4)}`,
     x: spawnPos.x,
     z: spawnPos.z,
     yaw: startBunker.rotY,
@@ -155,6 +156,33 @@ io.on('connection', (socket) => {
   });
 
   io.emit('bunkersUpdate', BUNKERS);
+
+  socket.on('setName', (rawName) => {
+    const p = players[socket.id];
+    if (!p) return;
+    const clean = sanitizeText(rawName, 16);
+    if (clean) {
+      p.name = clean;
+      io.emit('chatMessage', {
+        system: true,
+        text: `${p.name} وارد بازی شد`
+      });
+    }
+  });
+
+  socket.on('chatMessage', (rawMsg) => {
+    const p = players[socket.id];
+    if (!p) return;
+    const text = sanitizeText(rawMsg, 120);
+    if (!text) return;
+
+    io.emit('chatMessage', {
+      id: socket.id,
+      name: p.name,
+      color: p.color,
+      text
+    });
+  });
 
   socket.on('updateState', (data) => {
     const p = players[socket.id];
@@ -266,10 +294,17 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    const leftName = players[socket.id]?.name;
     releaseOwnerIfNeeded(socket.id);
     delete players[socket.id];
     io.emit('playerLeft', socket.id);
     io.emit('bunkersUpdate', BUNKERS);
+    if (leftName) {
+      io.emit('chatMessage', {
+        system: true,
+        text: `${leftName} از بازی خارج شد`
+      });
+    }
   });
 });
 
@@ -362,6 +397,7 @@ setInterval(() => {
   io.emit('worldSync', {
     players: Object.values(players).map((p) => ({
       id: p.id,
+      name: p.name,
       x: p.x,
       z: p.z,
       yaw: p.yaw,
