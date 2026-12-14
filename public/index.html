@@ -1805,9 +1805,9 @@
       const vyBoost = w.kind === 'ball' ? 2.2 : 0.4;
 
       socket.emit('throwBall', {
-        x: me.x + dir.x * 0.75,
-        y: Math.min(5.7, me.eyeHeight + dir.y * 0.3),
-        z: me.z + dir.z * 0.75,
+        x: me.x + dir.x * 0.65,
+        y: Math.max(0.35, Math.min(5.7, me.eyeHeight + dir.y * 0.25)),
+        z: me.z + dir.z * 0.65,
         vx: dir.x * speed,
         vy: dir.y * speed + vyBoost,
         vz: dir.z * speed
@@ -2221,3 +2221,4 @@
   </script>
 </body>
 </html>
+
