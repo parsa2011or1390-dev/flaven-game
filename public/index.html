@@ -460,7 +460,6 @@
           rocker.rotation.x = -0.22;
         }
       } else {
-        // رنگ سرمه‌ای/آبی‌خاکستریِ ملایم به جای سیاه آزاردهنده
         scene.background.setHex(0x16202e);
         scene.fog.color.setHex(0x16202e);
         hemiLight.intensity = 0.42;
@@ -564,18 +563,18 @@
       return tex;
     }
 
-    // سقف شطرنجی با رنگ ملایم سرمه‌ای‌خاکستری در حالت خاموش (نه سیاه)
+    // سقف شطرنجی با رنگ آبی استخری
     function createReferenceCeilingTexture(lit) {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
       canvas.height = 512;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = lit ? '#4b5c73' : '#263447';
+      ctx.fillStyle = lit ? '#2ec4d6' : '#15607a';
       ctx.fillRect(0, 0, 512, 512);
 
       const gridSize = 64;
-      ctx.strokeStyle = lit ? 'rgba(15, 23, 42, 0.45)' : 'rgba(148, 163, 184, 0.16)';
+      ctx.strokeStyle = lit ? 'rgba(255, 255, 255, 0.22)' : 'rgba(165, 243, 252, 0.14)';
       ctx.lineWidth = 2;
       for (let i = 0; i <= 512; i += gridSize) {
         ctx.beginPath();
@@ -636,7 +635,7 @@
 
       ceilingOnMat = new THREE.MeshStandardMaterial({
         map: createReferenceCeilingTexture(true),
-        roughness: 0.85,
+        roughness: 0.8,
         metalness: 0.04
       });
 
@@ -654,10 +653,10 @@
       });
 
       fixtureOffMat = new THREE.MeshStandardMaterial({
-        color: 0x3b4d63,
+        color: 0x15607a,
         emissive: new THREE.Color(0x000000),
         emissiveIntensity: 0,
-        roughness: 0.85
+        roughness: 0.75
       });
 
       const nsUpperGeo = new THREE.BoxGeometry(span * 2 + wallThick, upperHeight, wallThick);
