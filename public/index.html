@@ -867,12 +867,7 @@
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
     const PICKUP_MAX_DIST = 2.2;
 
-    const BUNKER_ACCENT_COLORS = {
-      b1: 0x3b82f6,
-      b2: 0xef4444,
-      b3: 0xa855f7,
-      b4: 0x10b981
-    };
+    const GRAY_TRIM_COLOR = 0x64748b;
     const BLUE_TRIM_COLOR = 0x3b82f6;
 
     function yawFacingCenter(x, z) {
@@ -884,20 +879,31 @@
     let bunkers = [];
     const bunkerMeshes = new Map();
     const bunkerBottomMats = new Map();
-    const persistentBlueBunkers = new Set();
 
-    function applyBunkerColors() {
+    function isPositionInsideBunker(x, z, bunker) {
+      const margin = BUNKER_HALF_SIZE + WALL_THICKNESS + PLAYER_RADIUS;
+      return Math.abs(x - bunker.x) <= margin && Math.abs(z - bunker.z) <= margin;
+    }
+
+    function updateBunkerTrimColors() {
       for (const b of bunkers) {
-        if (b.owner) {
-          persistentBlueBunkers.add(b.id);
-        }
         const bottomMat = bunkerBottomMats.get(b.id);
-        if (bottomMat) {
-          const baseAccent = BUNKER_ACCENT_COLORS[b.id] || 0x3b82f6;
-          bottomMat.color.setHex(
-            persistentBlueBunkers.has(b.id) ? BLUE_TRIM_COLOR : baseAccent
-          );
+        if (!bottomMat) continue;
+
+        let occupied = Boolean(b.owner);
+        if (!occupied && me.joined && me.alive && isPositionInsideBunker(me.x, me.z, b)) {
+          occupied = true;
         }
+        if (!occupied) {
+          for (const [, target] of otherTargets.entries()) {
+            if (isPositionInsideBunker(target.x, target.z, b)) {
+              occupied = true;
+              break;
+            }
+          }
+        }
+
+        bottomMat.color.setHex(occupied ? BLUE_TRIM_COLOR : GRAY_TRIM_COLOR);
       }
     }
 
@@ -932,8 +938,7 @@
         group.position.set(b.x, 0, b.z);
         group.rotation.y = faceYaw;
 
-        const accentHex = BUNKER_ACCENT_COLORS[b.id] || 0x3b82f6;
-        const bottomMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.55 });
+        const bottomMat = new THREE.MeshStandardMaterial({ color: GRAY_TRIM_COLOR, roughness: 0.55 });
         bunkerBottomMats.set(b.id, bottomMat);
 
         const frontWall = new THREE.Mesh(frontGeo, bodyMat);
@@ -980,7 +985,7 @@
         bunkerMeshes.set(b.id, group);
       }
 
-      applyBunkerColors();
+      updateBunkerTrimColors();
     }
 
     function toLocal(x, z, bunker) {
@@ -1632,7 +1637,7 @@
           group.rotation.y = b.rotY;
         }
       }
-      applyBunkerColors();
+      updateBunkerTrimColors();
     });
 
     socket.on('ammoUpdate', (ammo) => {
@@ -1790,6 +1795,8 @@
           });
         }
       }
+
+      updateBunkerTrimColors();
 
       updateFirstPersonHand(
         dt,
