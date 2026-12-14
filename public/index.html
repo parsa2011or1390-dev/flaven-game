@@ -772,7 +772,8 @@
     const BUNKER_ACCENT_COLORS = {
       b1: 0x3b82f6,
       b2: 0xef4444,
-      b3: 0xa855f7
+      b3: 0xa855f7,
+      b4: 0x10b981
     };
     const BLUE_TRIM_COLOR = 0x3b82f6;
 
@@ -838,7 +839,6 @@
         const bottomMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.55 });
         bunkerBottomMats.set(b.id, bottomMat);
 
-        // دیواره جلو در z = -BUNKER_HALF_SIZE که به سمت مرکز زمین (0, 0) می‌چرخد
         const frontWall = new THREE.Mesh(frontGeo, bodyMat);
         frontWall.position.set(0, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
         group.add(frontWall);
