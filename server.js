@@ -1,1048 +1,1166 @@
-const path = require('path');
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="icon" href="data:," />
+  <title>Flaven 3D</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #1b2433;
+      color: #f3f4f6;
+      font-family: Tahoma, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+      font-family: Tahoma, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hud-box {
+      position: absolute;
+      background: rgba(24, 34, 48, 0.72);
+      border: 1px solid rgba(226, 232, 240, 0.22);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      backdrop-filter: blur(4px);
+    }
+    #stats {
+      top: 14px;
+      right: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 152px;
+    }
+    #controls-top {
+      top: 14px;
+      left: 14px;
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      margin: -9px 0 0 -9px;
+      border: 1.5px solid rgba(226, 232, 240, 0.65);
+      border-radius: 50%;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 4px;
+      height: 4px;
+      margin: -2px 0 0 -2px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.8);
+    }
+    #msg {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(17, 24, 39, 0.88);
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      z-index: 10;
+      pointer-events: none;
+      text-align: center;
+      max-width: 92vw;
+    }
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
+    #name-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 22, 0.86);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+    }
+    #name-card {
+      background: #1e2636;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 20px;
+      width: 90%;
+      max-width: 320px;
+      text-align: center;
+    }
+    #name-card h3 { margin: 0 0 12px; font-size: 16px; }
+    #name-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #111827;
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    #name-submit { width: 100%; padding: 9px; font-size: 14px; }
 
-const PORT = process.env.PORT || 3000;
-const ARENA_LIMIT = 18;
-const ROOM_WALL_THICK = 0.5;
-const ROOM_HALF_SPAN = ARENA_LIMIT + ROOM_WALL_THICK * 0.5;
-const CEILING_HEIGHT = 6.2;
-const BUNKER_WALL_HEIGHT = 1.15;
-const BUNKER_HALF_SIZE = 1.6;
-const WALL_THICKNESS = 0.25;
-const PLAYER_RADIUS = 0.42;
-const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
-const PICKUP_MAX_DIST = 2.4;
+    #shop-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 25;
+    }
+    #shop-modal.open { display: flex; }
+    #shop-card {
+      background: #1a2436;
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 14px;
+      padding: 16px;
+      width: 94%;
+      max-width: 540px;
+      max-height: 84vh;
+      overflow-y: auto;
+    }
+    .shop-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 8px;
+    }
+    .shop-header h3 { margin: 0; font-size: 15px; }
+    .shop-coins {
+      background: rgba(250, 204, 21, 0.16);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .shop-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .shop-info { display: flex; flex-direction: column; gap: 2px; }
+    .shop-sub { color: #94a3b8; font-size: 11px; }
+    .shop-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-buy { background: #16a34a; }
+    .btn-buy:hover { background: #15803d; }
+    .btn-ammo { background: #d97706; }
+    .btn-ammo:hover { background: #b45309; }
+    .btn-equip { background: #2563eb; }
+    .btn-close { background: #475569; }
+    .btn-close:hover { background: #334155; }
 
-const SHOP_ZONE = {
-  x: -13.5,
-  z: -13.5,
-  radius: 3.6
-};
+    #chat-box {
+      position: fixed;
+      bottom: 68px;
+      right: 14px;
+      width: 280px;
+      z-index: 15;
+      pointer-events: none;
+    }
+    #chat-messages {
+      max-height: 150px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .chat-line {
+      background: rgba(15, 20, 30, 0.72);
+      padding: 5px 8px;
+      border-radius: 6px;
+      word-break: break-word;
+      cursor: pointer;
+      pointer-events: auto;
+      border: 1px solid transparent;
+    }
+    .chat-line:hover { border-color: rgba(96, 165, 250, 0.45); }
+    .chat-sys {
+      color: #9ca3af;
+      font-style: italic;
+      cursor: default;
+      pointer-events: none;
+    }
+    .chat-reply-quote {
+      font-size: 11px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.07);
+      border-right: 2px solid #60a5fa;
+      padding: 2px 6px;
+      margin-bottom: 3px;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #reply-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(30, 41, 59, 0.92);
+      border-right: 3px solid #60a5fa;
+      border-radius: 6px;
+      padding: 4px 8px;
+      margin-bottom: 5px;
+      font-size: 11px;
+      color: #e2e8f0;
+      pointer-events: auto;
+    }
+    #reply-bar.active { display: flex; }
+    #reply-cancel {
+      background: transparent;
+      color: #fca5a5;
+      padding: 0 4px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    #reply-cancel:hover { background: transparent; color: #f87171; }
+    #chat-form {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    #chat-input {
+      flex: 1;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(17, 24, 39, 0.88);
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
 
-const WEAPONS = {
-  std_ball: {
-    id: 'std_ball',
-    slot: 1,
-    name: 'توپ استاندارد',
-    kind: 'ball',
-    damage: 2,
-    price: 5,
-    toleranceRadius: 0.78,
-    cooldownMs: 320,
-    speed: 19,
-    gravity: 16.5,
-    radius: 0.2,
-    restitution: 0.76,
-    rollingFriction: 1.8
-  },
-  heavy_ball: {
-    id: 'heavy_ball',
-    slot: 2,
-    name: 'توپ سنگین',
-    kind: 'ball',
-    damage: 5,
-    price: 15,
-    toleranceRadius: 1.05,
-    cooldownMs: 480,
-    speed: 15.5,
-    gravity: 22,
-    radius: 0.25,
-    restitution: 0.62,
-    rollingFriction: 2.6
-  },
-  pistol: {
-    id: 'pistol',
-    slot: 3,
-    name: 'کلت',
-    kind: 'gun',
-    damage: 15,
-    price: 40,
-    packSize: 10,
-    packPrice: 8,
-    magSize: 10,
-    maxReserve: 40,
-    reloadMs: 950,
-    cooldownMs: 240,
-    speed: 38,
-    gravity: 2.5,
-    hitRadius: 0.44,
-    radius: 0.11
-  },
-  bow: {
-    id: 'bow',
-    slot: 4,
-    name: 'تیرکمون',
-    kind: 'gun',
-    damage: 22,
-    price: 55,
-    packSize: 8,
-    packPrice: 10,
-    magSize: 1,
-    maxReserve: 24,
-    reloadMs: 750,
-    cooldownMs: 520,
-    speed: 32,
-    gravity: 7.5,
-    hitRadius: 0.42,
-    radius: 0.11
-  },
-  m4: {
-    id: 'm4',
-    slot: 5,
-    name: 'رگباری M4',
-    kind: 'gun',
-    damage: 12,
-    price: 75,
-    packSize: 20,
-    packPrice: 15,
-    magSize: 20,
-    maxReserve: 80,
-    reloadMs: 1200,
-    cooldownMs: 115,
-    speed: 44,
-    gravity: 1.8,
-    hitRadius: 0.44,
-    radius: 0.11
-  },
-  shotgun: {
-    id: 'shotgun',
-    slot: 6,
-    name: 'شاتگان',
-    kind: 'gun',
-    damage: 45,
-    price: 100,
-    packSize: 5,
-    packPrice: 12,
-    magSize: 5,
-    maxReserve: 20,
-    reloadMs: 1350,
-    cooldownMs: 720,
-    speed: 34,
-    gravity: 4.5,
-    hitRadius: 0.44,
-    radius: 0.11
-  }
-};
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      pointer-events: none;
+      display: none;
+    }
+    .touch-pad {
+      position: absolute;
+      bottom: 24px;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #stick { left: 24px; }
+    #look-area {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 55%;
+      height: 100%;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #fire-btn {
+      position: absolute;
+      bottom: 36px;
+      left: 165px;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: rgba(220, 38, 38, 0.82);
+      font-size: 13px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #crouch-btn {
+      position: absolute;
+      bottom: 118px;
+      left: 174px;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(55, 65, 81, 0.85);
+      font-size: 11px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #pickup-btn {
+      position: absolute;
+      bottom: 36px;
+      left: 245px;
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: rgba(16, 185, 129, 0.85);
+      font-size: 12px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      #touch-controls { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <div id="name-modal">
+    <form id="name-card">
+      <h3>اسمت رو وارد کن</h3>
+      <input id="name-input" type="text" maxlength="16" placeholder="مثلاً: پارسا" autocomplete="off" />
+      <button id="name-submit" type="submit">شروع بازی</button>
+    </form>
+  </div>
 
-const WEAPON_LIST = Object.values(WEAPONS).sort((a, b) => a.slot - b.slot);
+  <div id="shop-modal">
+    <div id="shop-card">
+      <div class="shop-header">
+        <h3>بازار کوچک سلاح و مهمات</h3>
+        <div class="shop-coins">سکه: <span id="shop-coins-val">10</span></div>
+      </div>
+      <div id="shop-items"></div>
+      <div style="text-align:left; margin-top:8px;">
+        <button id="shop-close-btn" class="btn-close" type="button">بستن (B / ESC)</button>
+      </div>
+    </div>
+  </div>
 
-app.use(express.static(path.join(__dirname, 'public')));
-app.use('/three', express.static(path.join(__dirname, 'node_modules/three')));
+  <div id="hud">
+    <div id="stats" class="hud-box">
+      <div>جان: <strong id="hp-val">100</strong></div>
+      <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
+      <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
+      <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
+      <div>حذف‌ها: <strong id="kills-val">0</strong></div>
+      <div>نشستن: <strong id="crouch-val">0%</strong></div>
+    </div>
+    <div id="controls-top" class="hud-box">
+      <button id="shop-open-btn" type="button">بازار (B)</button>
+      <button id="reload-btn" type="button">ریلود (R)</button>
+      <button id="sens-btn" type="button">حساسیت: نرمال</button>
+    </div>
+  </div>
 
-function yawFacingCenter(x, z) {
-  const toCenterX = -x;
-  const toCenterZ = -z;
-  return Math.atan2(-toCenterX, -toCenterZ);
-}
+  <div id="chat-box">
+    <div id="chat-messages"></div>
+    <div id="reply-bar">
+      <span id="reply-preview"></span>
+      <button id="reply-cancel" type="button" title="لغو ریپلای">×</button>
+    </div>
+    <form id="chat-form">
+      <input id="chat-input" type="text" maxlength="120" placeholder="Enter یا T برای چت..." autocomplete="off" />
+      <button type="submit">ارسال</button>
+    </form>
+  </div>
 
-const bunkers = [
-  { id: 'b1', x: -7, z: -7 },
-  { id: 'b2', x: 7, z: -7 },
-  { id: 'b3', x: -7, z: 7 },
-  { id: 'b4', x: 7, z: 7 }
-];
-for (const b of bunkers) {
-  b.rotY = yawFacingCenter(b.x, b.z);
-}
+  <div id="crosshair"></div>
+  <div id="msg">1-6 سلاح • B بازار • E برداشتن توپ • R ریلود • Shift+WASD دویدن • F چراغ</div>
 
-const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#06b6d4'];
-let colorIdx = 0;
+  <div id="touch-controls">
+    <div id="look-area"></div>
+    <div id="stick" class="touch-pad"></div>
+    <button id="crouch-btn">نشستن</button>
+    <button id="fire-btn">شلیک</button>
+    <button id="pickup-btn">برداشتن</button>
+  </div>
 
-const players = new Map();
-const projectiles = new Map();
-const groundBalls = new Map();
-let projSeq = 1;
-let groundSeq = 1;
-let lightsOn = true;
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/three/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
 
-function randomSpawn() {
-  const spots = [
-    { x: -11, z: 0 },
-    { x: 11, z: 0 },
-    { x: 0, z: -11 },
-    { x: 0, z: 11 },
-    { x: -3.5, z: -11 },
-    { x: 3.5, z: 11 }
-  ];
-  return spots[Math.floor(Math.random() * spots.length)];
-}
+    const STORAGE_KEY = 'flaven_save_v1';
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const state = {
+      kills: Number(saved.kills) || 0,
+      sensIndex: Number(saved.sensIndex) || 1,
+      playerName: typeof saved.playerName === 'string' ? saved.playerName : ''
+    };
+    const sensitivities = [0.0014, 0.0022, 0.0034];
+    const sensNames = ['کم', 'نرمال', 'زیاد'];
 
-function createInitialWeaponsState() {
-  const owned = {};
-  const ammo = {};
-  const ballCounts = {
-    std_ball: 0,
-    heavy_ball: 0
-  };
-  for (const w of WEAPON_LIST) {
-    owned[w.id] = false;
-    ammo[w.id] = { mag: 0, reserve: 0 };
-  }
-  return { owned, ammo, ballCounts };
-}
+    const EYE_STAND = 1.55;
+    const EYE_CROUCH = 0.62;
+    const PICKUP_MAX_DIST = 2.4;
 
-function getActiveWeaponCount(p) {
-  if (!p.activeWeapon) return 0;
-  const w = WEAPONS[p.activeWeapon];
-  if (!w) return 0;
-  if (w.kind === 'ball') {
-    return p.ballCounts[w.id] || 0;
-  }
-  const st = p.ammoState[w.id] || { mag: 0, reserve: 0 };
-  return st.mag + st.reserve;
-}
+    const hpEl = document.getElementById('hp-val');
+    const coinsEl = document.getElementById('coins-val');
+    const shopCoinsEl = document.getElementById('shop-coins-val');
+    const weaponEl = document.getElementById('weapon-val');
+    const ammoEl = document.getElementById('ammo-val');
+    const killsEl = document.getElementById('kills-val');
+    const crouchEl = document.getElementById('crouch-val');
+    const msgEl = document.getElementById('msg');
+    const sensBtn = document.getElementById('sens-btn');
+    const shopOpenBtn = document.getElementById('shop-open-btn');
+    const reloadBtn = document.getElementById('reload-btn');
+    const shopModal = document.getElementById('shop-modal');
+    const shopItemsEl = document.getElementById('shop-items');
+    const shopCloseBtn = document.getElementById('shop-close-btn');
 
-function syncPlayerEconomy(p) {
-  const socket = io.sockets.sockets.get(p.id);
-  if (!socket) return;
-  socket.emit('economyUpdate', {
-    coins: p.coins,
-    activeWeapon: p.activeWeapon,
-    ownedWeapons: p.ownedWeapons,
-    ammoState: p.ammoState,
-    ballCounts: p.ballCounts,
-    reloadingUntil: p.reloadingUntil
-  });
-}
+    const nameModal = document.getElementById('name-modal');
+    const nameCard = document.getElementById('name-card');
+    const nameInput = document.getElementById('name-input');
+    const chatMessages = document.getElementById('chat-messages');
+    const replyBar = document.getElementById('reply-bar');
+    const replyPreview = document.getElementById('reply-preview');
+    const replyCancel = document.getElementById('reply-cancel');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
 
-function awardCoins(p, amount) {
-  if (!p || amount <= 0) return;
-  p.coins += amount;
-  syncPlayerEconomy(p);
-}
+    let activeReply = null;
+    let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
+    let weaponsCatalog = [];
 
-function isNearShop(p) {
-  return Math.hypot(p.x - SHOP_ZONE.x, p.z - SHOP_ZONE.z) <= SHOP_ZONE.radius;
-}
+    const econ = {
+      coins: 10,
+      activeWeapon: null,
+      ownedWeapons: {},
+      ammoState: {},
+      ballCounts: { std_ball: 0, heavy_ball: 0 },
+      reloadingUntil: 0
+    };
 
-function startReloadIfPossible(p, now) {
-  const w = WEAPONS[p.activeWeapon];
-  if (!w || w.kind !== 'gun') return false;
-  if (p.reloadingUntil > now) return true;
-  const st = p.ammoState[w.id];
-  if (!st || st.mag >= w.magSize || st.reserve <= 0) return false;
-  p.reloadingUntil = now + w.reloadMs;
-  p.reloadTargetWeapon = w.id;
-  io.emit('playerReload', { playerId: p.id, durationMs: w.reloadMs });
-  syncPlayerEconomy(p);
-  return true;
-}
+    function getWeaponById(id) {
+      return weaponsCatalog.find((w) => w.id === id) || null;
+    }
 
-function finishReloadIfReady(p, now) {
-  if (!p.reloadingUntil || now < p.reloadingUntil) return;
-  const wId = p.reloadTargetWeapon || p.activeWeapon;
-  const w = WEAPONS[wId];
-  p.reloadingUntil = 0;
-  p.reloadTargetWeapon = null;
-  if (!w || w.kind !== 'gun') {
-    syncPlayerEconomy(p);
-    return;
-  }
-  const st = p.ammoState[w.id];
-  if (st) {
-    const needed = Math.max(0, w.magSize - st.mag);
-    const take = Math.min(needed, st.reserve);
-    st.mag += take;
-    st.reserve -= take;
-  }
-  syncPlayerEconomy(p);
-}
+    function getWeaponCount(w) {
+      if (!w) return 0;
+      if (w.kind === 'ball') return econ.ballCounts[w.id] || 0;
+      const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+      return st.mag + st.reserve;
+    }
 
-function detectWallCollision(x, y, z, radius) {
-  const roomInner = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5;
-  const roomLimit = roomInner - radius;
-  if (x >= roomLimit) {
-    return { nx: -1, ny: 0, nz: 0, pushX: roomLimit - x, pushZ: 0 };
-  }
-  if (x <= -roomLimit) {
-    return { nx: 1, ny: 0, nz: 0, pushX: -roomLimit - x, pushZ: 0 };
-  }
-  if (z >= roomLimit) {
-    return { nx: 0, ny: 0, nz: -1, pushX: 0, pushZ: roomLimit - z };
-  }
-  if (z <= -roomLimit) {
-    return { nx: 0, ny: 0, nz: 1, pushX: 0, pushZ: -roomLimit - z };
-  }
+    function updateEconomyHud() {
+      coinsEl.textContent = econ.coins;
+      shopCoinsEl.textContent = econ.coins;
 
-  if (y + radius < 0 || y - radius > BUNKER_WALL_HEIGHT) return null;
-
-  const half = BUNKER_HALF_SIZE;
-  const halfWallT = WALL_THICKNESS * 0.5;
-  const extHalf = half + halfWallT + radius;
-
-  for (const b of bunkers) {
-    if (Math.abs(x - b.x) > extHalf + 0.5 || Math.abs(z - b.z) > extHalf + 0.5) continue;
-
-    const rotY = b.rotY ?? yawFacingCenter(b.x, b.z);
-    const dx = x - b.x;
-    const dz = z - b.z;
-    const c = Math.cos(rotY);
-    const s = Math.sin(rotY);
-    const lx = dx * c - dz * s;
-    const lz = dx * s + dz * c;
-
-    let localNx = 0;
-    let localNz = 0;
-    let pushLx = 0;
-    let pushLz = 0;
-    let minPen = Infinity;
-
-    const frontMinX = -(half + halfWallT + radius);
-    const frontMaxX = half + halfWallT + radius;
-    const frontMinZ = -half - halfWallT - radius;
-    const frontMaxZ = -half + halfWallT + radius;
-    if (lx >= frontMinX && lx <= frontMaxX && lz >= frontMinZ && lz <= frontMaxZ) {
-      const dToMinZ = lz - frontMinZ;
-      const dToMaxZ = frontMaxZ - lz;
-      const pen = Math.min(dToMinZ, dToMaxZ);
-      if (pen < minPen) {
-        minPen = pen;
-        if (dToMinZ < dToMaxZ) {
-          localNx = 0;
-          localNz = -1;
-          pushLz = -dToMinZ - 0.005;
+      const w = getWeaponById(econ.activeWeapon);
+      if (!w) {
+        weaponEl.textContent = 'ندارد';
+        ammoEl.textContent = '-';
+      } else {
+        weaponEl.textContent = `[${w.slot}] ${w.name}`;
+        if (w.kind === 'ball') {
+          const cnt = econ.ballCounts[w.id] || 0;
+          ammoEl.textContent = `${cnt} دونه`;
         } else {
-          localNx = 0;
-          localNz = 1;
-          pushLz = dToMaxZ + 0.005;
+          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+          const isReloading = econ.reloadingUntil > Date.now();
+          ammoEl.textContent = isReloading
+            ? 'در حال ریلود...'
+            : `${st.mag} / ${st.reserve}`;
         }
+      }
+
+      if (shopModal.classList.contains('open')) {
+        renderShopItems();
       }
     }
 
-    const leftMinX = -half - halfWallT - radius;
-    const leftMaxX = -half + halfWallT + radius;
-    const leftMinZ = -half - halfWallT - radius;
-    const leftMaxZ = half + halfWallT + radius;
-    if (lx >= leftMinX && lx <= leftMaxX && lz >= leftMinZ && lz <= leftMaxZ) {
-      const dToMinX = lx - leftMinX;
-      const dToMaxX = leftMaxX - lx;
-      const pen = Math.min(dToMinX, dToMaxX);
-      if (pen < minPen) {
-        minPen = pen;
-        pushLz = 0;
-        if (dToMinX < dToMaxX) {
-          localNx = -1;
-          localNz = 0;
-          pushLx = -dToMinX - 0.005;
+    function renderShopItems() {
+      shopItemsEl.innerHTML = '';
+      for (const w of weaponsCatalog) {
+        const isBall = w.kind === 'ball';
+        const ballCnt = econ.ballCounts[w.id] || 0;
+        const owned = isBall ? ballCnt > 0 : Boolean(econ.ownedWeapons[w.id]);
+        const equipped = econ.activeWeapon === w.id;
+        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+
+        const row = document.createElement('div');
+        row.className = 'shop-row';
+
+        const info = document.createElement('div');
+        info.className = 'shop-info';
+        const hitNote = isBall
+          ? `پرتابیِ تک‌تایی، قل‌خور و برگشتی • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`
+          : 'فقط برخورد دقیق با بدن';
+
+        info.innerHTML = `
+          <div><strong>[${w.slot}] ${w.name}</strong> — دمیج: <strong>${w.damage}</strong></div>
+          <div class="shop-sub">${hitNote} • قیمت: ${w.price} سکه${
+            w.kind === 'gun' ? ` • تیر (${st.mag}/${st.reserve}): بسته ${w.packSize}تایی = ${w.packPrice} سکه` : ''
+          }</div>
+        `;
+
+        const actions = document.createElement('div');
+        actions.className = 'shop-actions';
+
+        if (isBall) {
+          const buyOneBtn = document.createElement('button');
+          buyOneBtn.type = 'button';
+          buyOneBtn.className = 'btn-buy';
+          buyOneBtn.textContent = `خرید ۱ دونه (${w.price})`;
+          buyOneBtn.disabled = econ.coins < w.price;
+          buyOneBtn.addEventListener('click', () => {
+            socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+          });
+          actions.appendChild(buyOneBtn);
+
+          if (ballCnt > 0 && !equipped) {
+            const eqBtn = document.createElement('button');
+            eqBtn.type = 'button';
+            eqBtn.className = 'btn-equip';
+            eqBtn.textContent = 'انتخاب';
+            eqBtn.addEventListener('click', () => {
+              socket.emit('selectWeapon', w.id);
+            });
+            actions.appendChild(eqBtn);
+          } else if (equipped && ballCnt > 0) {
+            const badge = document.createElement('span');
+            badge.style.color = '#60a5fa';
+            badge.style.fontSize = '11px';
+            badge.textContent = 'در دست';
+            actions.appendChild(badge);
+          }
         } else {
-          localNx = 1;
-          localNz = 0;
-          pushLx = dToMaxX + 0.005;
+          if (!owned) {
+            const buyBtn = document.createElement('button');
+            buyBtn.type = 'button';
+            buyBtn.className = 'btn-buy';
+            buyBtn.textContent = `خرید (${w.price})`;
+            buyBtn.disabled = econ.coins < w.price;
+            buyBtn.addEventListener('click', () => {
+              socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+            });
+            actions.appendChild(buyBtn);
+          } else if (!equipped) {
+            const eqBtn = document.createElement('button');
+            eqBtn.type = 'button';
+            eqBtn.className = 'btn-equip';
+            eqBtn.textContent = 'انتخاب';
+            eqBtn.addEventListener('click', () => {
+              socket.emit('selectWeapon', w.id);
+            });
+            actions.appendChild(eqBtn);
+          } else {
+            const badge = document.createElement('span');
+            badge.style.color = '#60a5fa';
+            badge.style.fontSize = '11px';
+            badge.textContent = 'در دست';
+            actions.appendChild(badge);
+          }
+
+          const ammoBtn = document.createElement('button');
+          ammoBtn.type = 'button';
+          ammoBtn.className = 'btn-ammo';
+          ammoBtn.textContent = `+${w.packSize} تیر (${w.packPrice})`;
+          ammoBtn.disabled = !owned || econ.coins < w.packPrice;
+          ammoBtn.addEventListener('click', () => {
+            socket.emit('buyItem', { type: 'ammo', weaponId: w.id });
+          });
+          actions.appendChild(ammoBtn);
         }
+
+        row.appendChild(info);
+        row.appendChild(actions);
+        shopItemsEl.appendChild(row);
       }
     }
 
-    const rightMinX = half - halfWallT - radius;
-    const rightMaxX = half + halfWallT + radius;
-    const rightMinZ = -half - halfWallT - radius;
-    const rightMaxZ = half + halfWallT + radius;
-    if (lx >= rightMinX && lx <= rightMaxX && lz >= rightMinZ && lz <= rightMaxZ) {
-      const dToMinX = lx - rightMinX;
-      const dToMaxX = rightMaxX - lx;
-      const pen = Math.min(dToMinX, dToMaxX);
-      if (pen < minPen) {
-        minPen = pen;
-        pushLz = 0;
-        if (dToMinX < dToMaxX) {
-          localNx = -1;
-          localNz = 0;
-          pushLx = -dToMinX - 0.005;
+    function openShop() {
+      if (!me.joined || !me.alive) return;
+      keys.clear();
+      if (document.pointerLockElement === renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+      renderShopItems();
+      shopModal.classList.add('open');
+    }
+
+    function closeShop() {
+      shopModal.classList.remove('open');
+      if (me.joined && !isTyping() && !('ontouchstart' in window)) {
+        renderer.domElement.requestPointerLock?.();
+      }
+    }
+
+    shopOpenBtn.addEventListener('click', () => {
+      if (shopModal.classList.contains('open')) closeShop();
+      else openShop();
+    });
+    shopCloseBtn.addEventListener('click', closeShop);
+    reloadBtn.addEventListener('click', () => socket.emit('reloadWeapon'));
+
+    function setReplyTarget(target) {
+      activeReply = target ? { name: target.name, text: target.text.slice(0, 45) } : null;
+      if (activeReply) {
+        replyPreview.textContent = `ریپلای به ${activeReply.name}: ${activeReply.text}`;
+        replyBar.classList.add('active');
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        chatInput.focus();
+      } else {
+        replyPreview.textContent = '';
+        replyBar.classList.remove('active');
+      }
+    }
+
+    replyCancel.addEventListener('click', () => setReplyTarget(null));
+
+    nameInput.value = state.playerName;
+    nameInput.focus();
+
+    killsEl.textContent = state.kills;
+    sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function isTyping() {
+      const active = document.activeElement;
+      return active === nameInput || active === chatInput;
+    }
+
+    sensBtn.addEventListener('click', () => {
+      state.sensIndex = (state.sensIndex + 1) % sensitivities.length;
+      sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
+      saveLocal();
+    });
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2a394f);
+    scene.fog = new THREE.Fog(0x2a394f, 30, 65);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.rotation.order = 'YXZ';
+    scene.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x243447, 1.55);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
+    dirLight.position.set(8, 16, 10);
+    scene.add(dirLight);
+
+    const fpRig = new THREE.Group();
+    camera.add(fpRig);
+
+    const fpArmPivot = new THREE.Group();
+    fpArmPivot.position.set(0.32, -0.31, -0.4);
+    fpArmPivot.rotation.set(0.38, -0.2, 0.08);
+    fpRig.add(fpArmPivot);
+
+    const fpSkinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
+    const fpSleeveMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
+    const fpGunMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.4 });
+    const fpMagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+
+    const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.09), fpSleeveMat);
+    fpUpperArm.position.set(0, -0.03, 0.03);
+    fpArmPivot.add(fpUpperArm);
+
+    const fpLowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.22, 0.082), fpSkinMat);
+    fpLowerArm.position.set(0, -0.22, -0.02);
+    fpArmPivot.add(fpLowerArm);
+
+    const fpHeldBall = new THREE.Mesh(
+      new THREE.SphereGeometry(0.095, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+    );
+    fpHeldBall.position.set(-0.015, -0.3, -0.085);
+    fpArmPivot.add(fpHeldBall);
+
+    const fpGunGroup = new THREE.Group();
+    fpGunGroup.position.set(-0.02, -0.31, -0.14);
+    const fpGunBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.1, 0.28), fpGunMat);
+    fpGunGroup.add(fpGunBody);
+    const fpGunMag = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.13, 0.07), fpMagMat);
+    fpGunMag.position.set(0, -0.09, -0.02);
+    fpGunGroup.add(fpGunMag);
+    fpArmPivot.add(fpGunGroup);
+
+    let fpSwingProgress = 0;
+
+    function triggerFirstPersonSwing() {
+      fpSwingProgress = 0.001;
+    }
+
+    function triggerOtherPlayerSwing(playerId) {
+      const mesh = otherMeshes.get(playerId);
+      if (mesh && mesh.userData) {
+        mesh.userData.swingProgress = 0.001;
+      }
+      const target = otherTargets.get(playerId);
+      if (target) {
+        target.pendingSwing = true;
+      }
+    }
+
+    function triggerOtherPlayerReload(playerId) {
+      const mesh = otherMeshes.get(playerId);
+      if (mesh && mesh.userData) {
+        mesh.userData.reloadProgress = 0.001;
+      }
+    }
+
+    function updateFirstPersonHand(dt, moveSpeedRatio, crouchRatio, alive, joined) {
+      const visible = Boolean(alive && joined);
+      fpRig.visible = visible;
+      if (!visible) return;
+
+      const w = getWeaponById(econ.activeWeapon);
+      const count = getWeaponCount(w);
+      const isBall = w?.kind === 'ball' && count > 0;
+      const isGun = w?.kind === 'gun';
+
+      fpHeldBall.visible = Boolean(isBall);
+      if (isBall) {
+        if (w.id === 'heavy_ball') {
+          fpHeldBall.material.color.setHex(0xf97316);
+          fpHeldBall.scale.setScalar(1.25);
         } else {
-          localNx = 1;
-          localNz = 0;
-          pushLx = dToMaxX + 0.005;
+          fpHeldBall.material.color.setHex(0xfacc15);
+          fpHeldBall.scale.setScalar(1.0);
+        }
+      }
+      fpGunGroup.visible = Boolean(isGun);
+
+      let mcSwingX = 0;
+      let mcSwingY = 0;
+      let mcSwingZ = 0;
+      let mcRotX = 0;
+      let mcRotY = 0;
+      let mcRotZ = 0;
+
+      if (fpSwingProgress > 0) {
+        fpSwingProgress += dt * 4.5;
+        if (fpSwingProgress >= 1) {
+          fpSwingProgress = 0;
+        } else {
+          const p = fpSwingProgress;
+          const wave = Math.sin(p * Math.PI);
+          const sharpDown = Math.sin(Math.pow(p, 0.65) * Math.PI);
+
+          mcSwingX = -sharpDown * 0.17;
+          mcSwingY = -wave * 0.09;
+          mcSwingZ = -sharpDown * 0.12;
+
+          mcRotX = -sharpDown * 0.68;
+          mcRotY = sharpDown * 0.52;
+          mcRotZ = sharpDown * 0.4;
+        }
+      }
+
+      const now = Date.now();
+      const isReloading = econ.reloadingUntil > now;
+      let reloadDropY = 0;
+      let reloadTiltZ = 0;
+      let magDropY = 0;
+
+      if (isReloading) {
+        const cycle = (now % 450) / 450;
+        const dip = Math.sin(cycle * Math.PI);
+        reloadDropY = -0.14 * dip;
+        reloadTiltZ = -0.35 * dip;
+        magDropY = -0.07 * dip;
+      }
+      fpGunMag.position.y = -0.09 + magDropY;
+
+      const walkCycle = performance.now() * 0.009 * Math.max(0.2, moveSpeedRatio);
+      const bobX = moveSpeedRatio > 0.05 ? Math.cos(walkCycle * 0.5) * 0.016 * moveSpeedRatio : 0;
+      const bobY = moveSpeedRatio > 0.05 ? Math.abs(Math.sin(walkCycle)) * 0.02 * moveSpeedRatio : 0;
+      const crouchOffsetY = -crouchRatio * 0.05;
+
+      fpArmPivot.position.set(
+        0.32 + bobX + mcSwingX,
+        -0.31 - bobY + crouchOffsetY + mcSwingY + reloadDropY,
+        -0.4 + mcSwingZ
+      );
+      fpArmPivot.rotation.set(
+        0.38 + crouchRatio * 0.1 + mcRotX,
+        -0.2 + mcRotY,
+        0.08 + mcRotZ + reloadTiltZ
+      );
+    }
+
+    const BUNKER_WALL_HEIGHT = 1.15;
+    const BUNKER_HALF_SIZE = 1.6;
+    const WALL_THICKNESS = 0.25;
+    const PLAYER_RADIUS = 0.42;
+    const ARENA_LIMIT = 18;
+    const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
+
+    let lightsOn = true;
+    let ceilingOnMat = null;
+    let ceilingOffMat = null;
+    let ceilingMeshRef = null;
+    const glowingFixtureMeshes = [];
+    let fixtureOnMat = null;
+    let fixtureOffMat = null;
+    const switchRockers = [];
+    let lastSwitchToggleAt = 0;
+
+    const innerBoundary = ARENA_LIMIT;
+    const roomWallThick = 0.5;
+    const roomSpan = innerBoundary + roomWallThick * 0.5;
+
+    const WALL_SWITCHES = [
+      { x: 0, y: 1.35, z: -innerBoundary + 0.15, rotY: 0 },
+      { x: innerBoundary - 0.15, y: 1.35, z: 0, rotY: -Math.PI / 2 },
+      { x: -innerBoundary + 0.15, y: 1.35, z: 0, rotY: Math.PI / 2 }
+    ];
+
+    function applyRoomLights(isOn) {
+      lightsOn = Boolean(isOn);
+      if (lightsOn) {
+        scene.background.setHex(0x2a394f);
+        scene.fog.color.setHex(0x2a394f);
+        hemiLight.intensity = 1.55;
+        dirLight.intensity = 1.25;
+        if (ceilingMeshRef && ceilingOnMat) ceilingMeshRef.material = ceilingOnMat;
+        for (const mesh of glowingFixtureMeshes) {
+          if (fixtureOnMat) mesh.material = fixtureOnMat;
+        }
+        for (const rocker of switchRockers) {
+          rocker.rotation.x = -0.22;
+        }
+      } else {
+        scene.background.setHex(0x16202e);
+        scene.fog.color.setHex(0x16202e);
+        hemiLight.intensity = 0.42;
+        dirLight.intensity = 0.26;
+        if (ceilingMeshRef && ceilingOffMat) ceilingMeshRef.material = ceilingOffMat;
+        for (const mesh of glowingFixtureMeshes) {
+          if (fixtureOffMat) mesh.material = fixtureOffMat;
+        }
+        for (const rocker of switchRockers) {
+          rocker.rotation.x = 0.22;
         }
       }
     }
 
-    if (minPen < Infinity) {
-      const worldNx = localNx * c + localNz * s;
-      const worldNz = -localNx * s + localNz * c;
-      const worldPushX = pushLx * c + pushLz * s;
-      const worldPushZ = -pushLx * s + pushLz * c;
-      const len = Math.hypot(worldNx, worldNz) || 1;
-      return {
-        nx: worldNx / len,
-        ny: 0,
-        nz: worldNz / len,
-        pushX: worldPushX,
-        pushZ: worldPushZ
-      };
-    }
-  }
-
-  return null;
-}
-
-function reflectProjectile(proj, nx, ny, nz, restitutionScale) {
-  const vn = proj.vx * nx + proj.vy * ny + proj.vz * nz;
-  if (vn < 0) {
-    const rest = Math.max(0.2, Math.min(0.95, (proj.restitution ?? 0.74) * restitutionScale));
-    proj.vx -= (1 + rest) * vn * nx;
-    proj.vy -= (1 + rest) * vn * ny;
-    proj.vz -= (1 + rest) * vn * nz;
-
-    proj.omegaX += (Math.random() - 0.5) * 6 + nz * 4;
-    proj.omegaY += (Math.random() - 0.5) * 5;
-    proj.omegaZ += (Math.random() - 0.5) * 6 - nx * 4;
-  }
-}
-
-function spawnGroundBall(weaponId, x, z) {
-  if (weaponId !== 'std_ball' && weaponId !== 'heavy_ball') return;
-  const limit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - 0.35;
-  const clampedX = Math.max(-limit, Math.min(limit, x));
-  const clampedZ = Math.max(-limit, Math.min(limit, z));
-  const id = `gb_${groundSeq++}`;
-  groundBalls.set(id, {
-    id,
-    weaponId,
-    x: clampedX,
-    y: weaponId === 'heavy_ball' ? 0.25 : 0.2,
-    z: clampedZ,
-    createdAt: Date.now()
-  });
-}
-
-io.on('connection', (socket) => {
-  const spawn = randomSpawn();
-  const color = COLORS[colorIdx++ % COLORS.length];
-  const initW = createInitialWeaponsState();
-
-  const player = {
-    id: socket.id,
-    name: `بازیکن-${socket.id.slice(0, 4)}`,
-    color,
-    x: spawn.x,
-    z: spawn.z,
-    yaw: 0,
-    eyeHeight: 1.55,
-    crouchRatio: 0,
-    hp: 100,
-    coins: 10,
-    activeWeapon: null,
-    ownedWeapons: initW.owned,
-    ammoState: initW.ammo,
-    ballCounts: initW.ballCounts,
-    reloadingUntil: 0,
-    reloadTargetWeapon: null,
-    lastShotAt: 0,
-    pendingThrow: false,
-    alive: true,
-    respawnAt: 0,
-    lastSurvivalTick: Date.now(),
-    recentKills: new Map()
-  };
-
-  players.set(socket.id, player);
-
-  socket.emit('initState', {
-    id: socket.id,
-    lightsOn,
-    bunkers,
-    shopZone: SHOP_ZONE,
-    weaponsCatalog: WEAPON_LIST,
-    players: Object.fromEntries(players),
-    balls: [],
-    groundBalls: Array.from(groundBalls.values()),
-    economy: {
-      coins: player.coins,
-      activeWeapon: player.activeWeapon,
-      ownedWeapons: player.ownedWeapons,
-      ammoState: player.ammoState,
-      ballCounts: player.ballCounts,
-      reloadingUntil: player.reloadingUntil
-    }
-  });
-
-  socket.on('setName', (rawName) => {
-    const clean = String(rawName || '').trim().slice(0, 16);
-    if (clean) {
-      const prev = player.name;
-      player.name = clean;
-      io.emit('chatMessage', {
-        system: true,
-        text: `${prev} با نام «${clean}» وارد بازی شد.`
-      });
-    }
-  });
-
-  socket.on('toggleLights', (nextState) => {
-    if (typeof nextState === 'boolean') {
-      lightsOn = nextState;
-    } else {
-      lightsOn = !lightsOn;
-    }
-    io.emit('lightsState', lightsOn);
-  });
-
-  socket.on('updateState', (data) => {
-    if (!data || !player.alive) return;
-    const x = Number(data.x);
-    const z = Number(data.z);
-    const yaw = Number(data.yaw);
-    const eyeHeight = Number(data.eyeHeight);
-    const crouchRatio = Number(data.crouchRatio);
-
-    if (Number.isFinite(x)) player.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x));
-    if (Number.isFinite(z)) player.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z));
-    if (Number.isFinite(yaw)) player.yaw = yaw;
-    if (Number.isFinite(eyeHeight)) player.eyeHeight = Math.max(0.45, Math.min(1.8, eyeHeight));
-    if (Number.isFinite(crouchRatio)) player.crouchRatio = Math.max(0, Math.min(1, crouchRatio));
-  });
-
-  socket.on('selectWeapon', (weaponId) => {
-    if (!player.alive) return;
-    const w = WEAPONS[weaponId];
-    if (!w) return;
-    if (w.kind === 'ball') {
-      if ((player.ballCounts[weaponId] || 0) <= 0) {
-        socket.emit('shopResult', { ok: false, message: `از این ${w.name} در دسترس نداری؛ بخر یا از زمین بردار.` });
-        return;
-      }
-      player.ownedWeapons[weaponId] = true;
-    } else if (!player.ownedWeapons[weaponId]) {
-      return;
-    }
-    player.reloadingUntil = 0;
-    player.reloadTargetWeapon = null;
-    player.activeWeapon = weaponId;
-    syncPlayerEconomy(player);
-  });
-
-  socket.on('buyItem', (payload) => {
-    if (!player.alive || !payload) return;
-    if (!isNearShop(player)) {
-      socket.emit('shopResult', { ok: false, message: 'برای خرید باید کنار بازار کوچک باشی!' });
-      return;
-    }
-
-    const type = payload.type;
-    const weaponId = payload.weaponId;
-    const w = WEAPONS[weaponId];
-    if (!w) return;
-
-    if (type === 'weapon') {
-      if (w.kind === 'ball') {
-        if (player.coins < w.price) {
-          socket.emit('shopResult', { ok: false, message: `سکه کافی نیست! (${w.price} سکه لازم است)` });
-          return;
-        }
-        player.coins -= w.price;
-        player.ballCounts[weaponId] = (player.ballCounts[weaponId] || 0) + 1;
-        player.ownedWeapons[weaponId] = true;
-        player.activeWeapon = weaponId;
-        syncPlayerEconomy(player);
-        socket.emit('shopResult', {
-          ok: true,
-          message: `۱ دونه ${w.name} خریدی! (موجودی: ${player.ballCounts[weaponId]})`
-        });
-        return;
-      }
-
-      if (player.ownedWeapons[weaponId]) {
-        player.activeWeapon = weaponId;
-        syncPlayerEconomy(player);
-        socket.emit('shopResult', { ok: true, message: `${w.name} در دست انتخاب شد.` });
-        return;
-      }
-      if (player.coins < w.price) {
-        socket.emit('shopResult', { ok: false, message: `سکه کافی نیست! (${w.price} سکه لازم است)` });
-        return;
-      }
-      player.coins -= w.price;
-      player.ownedWeapons[weaponId] = true;
-      player.activeWeapon = weaponId;
-
-      if (w.kind === 'gun') {
-        const st = player.ammoState[weaponId];
-        const initialAmmo = Math.min(w.maxReserve, w.packSize);
-        const toMag = Math.min(w.magSize, initialAmmo);
-        st.mag = toMag;
-        st.reserve = Math.max(0, initialAmmo - toMag);
-      }
-
-      syncPlayerEconomy(player);
-      socket.emit('shopResult', { ok: true, message: `${w.name} خریداری شد!` });
-      return;
-    }
-
-    if (type === 'ammo') {
-      if (w.kind !== 'gun') {
-        socket.emit('shopResult', { ok: false, message: 'توپ‌ها خشاب/تیر ندارند؛ هر ۱ دونه توپ را جداگانه بخر یا از زمین بردار.' });
-        return;
-      }
-      if (!player.ownedWeapons[weaponId]) {
-        socket.emit('shopResult', { ok: false, message: `ابتدا خودِ «${w.name}» را بخر.` });
-        return;
-      }
-      const st = player.ammoState[weaponId];
-      if (st.mag + st.reserve >= w.maxReserve + w.magSize) {
-        socket.emit('shopResult', { ok: false, message: 'ظرفیت تیر این سلاح پر است!' });
-        return;
-      }
-      if (player.coins < w.packPrice) {
-        socket.emit('shopResult', { ok: false, message: `سکه کافی نیست! (${w.packPrice} سکه لازم است)` });
-        return;
-      }
-      player.coins -= w.packPrice;
-      st.reserve = Math.min(w.maxReserve, st.reserve + w.packSize);
-      if (st.mag === 0 && st.reserve > 0) {
-        const moveToMag = Math.min(w.magSize, st.reserve);
-        st.mag = moveToMag;
-        st.reserve -= moveToMag;
-      }
-      syncPlayerEconomy(player);
-      socket.emit('shopResult', { ok: true, message: `+${w.packSize} تیر برای ${w.name} خریدی!` });
-    }
-  });
-
-  socket.on('pickupGroundBall', (ballId) => {
-    if (!player.alive) return;
-    let targetBall = ballId ? groundBalls.get(ballId) : null;
-
-    if (!targetBall) {
-      let bestDist = PICKUP_MAX_DIST;
-      for (const gb of groundBalls.values()) {
-        const d = Math.hypot(gb.x - player.x, gb.z - player.z);
+    function getNearestWallSwitch() {
+      let best = null;
+      let bestDist = 3.2;
+      for (const sw of WALL_SWITCHES) {
+        const d = Math.hypot(me.x - sw.x, me.z - sw.z);
         if (d <= bestDist) {
           bestDist = d;
-          targetBall = gb;
+          best = sw;
         }
       }
-    } else {
-      const d = Math.hypot(targetBall.x - player.x, targetBall.z - player.z);
-      if (d > PICKUP_MAX_DIST) targetBall = null;
+      return best;
     }
 
-    if (!targetBall) return;
-    groundBalls.delete(targetBall.id);
-    const wId = targetBall.weaponId;
-    player.ballCounts[wId] = (player.ballCounts[wId] || 0) + 1;
-    player.ownedWeapons[wId] = true;
-    if (!player.activeWeapon || getActiveWeaponCount(player) <= 0) {
-      player.activeWeapon = wId;
-    }
-    syncPlayerEconomy(player);
-    const w = WEAPONS[wId];
-    socket.emit('shopResult', {
-      ok: true,
-      message: `۱ دونه ${w ? w.name : 'توپ'} از زمین برداشتی! (موجودی: ${player.ballCounts[wId]})`
-    });
-  });
-
-  socket.on('reloadWeapon', () => {
-    if (!player.alive) return;
-    startReloadIfPossible(player, Date.now());
-  });
-
-  socket.on('throwBall', (data) => {
-    const now = Date.now();
-    finishReloadIfReady(player, now);
-
-    if (!player.alive || !data) return;
-    if (player.reloadingUntil > now) return;
-
-    const w = WEAPONS[player.activeWeapon];
-    if (!w) {
-      socket.emit('shopResult', { ok: false, message: 'ابتدا از بازار یک سلاح یا توپ بخر!' });
-      return;
+    function requestToggleRoomLights() {
+      const now = performance.now();
+      if (now - lastSwitchToggleAt < 180) return;
+      if (!getNearestWallSwitch()) return;
+      lastSwitchToggleAt = now;
+      const nextState = !lightsOn;
+      applyRoomLights(nextState);
+      socket.emit('toggleLights', nextState);
     }
 
-    if (now - player.lastShotAt < w.cooldownMs) return;
-
-    if (w.kind === 'ball') {
-      const count = player.ballCounts[w.id] || 0;
-      if (count <= 0) {
-        player.ownedWeapons[w.id] = false;
-        socket.emit('shopResult', { ok: false, message: `${w.name} تمام شد! از زمین بردار یا بخر.` });
-        syncPlayerEconomy(player);
-        return;
+    function createReferenceFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#334257';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 256; i += 64) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 256);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(256, i);
+        ctx.stroke();
       }
-      player.ballCounts[w.id] = count - 1;
-      if (player.ballCounts[w.id] <= 0) {
-        player.ownedWeapons[w.id] = false;
-      }
-      syncPlayerEconomy(player);
-    } else if (w.kind === 'gun') {
-      const st = player.ammoState[w.id];
-      if (!st || st.mag <= 0) {
-        const started = startReloadIfPossible(player, now);
-        if (!started) {
-          socket.emit('shopResult', { ok: false, message: `تیرِ ${w.name} تمام شد! از بازار تیر بخر.` });
-        }
-        return;
-      }
-      st.mag -= 1;
-      syncPlayerEconomy(player);
-      if (st.mag === 0 && st.reserve > 0) {
-        startReloadIfPossible(player, now);
-      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 10);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
     }
 
-    player.lastShotAt = now;
-    player.pendingThrow = true;
-
-    const wallLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - (w.radius || 0.2) - 0.05;
-    const rawX = Number.isFinite(Number(data.x)) ? Number(data.x) : player.x;
-    const rawY = Number.isFinite(Number(data.y)) ? Number(data.y) : player.eyeHeight;
-    const rawZ = Number.isFinite(Number(data.z)) ? Number(data.z) : player.z;
-    const vx = Number.isFinite(Number(data.vx)) ? Number(data.vx) : 0;
-    const vy = Number.isFinite(Number(data.vy)) ? Number(data.vy) : 0;
-    const vz = Number.isFinite(Number(data.vz)) ? Number(data.vz) : 0;
-
-    const startX = Math.max(-wallLimit, Math.min(wallLimit, rawX));
-    const startZ = Math.max(-wallLimit, Math.min(wallLimit, rawZ));
-    const startY = Math.max(w.radius || 0.2, Math.min(CEILING_HEIGHT - (w.radius || 0.2) - 0.05, rawY));
-
-    const projId = `p_${projSeq++}`;
-    projectiles.set(projId, {
-      id: projId,
-      ownerId: socket.id,
-      weaponId: w.id,
-      kind: w.kind,
-      damage: w.damage,
-      toleranceRadius: w.toleranceRadius || 0,
-      hitRadius: w.hitRadius || 0.44,
-      radius: w.radius || 0.2,
-      gravity: w.gravity,
-      restitution: w.restitution || 0.74,
-      rollingFriction: w.rollingFriction || 2.0,
-      bounces: 0,
-      x: startX,
-      y: startY,
-      z: startZ,
-      vx,
-      vy,
-      vz,
-      rotX: 0,
-      rotY: 0,
-      rotZ: 0,
-      omegaX: (Math.random() - 0.5) * 8,
-      omegaY: (Math.random() - 0.5) * 6,
-      omegaZ: (Math.random() - 0.5) * 8,
-      createdAt: now,
-      hitPlayers: new Set()
-    });
-
-    io.emit('playerThrow', { playerId: socket.id, weaponId: w.id });
-  });
-
-  socket.on('chatMessage', (payload) => {
-    const text = typeof payload === 'string'
-      ? payload.trim()
-      : String(payload?.text || '').trim();
-    if (!text) return;
-
-    let replyTo = null;
-    if (payload && typeof payload === 'object' && payload.replyTo) {
-      const rName = String(payload.replyTo.name || '').trim().slice(0, 20);
-      const rText = String(payload.replyTo.text || '').trim().slice(0, 50);
-      if (rName && rText) {
-        replyTo = { name: rName, text: rText };
+    function createLowerWallPanelTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, 0, 512, 128);
+      for (let x = 0; x < 512; x += 64) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, 6, 62, 104);
       }
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 110, 512, 12);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.fillRect(0, 122, 512, 6);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(5, 1);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
     }
 
-    io.emit('chatMessage', {
-      id: socket.id,
-      name: player.name,
-      color: player.color,
-      text: text.slice(0, 120),
-      replyTo
-    });
-  });
-
-  socket.on('disconnect', () => {
-    const leftName = player.name;
-    players.delete(socket.id);
-    io.emit('playerLeft', socket.id);
-    io.emit('chatMessage', {
-      system: true,
-      text: `${leftName} از بازی خارج شد.`
-    });
-  });
-});
-
-setInterval(() => {
-  const now = Date.now();
-  const dt = 0.05;
-  const SUBSTEPS = 4;
-  const subDt = dt / SUBSTEPS;
-
-  for (const p of players.values()) {
-    finishReloadIfReady(p, now);
-
-    if (p.alive && now - p.lastSurvivalTick >= 18000) {
-      p.lastSurvivalTick = now;
-      awardCoins(p, 1);
+    function createReferenceCeilingTexture(lit) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = lit ? '#2ec4d6' : '#15607a';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = lit ? 'rgba(255, 255, 255, 0.22)' : 'rgba(165, 243, 252, 0.14)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 512);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(512, i);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(18, 18);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
     }
 
-    if (!p.alive && p.respawnAt && now >= p.respawnAt) {
-      const sp = randomSpawn();
-      p.x = sp.x;
-      p.z = sp.z;
-      p.hp = 100;
-      p.alive = true;
-      p.respawnAt = 0;
-      p.reloadingUntil = 0;
-      p.reloadTargetWeapon = null;
-      p.lastSurvivalTick = now;
-      for (const w of WEAPON_LIST) {
-        if (w.kind === 'gun' && p.ownedWeapons[w.id]) {
-          const st = p.ammoState[w.id];
-          if (st.mag === 0 && st.reserve > 0) {
-            const take = Math.min(w.magSize, st.reserve);
-            st.mag = take;
-            st.reserve -= take;
-          }
-        }
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(roomSpan * 2, roomSpan * 2),
+      new THREE.MeshStandardMaterial({
+        map: createReferenceFloorTexture(),
+        roughness: 0.86,
+        metalness: 0.04
+      })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    const shopVisualGroup = new THREE.Group();
+    function buildShopBooth() {
+      shopVisualGroup.clear();
+      shopVisualGroup.position.set(shopZone.x, 0, shopZone.z);
+
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(shopZone.radius, shopZone.radius, 0.05, 32),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 })
+      );
+      pad.position.y = 0.025;
+      shopVisualGroup.add(pad);
+
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.95, 0.8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 })
+      );
+      counter.position.set(0, 0.475, -1.1);
+      shopVisualGroup.add(counter);
+
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.45, 0.18),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x713f12, roughness: 0.4 })
+      );
+      sign.position.set(0, 2.3, -1.1);
+      shopVisualGroup.add(sign);
+
+      const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.3, 12);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5 });
+      for (const px of [-1.2, 1.2]) {
+        const post = new THREE.Mesh(postGeo, postMat);
+        post.position.set(px, 1.15, -1.1);
+        shopVisualGroup.add(post);
       }
-      syncPlayerEconomy(p);
-      io.emit('playerRespawn', {
-        id: p.id,
-        x: p.x,
-        z: p.z,
-        yaw: p.yaw,
-        hp: p.hp
+
+      scene.add(shopVisualGroup);
+    }
+    buildShopBooth();
+
+    function buildReferenceRoom() {
+      const roomGroup = new THREE.Group();
+      const totalHeight = 6.2;
+      const lowerHeight = 1.65;
+      const upperHeight = totalHeight - lowerHeight;
+      const span = roomSpan;
+
+      const upperWallMat = new THREE.MeshStandardMaterial({ color: 0x3b4d63, roughness: 0.88, metalness: 0.04 });
+      const lowerPanelMat = new THREE.MeshStandardMaterial({ map: createLowerWallPanelTexture(), roughness: 0.78, metalness: 0.08 });
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65, metalness: 0.12 });
+
+      ceilingOnMat = new THREE.MeshStandardMaterial({ map: createReferenceCeilingTexture(true), roughness: 0.8, metalness: 0.04 });
+      ceilingOffMat = new THREE.MeshStandardMaterial({ map: createReferenceCeilingTexture(false), roughness: 0.88, metalness: 0.04 });
+
+      fixtureOnMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 1.7,
+        roughness: 0.2
       });
-    }
-  }
+      fixtureOffMat = new THREE.MeshStandardMaterial({
+        color: 0x15607a,
+        emissive: new THREE.Color(0x000000),
+        emissiveIntensity: 0,
+        roughness: 0.75
+      });
 
-  for (const [id, proj] of projectiles.entries()) {
-    let gunHitObstacle = false;
-    let ballSettledOnGround = false;
+      const nsUpperGeo = new THREE.BoxGeometry(span * 2 + roomWallThick, upperHeight, roomWallThick);
+      const ewUpperGeo = new THREE.BoxGeometry(roomWallThick, upperHeight, span * 2);
+      const nsLowerGeo = new THREE.BoxGeometry(span * 2 + roomWallThick, lowerHeight, roomWallThick);
+      const ewLowerGeo = new THREE.BoxGeometry(roomWallThick, lowerHeight, span * 2);
+      const railNsGeo = new THREE.BoxGeometry(span * 2, 0.07, 0.1);
+      const railEwGeo = new THREE.BoxGeometry(0.1, 0.07, span * 2);
+      const ceilingGeo = new THREE.PlaneGeometry(span * 2 + roomWallThick, span * 2 + roomWallThick);
 
-    for (let step = 0; step < SUBSTEPS; step++) {
-      proj.vy -= proj.gravity * subDt;
-      if (proj.kind === 'ball') {
-        const drag = Math.max(0, 1 - 0.14 * subDt);
-        proj.vx *= drag;
-        proj.vz *= drag;
-      }
+      const northUpper = new THREE.Mesh(nsUpperGeo, upperWallMat);
+      northUpper.position.set(0, lowerHeight + upperHeight / 2, -span);
+      roomGroup.add(northUpper);
+      const southUpper = new THREE.Mesh(nsUpperGeo, upperWallMat);
+      southUpper.position.set(0, lowerHeight + upperHeight / 2, span);
+      roomGroup.add(southUpper);
+      const eastUpper = new THREE.Mesh(ewUpperGeo, upperWallMat);
+      eastUpper.position.set(span, lowerHeight + upperHeight / 2, 0);
+      roomGroup.add(eastUpper);
+      const westUpper = new THREE.Mesh(ewUpperGeo, upperWallMat);
+      westUpper.position.set(-span, lowerHeight + upperHeight / 2, 0);
+      roomGroup.add(westUpper);
 
-      proj.x += proj.vx * subDt;
-      proj.y += proj.vy * subDt;
-      proj.z += proj.vz * subDt;
+      const northLower = new THREE.Mesh(nsLowerGeo, lowerPanelMat);
+      northLower.position.set(0, lowerHeight / 2, -span);
+      roomGroup.add(northLower);
+      const southLower = new THREE.Mesh(nsLowerGeo, lowerPanelMat);
+      southLower.position.set(0, lowerHeight / 2, span);
+      roomGroup.add(southLower);
+      const eastLower = new THREE.Mesh(ewLowerGeo, lowerPanelMat);
+      eastLower.position.set(span, lowerHeight / 2, 0);
+      roomGroup.add(eastLower);
+      const westLower = new THREE.Mesh(ewLowerGeo, lowerPanelMat);
+      westLower.position.set(-span, lowerHeight / 2, 0);
+      roomGroup.add(westLower);
 
-      if (proj.y + proj.radius >= CEILING_HEIGHT) {
-        proj.y = CEILING_HEIGHT - proj.radius;
-        if (proj.kind === 'ball') {
-          reflectProjectile(proj, 0, -1, 0, 0.86);
-          proj.bounces += 1;
-        } else {
-          gunHitObstacle = true;
-          break;
+      const railN = new THREE.Mesh(railNsGeo, railMat);
+      railN.position.set(0, lowerHeight, -innerBoundary + 0.05);
+      roomGroup.add(railN);
+      const railS = new THREE.Mesh(railNsGeo, railMat);
+      railS.position.set(0, lowerHeight, innerBoundary - 0.05);
+      roomGroup.add(railS);
+      const railE = new THREE.Mesh(railEwGeo, railMat);
+      railE.position.set(innerBoundary - 0.05, lowerHeight, 0);
+      roomGroup.add(railE);
+      const railW = new THREE.Mesh(railEwGeo, railMat);
+      railW.position.set(-innerBoundary + 0.05, lowerHeight, 0);
+      roomGroup.add(railW);
+
+      ceilingMeshRef = new THREE.Mesh(ceilingGeo, ceilingOnMat);
+      ceilingMeshRef.rotation.x = Math.PI / 2;
+      ceilingMeshRef.position.set(0, totalHeight, 0);
+      roomGroup.add(ceilingMeshRef);
+
+      glowingFixtureMeshes.length = 0;
+      const lampGeo = new THREE.BoxGeometry(1.9, 0.04, 1.9);
+      for (const gx of [-6.75, 0, 6.75]) {
+        for (const gz of [-6.75, 0, 6.75]) {
+          const lamp = new THREE.Mesh(lampGeo, fixtureOnMat);
+          lamp.position.set(gx, totalHeight - 0.025, gz);
+          roomGroup.add(lamp);
+          glowingFixtureMeshes.push(lamp);
         }
       }
 
-      const hitWall = detectWallCollision(proj.x, proj.y, proj.z, proj.radius);
-      if (hitWall) {
-        if (proj.kind === 'ball') {
-          proj.x += hitWall.pushX;
-          proj.z += hitWall.pushZ;
-          reflectProjectile(proj, hitWall.nx, hitWall.ny, hitWall.nz, 0.92);
-          proj.bounces += 1;
-        } else {
-          gunHitObstacle = true;
-          break;
-        }
+      switchRockers.length = 0;
+      const plateGeo = new THREE.BoxGeometry(0.24, 0.34, 0.04);
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+      const rockerGeo = new THREE.BoxGeometry(0.11, 0.16, 0.05);
+      const rockerMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 });
+
+      for (const sw of WALL_SWITCHES) {
+        const switchGroup = new THREE.Group();
+        switchGroup.position.set(sw.x, sw.y, sw.z);
+        switchGroup.rotation.y = sw.rotY;
+        const plateMesh = new THREE.Mesh(plateGeo, plateMat);
+        switchGroup.add(plateMesh);
+        const rockerMesh = new THREE.Mesh(rockerGeo, rockerMat);
+        rockerMesh.position.set(0, 0, 0.03);
+        rockerMesh.rotation.x = -0.22;
+        switchGroup.add(rockerMesh);
+        switchRockers.push(rockerMesh);
+        roomGroup.add(switchGroup);
       }
 
-      if (proj.y - proj.radius <= 0) {
-        proj.y = proj.radius;
-        if (proj.kind === 'ball') {
-          if (proj.vy < -1.8) {
-            reflectProjectile(proj, 0, 1, 0, 0.88);
-            proj.vx *= 0.86;
-            proj.vz *= 0.86;
-            proj.bounces += 1;
-          } else {
-            proj.vy = 0;
-            const horizSpeed = Math.hypot(proj.vx, proj.vz);
-            if (horizSpeed > 0.05) {
-              const decel = Math.min(horizSpeed, proj.rollingFriction * subDt);
-              const factor = (horizSpeed - decel) / horizSpeed;
-              proj.vx *= factor;
-              proj.vz *= factor;
-              proj.omegaX = proj.vz / proj.radius;
-              proj.omegaZ = -proj.vx / proj.radius;
-            } else {
-              proj.vx = 0;
-              proj.vz = 0;
-              proj.omegaX = 0;
-              proj.omegaY = 0;
-              proj.omegaZ = 0;
-              ballSettledOnGround = true;
-              break;
-            }
-          }
-        } else {
-          gunHitObstacle = true;
-          break;
-        }
-      }
+      scene.add(roomGroup);
+    }
+    buildReferenceRoom();
 
-      proj.rotX += proj.omegaX * subDt;
-      proj.rotY += proj.omegaY * subDt;
-      proj.rotZ += proj.omegaZ * subDt;
+    const GRAY_TRIM_COLOR = 0x64748b;
+    const BLUE_TRIM_COLOR = 0x3b82f6;
 
-      if (proj.kind === 'gun') {
-        let hitGunPlayer = false;
-        for (const target of players.values()) {
-          if (!target.alive || target.id === proj.ownerId || proj.hitPlayers.has(target.id)) continue;
-          const bodyTop = 1.65 * (1 - (target.crouchRatio || 0) * 0.42);
-          const bodyCenterY = bodyTop * 0.5;
-          const horizDist = Math.hypot(proj.x - target.x, proj.z - target.z);
-          const vertDist = Math.abs(proj.y - bodyCenterY);
-          if (horizDist <= proj.hitRadius && vertDist <= (bodyTop * 0.5 + 0.2)) {
-            proj.hitPlayers.add(target.id);
-            const wasAlive = target.alive;
-            target.hp = Math.max(0, target.hp - proj.damage);
-            const attacker = players.get(proj.ownerId);
-            if (attacker) awardCoins(attacker, 2);
-            io.emit('playerHit', {
-              targetId: target.id,
-              attackerId: proj.ownerId,
-              hp: target.hp,
-              weaponId: proj.weaponId
-            });
-            if (target.hp <= 0 && wasAlive) {
-              target.alive = false;
-              target.respawnAt = now + 3000;
-              if (attacker) {
-                const lastKillAt = attacker.recentKills.get(target.id) || 0;
-                const killReward = now - lastKillAt < 12000 ? 6 : 18;
-                attacker.recentKills.set(target.id, now);
-                awardCoins(attacker, killReward);
-                io.emit('playerKill', {
-                  killerId: attacker.id,
-                  killerName: attacker.name,
-                  victimId: target.id,
-                  victimName: target.name
-                });
-              }
-            }
-            hitGunPlayer = true;
-            break;
-          }
-        }
-        if (hitGunPlayer) {
-          projectiles.delete(id);
-          gunHitObstacle = false;
-          break;
-        }
-      }
+    function yawFacingCenter(x, z) {
+      const toCenterX = -x;
+      const toCenterZ = -z;
+      return Math.atan2(-toCenterX, -toCenterZ);
     }
 
-    if (!projectiles.has(id)) continue;
+    let bunkers = [];
+    const bunkerMeshes = new Map();
+    const bunkerBottomMats = new Map();
 
-    if (gunHitObstacle) {
-      projectiles.delete(id);
-      continue;
-    }
-
-    if (ballSettledOnGround) {
-      spawnGroundBall(proj.weaponId, proj.x, proj.z);
-      projectiles.delete(id);
-      continue;
-    }
-
-    if (proj.kind === 'ball') {
-      for (const target of players.values()) {
-        if (!target.alive || target.id === proj.ownerId || proj.hitPlayers.has(target.id)) continue;
-
-        const bodyTop = 1.65 * (1 - (target.crouchRatio || 0) * 0.42);
-        const horizDist = Math.hypot(proj.x - target.x, proj.z - target.z);
-        const isHit = horizDist <= proj.toleranceRadius && proj.y >= -0.1 && proj.y <= bodyTop + 0.5;
-
-        if (isHit) {
-          proj.hitPlayers.add(target.id);
-          const wasAlive = target.alive;
-          target.hp = Math.max(0, target.hp - proj.damage);
-
-          const attacker = players.get(proj.ownerId);
-          if (attacker) awardCoins(attacker, 2);
-
-          io.emit('playerHit', {
-            targetId: target.id,
-            attackerId: proj.ownerId,
-            hp: target.hp,
-            weaponId: proj.weaponId
-          });
-
-          if (target.hp <= 0 && wasAlive) {
-            target.alive = false;
-            target.respawnAt = now + 3000;
-            if (attacker) {
-              const lastKillAt = attacker.recentKills.get(target.id) || 0;
-              const killReward = now - lastKillAt < 12000 ? 6 : 18;
-              attacker.recentKills.set(target.id, now);
-              awardCoins(attacker, killReward);
-              io.emit('playerKill', {
-                killerId: attacker.id,
-                killerName: attacker.name,
-                victimId: target.id,
-                victimName: target.name
-              });
-            }
-          }
-        }
-      }
-    }
-
-    const expired = now - proj.createdAt > 7500;
-    if (expired) {
-      if (proj.kind === 'ball') {
-        spawnGroundBall(proj.weaponId, proj.x, proj.z);
-      }
-      projectiles.delete(id);
-    }
-  }
-
-  const syncPlayers = [];
-  for (const p of players.values()) {
-    if (!p.alive) continue;
-    syncPlayers.push({
-      id: p.id,
-      name: p.name,
-      color: p.color,
-      x: p.x,
-      z: p.z,
-      yaw: p.yaw,
-      crouchRatio: p.crouchRatio,
-      activeWeapon: p.activeWeapon,
-      hasItemInHand: getActiveWeaponCount(p) > 0,
-      reloading: p.reloadingUntil > now,
-      threw: p.pendingThrow
-    });
-    p.pendingThrow = false;
-  }
-
-  const syncBalls = Array.from(projectiles.values()).map((pr) => ({
-    id: pr.id,
-    x: pr.x,
-    y: pr.y,
-    z: pr.z,
-    rotX: pr.rotX,
-    rotY: pr.rotY,
-    rotZ: pr.rotZ,
-    weaponId: pr.weaponId
-  }));
-
-  io.emit('worldSync', {
-    lightsOn,
-    players: syncPlayers,
-    balls: syncBalls,
-    groundBalls: Array.from(groundBalls.values())
-  });
-}, 50);
-
-server.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+    function isPositionInsideBunker(x, z, bunker) {
