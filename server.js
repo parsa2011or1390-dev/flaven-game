@@ -16,29 +16,139 @@ app.use(
 );
 
 const ARENA_LIMIT = 18;
+const PLAYER_RADIUS = 0.42;
+const BALL_RADIUS = 0.22;
+const BUNKER_WALL_HEIGHT = 1.15;
+const BUNKER_HALF_SIZE = 1.6;
+const WALL_THICKNESS = 0.25;
+
 const PLAYER_COLORS = ['#38bdf8', '#f97316', '#a855f7', '#22c55e', '#eab308', '#ec4899'];
 let colorIdx = 0;
 
 let roomLightsOn = true;
 
-// ۴ پناهگاه با فاصله بیشتر از مرکز (9 متر)
+function yawFacingCenter(x, z) {
+  const toCenterX = -x;
+  const toCenterZ = -z;
+  return Math.atan2(-toCenterX, -toCenterZ);
+}
+
 const bunkers = [
-  { id: 'b1', x: -9, z: 0, rotY: 0, owner: null },
-  { id: 'b2', x: 0, z: -9, rotY: 0, owner: null },
-  { id: 'b3', x: 9, z: 0, rotY: 0, owner: null },
-  { id: 'b4', x: 0, z: 9, rotY: 0, owner: null }
+  { id: 'b1', x: -9, z: 0, rotY: yawFacingCenter(-9, 0), owner: null },
+  { id: 'b2', x: 0, z: -9, rotY: yawFacingCenter(0, -9), owner: null },
+  { id: 'b3', x: 9, z: 0, rotY: yawFacingCenter(9, 0), owner: null },
+  { id: 'b4', x: 0, z: 9, rotY: yawFacingCenter(0, 9), owner: null }
 ];
 
 const players = new Map();
 const balls = new Map();
 let ballCounter = 1;
 
+function toLocalBunker(x, z, bunker) {
+  const dx = x - bunker.x;
+  const dz = z - bunker.z;
+  const c = Math.cos(bunker.rotY);
+  const s = Math.sin(bunker.rotY);
+  return { lx: dx * c - dz * s, lz: dx * s + dz * c };
+}
+
+function toWorldBunker(lx, lz, bunker) {
+  const c = Math.cos(bunker.rotY);
+  const s = Math.sin(bunker.rotY);
+  return { x: bunker.x + (lx * c + lz * s), z: bunker.z + (-lx * s + lz * c) };
+}
+
+function rotateVecToWorld(vx, vz, rotY) {
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  return { vx: vx * c + vz * s, vz: -vx * s + vz * c };
+}
+
+function rotateVecToLocal(vx, vz, rotY) {
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  return { lvx: vx * c - vz * s, lvz: vx * s + vz * c };
+}
+
+function resolveBallBunkerCollisions(b) {
+  if (b.y - BALL_RADIUS > BUNKER_WALL_HEIGHT) return;
+
+  const half = BUNKER_HALF_SIZE;
+  const minDist = WALL_THICKNESS / 2 + BALL_RADIUS;
+
+  for (const bunker of bunkers) {
+    if (Math.hypot(b.x - bunker.x, b.z - bunker.z) > half + 2.5) continue;
+
+    const { lx, lz } = toLocalBunker(b.x, b.z, bunker);
+    let { lvx, lvz } = rotateVecToLocal(b.vx, b.vz, bunker.rotY);
+    let newLx = lx;
+    let newLz = lz;
+    let hit = false;
+
+    // دیواره جلو در lz = -half
+    if (Math.abs(lx) <= half + minDist && Math.abs(lz - (-half)) < minDist) {
+      newLz = lz <= -half ? -half - minDist : -half + minDist;
+      lvz = -lvz * 0.65;
+      lvx *= 0.82;
+      hit = true;
+    }
+
+    // دیواره چپ در lx = -half
+    if (lz >= -half - minDist && lz <= half && Math.abs(lx - (-half)) < minDist) {
+      newLx = lx <= -half ? -half - minDist : -half + minDist;
+      lvx = -lvx * 0.65;
+      lvz *= 0.82;
+      hit = true;
+    }
+
+    // دیواره راست در lx = half
+    if (lz >= -half - minDist && lz <= half && Math.abs(lx - half) < minDist) {
+      newLx = lx >= half ? half + minDist : half - minDist;
+      lvx = -lvx * 0.65;
+      lvz *= 0.82;
+      hit = true;
+    }
+
+    if (hit) {
+      const worldPos = toWorldBunker(newLx, newLz, bunker);
+      const worldVel = rotateVecToWorld(lvx, lvz, bunker.rotY);
+      b.x = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, worldPos.x));
+      b.z = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, worldPos.z));
+      b.vx = worldVel.vx;
+      b.vz = worldVel.vz;
+    }
+  }
+}
+
+function resolvePlayerCollisionsServer(activePlayer) {
+  const minSep = PLAYER_RADIUS * 2;
+  for (const other of players.values()) {
+    if (other.id === activePlayer.id || !other.alive) continue;
+    const dx = activePlayer.x - other.x;
+    const dz = activePlayer.z - other.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < minSep) {
+      const nx = dist > 0.0001 ? dx / dist : 1;
+      const nz = dist > 0.0001 ? dz / dist : 0;
+      const overlap = minSep - dist;
+      activePlayer.x = Math.max(
+        -ARENA_LIMIT + PLAYER_RADIUS,
+        Math.min(ARENA_LIMIT - PLAYER_RADIUS, activePlayer.x + nx * overlap)
+      );
+      activePlayer.z = Math.max(
+        -ARENA_LIMIT + PLAYER_RADIUS,
+        Math.min(ARENA_LIMIT - PLAYER_RADIUS, activePlayer.z + nz * overlap)
+      );
+    }
+  }
+}
+
 function randomSpawn() {
   const angle = Math.random() * Math.PI * 2;
-  const dist = 4 + Math.random() * 8;
+  const dist = 3 + Math.random() * 6;
   return {
-    x: Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, Math.cos(angle) * dist)),
-    z: Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, Math.sin(angle) * dist)),
+    x: Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, Math.cos(angle) * dist)),
+    z: Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, Math.sin(angle) * dist)),
     yaw: angle + Math.PI
   };
 }
@@ -57,7 +167,7 @@ function seedBalls() {
     balls.set(id, {
       id,
       x: pt.x,
-      y: 0.22,
+      y: BALL_RADIUS,
       z: pt.z,
       vx: 0,
       vy: 0,
@@ -144,10 +254,10 @@ io.on('connection', (socket) => {
   socket.on('updateState', (data) => {
     if (!data || !player.alive) return;
     if (typeof data.x === 'number' && Number.isFinite(data.x)) {
-      player.x = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, data.x));
+      player.x = Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, data.x));
     }
     if (typeof data.z === 'number' && Number.isFinite(data.z)) {
-      player.z = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, data.z));
+      player.z = Math.max(-ARENA_LIMIT + PLAYER_RADIUS, Math.min(ARENA_LIMIT - PLAYER_RADIUS, data.z));
     }
     if (typeof data.yaw === 'number' && Number.isFinite(data.yaw)) {
       player.yaw = data.yaw;
@@ -155,6 +265,7 @@ io.on('connection', (socket) => {
     if (typeof data.eyeHeight === 'number' && Number.isFinite(data.eyeHeight)) {
       player.eyeHeight = Math.max(0.5, Math.min(1.8, data.eyeHeight));
     }
+    resolvePlayerCollisionsServer(player);
     updateBunkerOwners();
   });
 
@@ -163,12 +274,15 @@ io.on('connection', (socket) => {
     player.ammo -= 1;
     socket.emit('ammoUpdate', player.ammo);
 
+    const sx = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, Number(shot.x) || player.x));
+    const sz = Math.max(-ARENA_LIMIT + BALL_RADIUS, Math.min(ARENA_LIMIT - BALL_RADIUS, Number(shot.z) || player.z));
+
     const id = `ball_${ballCounter++}`;
     balls.set(id, {
       id,
-      x: Number(shot.x) || player.x,
-      y: Number(shot.y) || player.eyeHeight,
-      z: Number(shot.z) || player.z,
+      x: sx,
+      y: Math.max(BALL_RADIUS, Number(shot.y) || player.eyeHeight),
+      z: sz,
       vx: Number(shot.vx) || 0,
       vy: Number(shot.vy) || 2,
       vz: Number(shot.vz) || 0,
@@ -225,6 +339,8 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const dt = 0.04;
   const gravity = 18;
+  const wallMin = -ARENA_LIMIT + BALL_RADIUS;
+  const wallMax = ARENA_LIMIT - BALL_RADIUS;
 
   for (const [id, b] of balls.entries()) {
     if (!b.active) continue;
@@ -234,17 +350,29 @@ setInterval(() => {
     b.y += b.vy * dt;
     b.z += b.vz * dt;
 
-    if (b.x < -ARENA_LIMIT || b.x > ARENA_LIMIT) {
-      b.vx *= -0.7;
-      b.x = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, b.x));
-    }
-    if (b.z < -ARENA_LIMIT || b.z > ARENA_LIMIT) {
-      b.vz *= -0.7;
-      b.z = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, b.z));
+    // برخورد دقیق با دیوارهای زمین (با لحاظ شعاع توپ)
+    if (b.x < wallMin) {
+      b.x = wallMin;
+      b.vx = Math.abs(b.vx) * 0.65;
+    } else if (b.x > wallMax) {
+      b.x = wallMax;
+      b.vx = -Math.abs(b.vx) * 0.65;
     }
 
-    if (b.y <= 0.22) {
-      b.y = 0.22;
+    if (b.z < wallMin) {
+      b.z = wallMin;
+      b.vz = Math.abs(b.vz) * 0.65;
+    } else if (b.z > wallMax) {
+      b.z = wallMax;
+      b.vz = -Math.abs(b.vz) * 0.65;
+    }
+
+    // برخورد توپ با دیواره‌های پناهگاه‌ها
+    resolveBallBunkerCollisions(b);
+
+    // برخورد توپ با کف زمین
+    if (b.y <= BALL_RADIUS) {
+      b.y = BALL_RADIUS;
       if (Math.abs(b.vy) > 1.5) {
         b.vy = -b.vy * 0.45;
         b.vx *= 0.78;
@@ -257,10 +385,11 @@ setInterval(() => {
       }
     }
 
+    // برخورد توپ با بازیکنان
     for (const target of players.values()) {
       if (!target.alive || target.id === b.ownerId) continue;
       const dist = Math.hypot(b.x - target.x, b.z - target.z);
-      if (dist <= 0.65 && b.y <= target.eyeHeight + 0.25 && b.y >= 0.1) {
+      if (dist <= PLAYER_RADIUS + BALL_RADIUS + 0.12 && b.y <= target.eyeHeight + 0.25 && b.y >= 0.1) {
         target.hp = Math.max(0, target.hp - 25);
         io.emit('playerHit', { targetId: target.id, hp: target.hp });
         balls.delete(id);
@@ -295,7 +424,7 @@ setInterval(() => {
     balls.set(id, {
       id,
       x: (Math.random() - 0.5) * 20,
-      y: 0.22,
+      y: BALL_RADIUS,
       z: (Math.random() - 0.5) * 20,
       vx: 0,
       vy: 0,
