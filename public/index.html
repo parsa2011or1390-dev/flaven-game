@@ -438,7 +438,6 @@
     const switchRockers = [];
     let lastSwitchToggleAt = 0;
 
-    // کلیدهای چراغ روی دیوار شمالی، شرقی و غربی
     const WALL_SWITCHES = [
       { x: 0, y: 1.35, z: -19.85, rotY: 0 },
       { x: 19.85, y: 1.35, z: 0, rotY: -Math.PI / 2 },
@@ -563,7 +562,6 @@
       return tex;
     }
 
-    // سقف شطرنجی با رنگ آبی استخری
     function createReferenceCeilingTexture(lit) {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
@@ -767,6 +765,7 @@
     const WALL_THICKNESS = 0.25;
     const PLAYER_RADIUS = 0.42;
     const ARENA_LIMIT = 18;
+    const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
     const PICKUP_MAX_DIST = 2.2;
 
     const BUNKER_ACCENT_COLORS = {
@@ -777,7 +776,6 @@
     };
     const BLUE_TRIM_COLOR = 0x3b82f6;
 
-    // زاویه رو به مرکز زمین (0, 0) برای محور -Z محلی پناهگاه
     function yawFacingCenter(x, z) {
       const toCenterX = -x;
       const toCenterZ = -z;
@@ -951,6 +949,31 @@
     const otherMeshes = new Map();
     const otherTargets = new Map();
     const ballMeshes = new Map();
+
+    function resolveOtherPlayerCollisions(x, z) {
+      let rx = x;
+      let rz = z;
+      const minSep = PLAYER_RADIUS * 2;
+
+      for (const [id, target] of otherTargets.entries()) {
+        if (!otherMeshes.has(id)) continue;
+        const dx = rx - target.x;
+        const dz = rz - target.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minSep) {
+          const nx = dist > 0.0001 ? dx / dist : 1;
+          const nz = dist > 0.0001 ? dz / dist : 0;
+          const push = minSep - dist;
+          rx += nx * push;
+          rz += nz * push;
+        }
+      }
+
+      return {
+        x: Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, rx)),
+        z: Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, rz))
+      };
+    }
 
     const ringGeo = new THREE.RingGeometry(0.35, 0.56, 28);
     ringGeo.rotateX(-Math.PI / 2);
@@ -1143,9 +1166,9 @@
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
       const speed = 18;
       socket.emit('throwBall', {
-        x: me.x + dir.x * 0.6,
+        x: me.x + dir.x * 0.75,
         y: me.eyeHeight + dir.y * 0.3,
-        z: me.z + dir.z * 0.6,
+        z: me.z + dir.z * 0.75,
         vx: dir.x * speed,
         vy: dir.y * speed + 2.2,
         vz: dir.z * speed
@@ -1416,12 +1439,13 @@
 
         const prevX = me.x;
         const prevZ = me.z;
-        const nextX = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.x + vx * dt));
-        const nextZ = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, me.z + vz * dt));
+        const nextX = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, me.x + vx * dt));
+        const nextZ = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, me.z + vz * dt));
 
-        const resolved = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
-        me.x = resolved.x;
-        me.z = resolved.z;
+        const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
+        const resolvedAll = resolveOtherPlayerCollisions(resolvedBunker.x, resolvedBunker.z);
+        me.x = resolvedAll.x;
+        me.z = resolvedAll.z;
 
         const nearSwitch = getNearestWallSwitch();
         if (nearSwitch && !msgEl.dataset.override) {
