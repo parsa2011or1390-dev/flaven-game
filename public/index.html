@@ -466,6 +466,17 @@
       fpSwingProgress = 0.001;
     }
 
+    function triggerOtherPlayerSwing(playerId) {
+      const mesh = otherMeshes.get(playerId);
+      if (mesh && mesh.userData) {
+        mesh.userData.swingProgress = 0.001;
+      }
+      const target = otherTargets.get(playerId);
+      if (target) {
+        target.pendingSwing = true;
+      }
+    }
+
     function updateFirstPersonHand(dt, moveSpeedRatio, crouchRatio, hasBall, alive, joined) {
       const visible = Boolean(alive && joined);
       fpRig.visible = visible;
@@ -481,21 +492,18 @@
       let mcRotZ = 0;
 
       if (fpSwingProgress > 0) {
-        fpSwingProgress += dt * 4.2; // حدود 0.24 ثانیه برای یک ضربه/پرتاب سریع ماینکرفتی
+        fpSwingProgress += dt * 4.2;
         if (fpSwingProgress >= 1) {
           fpSwingProgress = 0;
         } else {
-          // منحنی رفت و برگشت نرم (0 -> 1 -> 0) مشابه Minecraft arm swing
           const p = fpSwingProgress;
           const wave = Math.sin(p * Math.PI);
           const sharpDown = Math.sin(Math.pow(p, 0.65) * Math.PI);
 
-          // حرکت دست به سمت مرکز تصویر و پایین
           mcSwingX = -sharpDown * 0.19;
           mcSwingY = -wave * 0.11;
           mcSwingZ = -sharpDown * 0.13;
 
-          // چرخش مچ و ساعد به داخل و پایین (مثل گذاشتن بلاک در ماینکرفت)
           mcRotX = -sharpDown * 0.72;
           mcRotY = sharpDown * 0.58;
           mcRotZ = sharpDown * 0.45;
@@ -1221,6 +1229,11 @@
       const ud = mesh.userData;
       const lerpRate = Math.min(1, dt * 15);
 
+      if (target.pendingSwing) {
+        ud.swingProgress = 0.001;
+        target.pendingSwing = false;
+      }
+
       const currentAmmo = target.ammo ?? 0;
       if (ud.lastAmmo !== null && currentAmmo < ud.lastAmmo) {
         ud.swingProgress = 0.001;
@@ -1257,9 +1270,9 @@
           ud.swingProgress = 0;
         } else {
           const sharpDown = Math.sin(Math.pow(ud.swingProgress, 0.65) * Math.PI);
-          armThrowRotX = sharpDown * 1.15;
-          armThrowRotY = -sharpDown * 0.35;
-          armThrowRotZ = -sharpDown * 0.25;
+          armThrowRotX = sharpDown * 1.45;
+          armThrowRotY = -sharpDown * 0.48;
+          armThrowRotZ = -sharpDown * 0.35;
         }
       }
 
@@ -1541,6 +1554,13 @@
       applyRoomLights(isOn);
     });
 
+    socket.on('playerThrow', (payload) => {
+      const throwerId = typeof payload === 'string' ? payload : payload?.playerId || payload?.id;
+      if (throwerId && throwerId !== me.id) {
+        triggerOtherPlayerSwing(throwerId);
+      }
+    });
+
     nameCard.addEventListener('submit', (e) => {
       e.preventDefault();
       const chosen = nameInput.value.trim() || `بازیکن-${Math.floor(100 + Math.random() * 900)}`;
@@ -1674,12 +1694,16 @@
           mesh = createOtherPlayerMesh(p.color);
           otherMeshes.set(p.id, mesh);
         }
+
+        const prevTarget = otherTargets.get(p.id);
+        const threwNow = Boolean(p.threw || p.isThrowing || p.swinging);
         otherTargets.set(p.id, {
           x: p.x,
           z: p.z,
           yaw: p.yaw || 0,
           crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0,
-          ammo: p.ammo ?? 0
+          ammo: p.ammo ?? 0,
+          pendingSwing: threwNow || Boolean(prevTarget?.pendingSwing)
         });
       }
 
