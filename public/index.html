@@ -29,7 +29,7 @@
     }
     .hud-box {
       position: absolute;
-      background: rgba(24, 34, 48, 0.68);
+      background: rgba(24, 34, 48, 0.72);
       border: 1px solid rgba(226, 232, 240, 0.22);
       border-radius: 10px;
       padding: 8px 14px;
@@ -41,8 +41,8 @@
       right: 14px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      min-width: 118px;
+      gap: 5px;
+      min-width: 148px;
     }
     #controls-top {
       top: 14px;
@@ -89,13 +89,14 @@
       bottom: 24px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(17, 24, 39, 0.85);
+      background: rgba(17, 24, 39, 0.88);
       padding: 8px 16px;
       border-radius: 10px;
-      font-size: 13px;
+      font-size: 12px;
       z-index: 10;
       pointer-events: none;
       text-align: center;
+      max-width: 92vw;
     }
 
     /* پنجره ورود اسم */
@@ -130,6 +131,68 @@
       outline: none;
     }
     #name-submit { width: 100%; padding: 9px; font-size: 14px; }
+
+    /* پنل بازار کوچک */
+    #shop-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 25;
+    }
+    #shop-modal.open { display: flex; }
+    #shop-card {
+      background: #1a2436;
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 14px;
+      padding: 16px;
+      width: 94%;
+      max-width: 540px;
+      max-height: 84vh;
+      overflow-y: auto;
+    }
+    .shop-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 8px;
+    }
+    .shop-header h3 { margin: 0; font-size: 15px; }
+    .shop-coins {
+      background: rgba(250, 204, 21, 0.16);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .shop-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .shop-info { display: flex; flex-direction: column; gap: 2px; }
+    .shop-sub { color: #94a3b8; font-size: 11px; }
+    .shop-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-buy { background: #16a34a; }
+    .btn-buy:hover { background: #15803d; }
+    .btn-ammo { background: #d97706; }
+    .btn-ammo:hover { background: #b45309; }
+    .btn-equip { background: #2563eb; }
+    .btn-close { background: #475569; }
+    .btn-close:hover { background: #334155; }
 
     /* کادر چت ساده + ریپلای */
     #chat-box {
@@ -294,15 +357,32 @@
     </form>
   </div>
 
+  <div id="shop-modal">
+    <div id="shop-card">
+      <div class="shop-header">
+        <h3>بازار کوچک سلاح و مهمات</h3>
+        <div class="shop-coins">سکه: <span id="shop-coins-val">10</span></div>
+      </div>
+      <div id="shop-items"></div>
+      <div style="text-align:left; margin-top:8px;">
+        <button id="shop-close-btn" class="btn-close" type="button">بستن (B / ESC)</button>
+      </div>
+    </div>
+  </div>
+
   <div id="hud">
     <div id="stats" class="hud-box">
       <div>جان: <strong id="hp-val">100</strong></div>
-      <div>توپ: <strong id="ammo-val">5</strong></div>
+      <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
+      <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
+      <div>تیر: <strong id="ammo-val">-</strong></div>
       <div>حذف‌ها: <strong id="kills-val">0</strong></div>
       <div>نشستن: <strong id="crouch-val">0%</strong></div>
     </div>
     <div id="controls-top" class="hud-box">
-      <button id="sens-btn">حساسیت: نرمال</button>
+      <button id="shop-open-btn" type="button">بازار (B)</button>
+      <button id="reload-btn" type="button">ریلود (R)</button>
+      <button id="sens-btn" type="button">حساسیت: نرمال</button>
     </div>
   </div>
 
@@ -319,14 +399,14 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">Shift+WASD دویدن • اسکرول نشستن • کلیک قفل/پرتاب • ESC خروج • E توپ • F چراغ</div>
+  <div id="msg">1-6 سلاح • B بازار • R ریلود • Shift+WASD دویدن • اسکرول نشستن • F چراغ</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
     <div id="stick" class="touch-pad"></div>
     <button id="crouch-btn">نشستن</button>
-    <button id="fire-btn">پرتاب</button>
-    <button id="pickup-btn">برداشتن</button>
+    <button id="fire-btn">شلیک</button>
+    <button id="pickup-btn">بازار</button>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
@@ -354,11 +434,19 @@
     const EYE_CROUCH = 0.62;
 
     const hpEl = document.getElementById('hp-val');
+    const coinsEl = document.getElementById('coins-val');
+    const shopCoinsEl = document.getElementById('shop-coins-val');
+    const weaponEl = document.getElementById('weapon-val');
     const ammoEl = document.getElementById('ammo-val');
     const killsEl = document.getElementById('kills-val');
     const crouchEl = document.getElementById('crouch-val');
     const msgEl = document.getElementById('msg');
     const sensBtn = document.getElementById('sens-btn');
+    const shopOpenBtn = document.getElementById('shop-open-btn');
+    const reloadBtn = document.getElementById('reload-btn');
+    const shopModal = document.getElementById('shop-modal');
+    const shopItemsEl = document.getElementById('shop-items');
+    const shopCloseBtn = document.getElementById('shop-close-btn');
 
     const nameModal = document.getElementById('name-modal');
     const nameCard = document.getElementById('name-card');
@@ -371,6 +459,138 @@
     const chatInput = document.getElementById('chat-input');
 
     let activeReply = null;
+    let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
+    let weaponsCatalog = [];
+
+    const econ = {
+      coins: 10,
+      activeWeapon: null,
+      ownedWeapons: {},
+      ammoState: {},
+      reloadingUntil: 0
+    };
+
+    function getWeaponById(id) {
+      return weaponsCatalog.find((w) => w.id === id) || null;
+    }
+
+    function updateEconomyHud() {
+      coinsEl.textContent = econ.coins;
+      shopCoinsEl.textContent = econ.coins;
+
+      const w = getWeaponById(econ.activeWeapon);
+      if (!w) {
+        weaponEl.textContent = 'ندارد';
+        ammoEl.textContent = '-';
+      } else {
+        weaponEl.textContent = `[${w.slot}] ${w.name}`;
+        if (w.kind === 'ball') {
+          ammoEl.textContent = 'نامحدود (پرتابی)';
+        } else {
+          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+          const isReloading = econ.reloadingUntil > Date.now();
+          ammoEl.textContent = isReloading
+            ? 'در حال ریلود...'
+            : `${st.mag} / ${st.reserve}`;
+        }
+      }
+
+      if (shopModal.classList.contains('open')) {
+        renderShopItems();
+      }
+    }
+
+    function renderShopItems() {
+      shopItemsEl.innerHTML = '';
+      for (const w of weaponsCatalog) {
+        const owned = Boolean(econ.ownedWeapons[w.id]);
+        const equipped = econ.activeWeapon === w.id;
+        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+
+        const row = document.createElement('div');
+        row.className = 'shop-row';
+
+        const info = document.createElement('div');
+        info.className = 'shop-info';
+        const hitNote = w.kind === 'ball' ? 'برخورد با تلورانس نزدیک' : 'فقط برخورد دقیق با بدن';
+        info.innerHTML = `
+          <div><strong>[${w.slot}] ${w.name}</strong> — دمیج: <strong>${w.damage}</strong></div>
+          <div class="shop-sub">${hitNote} • قیمت سلاح: ${w.price} سکه${
+            w.kind === 'gun' ? ` • تیر (${st.mag}/${st.reserve}): بسته ${w.packSize}تایی = ${w.packPrice} سکه` : ''
+          }</div>
+        `;
+
+        const actions = document.createElement('div');
+        actions.className = 'shop-actions';
+
+        if (!owned) {
+          const buyBtn = document.createElement('button');
+          buyBtn.type = 'button';
+          buyBtn.className = 'btn-buy';
+          buyBtn.textContent = `خرید (${w.price})`;
+          buyBtn.disabled = econ.coins < w.price;
+          buyBtn.addEventListener('click', () => {
+            socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+          });
+          actions.appendChild(buyBtn);
+        } else if (!equipped) {
+          const eqBtn = document.createElement('button');
+          eqBtn.type = 'button';
+          eqBtn.className = 'btn-equip';
+          eqBtn.textContent = 'انتخاب';
+          eqBtn.addEventListener('click', () => {
+            socket.emit('selectWeapon', w.id);
+          });
+          actions.appendChild(eqBtn);
+        } else {
+          const badge = document.createElement('span');
+          badge.style.color = '#60a5fa';
+          badge.style.fontSize = '11px';
+          badge.textContent = 'در دست';
+          actions.appendChild(badge);
+        }
+
+        if (w.kind === 'gun' && owned) {
+          const ammoBtn = document.createElement('button');
+          ammoBtn.type = 'button';
+          ammoBtn.className = 'btn-ammo';
+          ammoBtn.textContent = `+${w.packSize} تیر (${w.packPrice})`;
+          ammoBtn.disabled = econ.coins < w.packPrice;
+          ammoBtn.addEventListener('click', () => {
+            socket.emit('buyItem', { type: 'ammo', weaponId: w.id });
+          });
+          actions.appendChild(ammoBtn);
+        }
+
+        row.appendChild(info);
+        row.appendChild(actions);
+        shopItemsEl.appendChild(row);
+      }
+    }
+
+    function openShop() {
+      if (!me.joined || !me.alive) return;
+      keys.clear();
+      if (document.pointerLockElement === renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+      renderShopItems();
+      shopModal.classList.add('open');
+    }
+
+    function closeShop() {
+      shopModal.classList.remove('open');
+      if (me.joined && !isTyping() && !('ontouchstart' in window)) {
+        renderer.domElement.requestPointerLock?.();
+      }
+    }
+
+    shopOpenBtn.addEventListener('click', () => {
+      if (shopModal.classList.contains('open')) closeShop();
+      else openShop();
+    });
+    shopCloseBtn.addEventListener('click', closeShop);
+    reloadBtn.addEventListener('click', () => socket.emit('reloadWeapon'));
 
     function setReplyTarget(target) {
       activeReply = target ? { name: target.name, text: target.text.slice(0, 45) } : null;
@@ -387,9 +607,7 @@
       }
     }
 
-    replyCancel.addEventListener('click', () => {
-      setReplyTarget(null);
-    });
+    replyCancel.addEventListener('click', () => setReplyTarget(null));
 
     nameInput.value = state.playerName;
     nameInput.focus();
@@ -432,7 +650,7 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
-    // دست اول‌شخص باریک در محدوده طبیعی دید چشم
+    // دست اول‌شخص و انیمیشن شلیک/پرتاب + ریلود
     const fpRig = new THREE.Group();
     camera.add(fpRig);
 
@@ -443,6 +661,8 @@
 
     const fpSkinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
     const fpSleeveMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
+    const fpGunMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.4 });
+    const fpMagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
 
     const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.09), fpSleeveMat);
     fpUpperArm.position.set(0, -0.03, 0.03);
@@ -459,7 +679,15 @@
     fpHeldBall.position.set(-0.015, -0.3, -0.085);
     fpArmPivot.add(fpHeldBall);
 
-    // انیمیشن ماینکرفتی استفاده/پرتاب آیتم (0 تا 1)
+    const fpGunGroup = new THREE.Group();
+    fpGunGroup.position.set(-0.02, -0.31, -0.14);
+    const fpGunBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.1, 0.28), fpGunMat);
+    fpGunGroup.add(fpGunBody);
+    const fpGunMag = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.13, 0.07), fpMagMat);
+    fpGunMag.position.set(0, -0.09, -0.02);
+    fpGunGroup.add(fpGunMag);
+    fpArmPivot.add(fpGunGroup);
+
     let fpSwingProgress = 0;
 
     function triggerFirstPersonSwing() {
@@ -477,12 +705,29 @@
       }
     }
 
-    function updateFirstPersonHand(dt, moveSpeedRatio, crouchRatio, hasBall, alive, joined) {
+    function triggerOtherPlayerReload(playerId) {
+      const mesh = otherMeshes.get(playerId);
+      if (mesh && mesh.userData) {
+        mesh.userData.reloadProgress = 0.001;
+      }
+    }
+
+    function updateFirstPersonHand(dt, moveSpeedRatio, crouchRatio, alive, joined) {
       const visible = Boolean(alive && joined);
       fpRig.visible = visible;
       if (!visible) return;
 
-      fpHeldBall.visible = Boolean(hasBall);
+      const w = getWeaponById(econ.activeWeapon);
+      const isBall = w?.kind === 'ball';
+      const isGun = w?.kind === 'gun';
+
+      fpHeldBall.visible = Boolean(isBall);
+      if (isBall && w.id === 'heavy_ball') {
+        fpHeldBall.scale.setScalar(1.25);
+      } else {
+        fpHeldBall.scale.setScalar(1.0);
+      }
+      fpGunGroup.visible = Boolean(isGun);
 
       let mcSwingX = 0;
       let mcSwingY = 0;
@@ -492,7 +737,7 @@
       let mcRotZ = 0;
 
       if (fpSwingProgress > 0) {
-        fpSwingProgress += dt * 4.2;
+        fpSwingProgress += dt * 4.5;
         if (fpSwingProgress >= 1) {
           fpSwingProgress = 0;
         } else {
@@ -500,15 +745,31 @@
           const wave = Math.sin(p * Math.PI);
           const sharpDown = Math.sin(Math.pow(p, 0.65) * Math.PI);
 
-          mcSwingX = -sharpDown * 0.19;
-          mcSwingY = -wave * 0.11;
-          mcSwingZ = -sharpDown * 0.13;
+          mcSwingX = -sharpDown * 0.17;
+          mcSwingY = -wave * 0.09;
+          mcSwingZ = -sharpDown * 0.12;
 
-          mcRotX = -sharpDown * 0.72;
-          mcRotY = sharpDown * 0.58;
-          mcRotZ = sharpDown * 0.45;
+          mcRotX = -sharpDown * 0.68;
+          mcRotY = sharpDown * 0.52;
+          mcRotZ = sharpDown * 0.4;
         }
       }
+
+      // انیمیشن عوض کردن خشاب در اول‌شخص
+      const now = Date.now();
+      const isReloading = econ.reloadingUntil > now;
+      let reloadDropY = 0;
+      let reloadTiltZ = 0;
+      let magDropY = 0;
+
+      if (isReloading) {
+        const cycle = (now % 450) / 450;
+        const dip = Math.sin(cycle * Math.PI);
+        reloadDropY = -0.14 * dip;
+        reloadTiltZ = -0.35 * dip;
+        magDropY = -0.07 * dip;
+      }
+      fpGunMag.position.y = -0.09 + magDropY;
 
       const walkCycle = performance.now() * 0.009 * Math.max(0.2, moveSpeedRatio);
       const bobX = moveSpeedRatio > 0.05 ? Math.cos(walkCycle * 0.5) * 0.016 * moveSpeedRatio : 0;
@@ -517,13 +778,13 @@
 
       fpArmPivot.position.set(
         0.32 + bobX + mcSwingX,
-        -0.31 - bobY + crouchOffsetY + mcSwingY,
+        -0.31 - bobY + crouchOffsetY + mcSwingY + reloadDropY,
         -0.4 + mcSwingZ
       );
       fpArmPivot.rotation.set(
         0.38 + crouchRatio * 0.1 + mcRotX,
         -0.2 + mcRotY,
-        0.08 + mcRotZ
+        0.08 + mcRotZ + reloadTiltZ
       );
     }
 
@@ -600,25 +861,20 @@
       canvas.width = 256;
       canvas.height = 256;
       const ctx = canvas.getContext('2d');
-
       ctx.fillStyle = '#334257';
       ctx.fillRect(0, 0, 256, 256);
-
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
       ctx.lineWidth = 2;
-      const step = 64;
-      for (let i = 0; i <= 256; i += step) {
+      for (let i = 0; i <= 256; i += 64) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
         ctx.lineTo(i, 256);
         ctx.stroke();
-
         ctx.beginPath();
         ctx.moveTo(0, i);
         ctx.lineTo(256, i);
         ctx.stroke();
       }
-
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -632,27 +888,17 @@
       canvas.width = 512;
       canvas.height = 128;
       const ctx = canvas.getContext('2d');
-
       ctx.fillStyle = '#475569';
       ctx.fillRect(0, 0, 512, 128);
-
-      const panelW = 64;
-      for (let x = 0; x < 512; x += panelW) {
+      for (let x = 0; x < 512; x += 64) {
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
         ctx.lineWidth = 2;
-        ctx.strokeRect(x + 1, 6, panelW - 2, 104);
-
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x + 3, 8, panelW - 6, 100);
+        ctx.strokeRect(x + 1, 6, 62, 104);
       }
-
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(0, 110, 512, 12);
-
       ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
       ctx.fillRect(0, 122, 512, 6);
-
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -666,25 +912,20 @@
       canvas.width = 512;
       canvas.height = 512;
       const ctx = canvas.getContext('2d');
-
       ctx.fillStyle = lit ? '#2ec4d6' : '#15607a';
       ctx.fillRect(0, 0, 512, 512);
-
-      const gridSize = 64;
       ctx.strokeStyle = lit ? 'rgba(255, 255, 255, 0.22)' : 'rgba(165, 243, 252, 0.14)';
       ctx.lineWidth = 2;
-      for (let i = 0; i <= 512; i += gridSize) {
+      for (let i = 0; i <= 512; i += 64) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
         ctx.lineTo(i, 512);
         ctx.stroke();
-
         ctx.beginPath();
         ctx.moveTo(0, i);
         ctx.lineTo(512, i);
         ctx.stroke();
       }
-
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -704,6 +945,45 @@
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
+    // ساخت غرفه بازار کوچک در گوشه زمین
+    const shopVisualGroup = new THREE.Group();
+    function buildShopBooth() {
+      shopVisualGroup.clear();
+      shopVisualGroup.position.set(shopZone.x, 0, shopZone.z);
+
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(shopZone.radius, shopZone.radius, 0.05, 32),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 })
+      );
+      pad.position.y = 0.025;
+      shopVisualGroup.add(pad);
+
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.95, 0.8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 })
+      );
+      counter.position.set(0, 0.475, -1.1);
+      shopVisualGroup.add(counter);
+
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.45, 0.18),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x713f12, roughness: 0.4 })
+      );
+      sign.position.set(0, 2.3, -1.1);
+      shopVisualGroup.add(sign);
+
+      const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.3, 12);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5 });
+      for (const px of [-1.2, 1.2]) {
+        const post = new THREE.Mesh(postGeo, postMat);
+        post.position.set(px, 1.15, -1.1);
+        shopVisualGroup.add(post);
+      }
+
+      scene.add(shopVisualGroup);
+    }
+    buildShopBooth();
+
     function buildReferenceRoom() {
       const roomGroup = new THREE.Group();
       const totalHeight = 6.2;
@@ -712,35 +992,12 @@
       const wallThick = 0.5;
       const span = 20.25;
 
-      const upperWallMat = new THREE.MeshStandardMaterial({
-        color: 0x3b4d63,
-        roughness: 0.88,
-        metalness: 0.04
-      });
+      const upperWallMat = new THREE.MeshStandardMaterial({ color: 0x3b4d63, roughness: 0.88, metalness: 0.04 });
+      const lowerPanelMat = new THREE.MeshStandardMaterial({ map: createLowerWallPanelTexture(), roughness: 0.78, metalness: 0.08 });
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65, metalness: 0.12 });
 
-      const lowerPanelMat = new THREE.MeshStandardMaterial({
-        map: createLowerWallPanelTexture(),
-        roughness: 0.78,
-        metalness: 0.08
-      });
-
-      const railMat = new THREE.MeshStandardMaterial({
-        color: 0x64748b,
-        roughness: 0.65,
-        metalness: 0.12
-      });
-
-      ceilingOnMat = new THREE.MeshStandardMaterial({
-        map: createReferenceCeilingTexture(true),
-        roughness: 0.8,
-        metalness: 0.04
-      });
-
-      ceilingOffMat = new THREE.MeshStandardMaterial({
-        map: createReferenceCeilingTexture(false),
-        roughness: 0.88,
-        metalness: 0.04
-      });
+      ceilingOnMat = new THREE.MeshStandardMaterial({ map: createReferenceCeilingTexture(true), roughness: 0.8, metalness: 0.04 });
+      ceilingOffMat = new THREE.MeshStandardMaterial({ map: createReferenceCeilingTexture(false), roughness: 0.88, metalness: 0.04 });
 
       fixtureOnMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -748,7 +1005,6 @@
         emissiveIntensity: 1.7,
         roughness: 0.2
       });
-
       fixtureOffMat = new THREE.MeshStandardMaterial({
         color: 0x15607a,
         emissive: new THREE.Color(0x000000),
@@ -758,27 +1014,21 @@
 
       const nsUpperGeo = new THREE.BoxGeometry(span * 2 + wallThick, upperHeight, wallThick);
       const ewUpperGeo = new THREE.BoxGeometry(wallThick, upperHeight, span * 2);
-
       const nsLowerGeo = new THREE.BoxGeometry(span * 2 + wallThick, lowerHeight, wallThick);
       const ewLowerGeo = new THREE.BoxGeometry(wallThick, lowerHeight, span * 2);
-
       const railNsGeo = new THREE.BoxGeometry(span * 2, 0.07, 0.1);
       const railEwGeo = new THREE.BoxGeometry(0.1, 0.07, span * 2);
-
       const ceilingGeo = new THREE.PlaneGeometry(span * 2 + wallThick, span * 2 + wallThick);
 
       const northUpper = new THREE.Mesh(nsUpperGeo, upperWallMat);
       northUpper.position.set(0, lowerHeight + upperHeight / 2, -span);
       roomGroup.add(northUpper);
-
       const southUpper = new THREE.Mesh(nsUpperGeo, upperWallMat);
       southUpper.position.set(0, lowerHeight + upperHeight / 2, span);
       roomGroup.add(southUpper);
-
       const eastUpper = new THREE.Mesh(ewUpperGeo, upperWallMat);
       eastUpper.position.set(span, lowerHeight + upperHeight / 2, 0);
       roomGroup.add(eastUpper);
-
       const westUpper = new THREE.Mesh(ewUpperGeo, upperWallMat);
       westUpper.position.set(-span, lowerHeight + upperHeight / 2, 0);
       roomGroup.add(westUpper);
@@ -786,15 +1036,12 @@
       const northLower = new THREE.Mesh(nsLowerGeo, lowerPanelMat);
       northLower.position.set(0, lowerHeight / 2, -span);
       roomGroup.add(northLower);
-
       const southLower = new THREE.Mesh(nsLowerGeo, lowerPanelMat);
       southLower.position.set(0, lowerHeight / 2, span);
       roomGroup.add(southLower);
-
       const eastLower = new THREE.Mesh(ewLowerGeo, lowerPanelMat);
       eastLower.position.set(span, lowerHeight / 2, 0);
       roomGroup.add(eastLower);
-
       const westLower = new THREE.Mesh(ewLowerGeo, lowerPanelMat);
       westLower.position.set(-span, lowerHeight / 2, 0);
       roomGroup.add(westLower);
@@ -802,15 +1049,12 @@
       const railN = new THREE.Mesh(railNsGeo, railMat);
       railN.position.set(0, lowerHeight, -span + 0.25);
       roomGroup.add(railN);
-
       const railS = new THREE.Mesh(railNsGeo, railMat);
       railS.position.set(0, lowerHeight, span - 0.25);
       roomGroup.add(railS);
-
       const railE = new THREE.Mesh(railEwGeo, railMat);
       railE.position.set(span - 0.25, lowerHeight, 0);
       roomGroup.add(railE);
-
       const railW = new THREE.Mesh(railEwGeo, railMat);
       railW.position.set(-span + 0.25, lowerHeight, 0);
       roomGroup.add(railW);
@@ -822,9 +1066,8 @@
 
       glowingFixtureMeshes.length = 0;
       const lampGeo = new THREE.BoxGeometry(1.9, 0.04, 1.9);
-      const gridCoords = [-6.75, 0, 6.75];
-      for (const gx of gridCoords) {
-        for (const gz of gridCoords) {
+      for (const gx of [-6.75, 0, 6.75]) {
+        for (const gz of [-6.75, 0, 6.75]) {
           const lamp = new THREE.Mesh(lampGeo, fixtureOnMat);
           lamp.position.set(gx, totalHeight - 0.025, gz);
           roomGroup.add(lamp);
@@ -842,16 +1085,13 @@
         const switchGroup = new THREE.Group();
         switchGroup.position.set(sw.x, sw.y, sw.z);
         switchGroup.rotation.y = sw.rotY;
-
         const plateMesh = new THREE.Mesh(plateGeo, plateMat);
         switchGroup.add(plateMesh);
-
         const rockerMesh = new THREE.Mesh(rockerGeo, rockerMat);
         rockerMesh.position.set(0, 0, 0.03);
         rockerMesh.rotation.x = -0.22;
         switchGroup.add(rockerMesh);
         switchRockers.push(rockerMesh);
-
         roomGroup.add(switchGroup);
       }
 
@@ -865,7 +1105,6 @@
     const PLAYER_RADIUS = 0.42;
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
-    const PICKUP_MAX_DIST = 2.2;
 
     const GRAY_TRIM_COLOR = 0x64748b;
     const BLUE_TRIM_COLOR = 0x3b82f6;
@@ -880,7 +1119,6 @@
     const bunkerMeshes = new Map();
     const bunkerBottomMats = new Map();
 
-    // فقط زمانی که مرکز بازیکن واقعاً داخل فضای داخلی پناهگاه (درون دیوارها) قرار بگیرد
     function isPositionInsideBunker(x, z, bunker) {
       const rotY = bunker.rotY ?? yawFacingCenter(bunker.x, bunker.z);
       const dx = x - bunker.x;
@@ -889,7 +1127,6 @@
       const s = Math.sin(rotY);
       const lx = dx * c - dz * s;
       const lz = dx * s + dz * c;
-
       const innerLimit = BUNKER_HALF_SIZE - WALL_THICKNESS * 0.5 - PLAYER_RADIUS * 0.35;
       return Math.abs(lx) <= innerLimit && Math.abs(lz) <= innerLimit;
     }
@@ -911,16 +1148,13 @@
             }
           }
         }
-
         bottomMat.color.setHex(occupied ? BLUE_TRIM_COLOR : GRAY_TRIM_COLOR);
       }
     }
 
     function buildBunkers(bunkerList) {
       bunkers = bunkerList;
-      for (const group of bunkerMeshes.values()) {
-        scene.remove(group);
-      }
+      for (const group of bunkerMeshes.values()) scene.remove(group);
       bunkerMeshes.clear();
       bunkerBottomMats.clear();
 
@@ -930,13 +1164,10 @@
 
       const frontGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS, BUNKER_WALL_HEIGHT, WALL_THICKNESS);
       const sideGeo = new THREE.BoxGeometry(WALL_THICKNESS, BUNKER_WALL_HEIGHT, BUNKER_HALF_SIZE * 2);
-
       const frontRimGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.04, 0.09, WALL_THICKNESS + 0.04);
       const sideRimGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.04, 0.09, BUNKER_HALF_SIZE * 2 + 0.04);
-
       const frontBottomGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.03, 0.14, WALL_THICKNESS + 0.03);
       const sideBottomGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.03, 0.14, BUNKER_HALF_SIZE * 2 + 0.03);
-
       const seamGeo = new THREE.BoxGeometry(0.03, BUNKER_WALL_HEIGHT - 0.18, WALL_THICKNESS + 0.02);
 
       for (const b of bunkers) {
@@ -953,15 +1184,12 @@
         const frontWall = new THREE.Mesh(frontGeo, bodyMat);
         frontWall.position.set(0, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
         group.add(frontWall);
-
         const leftWall = new THREE.Mesh(sideGeo, bodyMat);
         leftWall.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(leftWall);
-
         const rightWall = new THREE.Mesh(sideGeo, bodyMat);
         rightWall.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(rightWall);
-
         const seam = new THREE.Mesh(seamGeo, seamMat);
         seam.position.set(0.35, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
         group.add(seam);
@@ -969,11 +1197,9 @@
         const frontRim = new THREE.Mesh(frontRimGeo, topRimMat);
         frontRim.position.set(0, BUNKER_WALL_HEIGHT + 0.02, -BUNKER_HALF_SIZE);
         group.add(frontRim);
-
         const leftRim = new THREE.Mesh(sideRimGeo, topRimMat);
         leftRim.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
         group.add(leftRim);
-
         const rightRim = new THREE.Mesh(sideRimGeo, topRimMat);
         rightRim.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
         group.add(rightRim);
@@ -981,11 +1207,9 @@
         const frontBottom = new THREE.Mesh(frontBottomGeo, bottomMat);
         frontBottom.position.set(0, 0.16, -BUNKER_HALF_SIZE);
         group.add(frontBottom);
-
         const leftBottom = new THREE.Mesh(sideBottomGeo, bottomMat);
         leftBottom.position.set(-BUNKER_HALF_SIZE, 0.16, 0);
         group.add(leftBottom);
-
         const rightBottom = new THREE.Mesh(sideBottomGeo, bottomMat);
         rightBottom.position.set(BUNKER_HALF_SIZE, 0.16, 0);
         group.add(rightBottom);
@@ -1019,27 +1243,22 @@
 
       for (const bunker of bunkers) {
         if (Math.hypot(x - bunker.x, z - bunker.z) > half + 2.5) continue;
-
         const prevLocal = toLocal(prevX, prevZ, bunker);
         let { lx, lz } = toLocal(x, z, bunker);
 
         if (Math.abs(lx) <= half + minDist && Math.abs(lz - (-half)) < minDist) {
           lz = prevLocal.lz <= -half ? -half - minDist : -half + minDist;
         }
-
         if (lz >= -half - minDist && lz <= half && Math.abs(lx - (-half)) < minDist) {
           lx = prevLocal.lx <= -half ? -half - minDist : -half + minDist;
         }
-
         if (lz >= -half - minDist && lz <= half && Math.abs(lx - half) < minDist) {
           lx = prevLocal.lx >= half ? half + minDist : half - minDist;
         }
-
         const world = toWorld(lx, lz, bunker);
         x = world.x;
         z = world.z;
       }
-
       return { x, z };
     }
 
@@ -1053,11 +1272,9 @@
       targetCrouchRatio: 0,
       eyeHeight: EYE_STAND,
       hp: 100,
-      ammo: 5,
       alive: true,
       joined: false,
-      lastThrowAt: 0,
-      lastPickupRequestAt: 0
+      lastThrowAt: 0
     };
 
     function syncCrouchHud() {
@@ -1114,27 +1331,18 @@
       canvas.width = 64;
       canvas.height = 64;
       const ctx = canvas.getContext('2d');
-
-      const baseCol = '#' + new THREE.Color(skinHex).getHexString();
-      const hairCol = '#' + new THREE.Color(accentHex).getHexString();
-
-      ctx.fillStyle = baseCol;
+      ctx.fillStyle = '#' + new THREE.Color(skinHex).getHexString();
       ctx.fillRect(0, 0, 64, 64);
-
-      ctx.fillStyle = hairCol;
+      ctx.fillStyle = '#' + new THREE.Color(accentHex).getHexString();
       ctx.fillRect(0, 0, 64, 18);
-
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(14, 28, 8, 8);
       ctx.fillRect(42, 28, 8, 8);
-
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(18, 29, 3, 3);
       ctx.fillRect(46, 29, 3, 3);
-
       ctx.fillStyle = '#7c2d12';
       ctx.fillRect(24, 44, 16, 5);
-
       const tex = new THREE.CanvasTexture(canvas);
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.NearestFilter;
@@ -1183,15 +1391,9 @@
 
       const headPivot = new THREE.Group();
       headPivot.position.set(0, legHeight + torsoHeight, 0);
-      const headMaterials = [
-        sideHeadMat,
-        sideHeadMat,
-        topHeadMat,
-        skinMat,
-        sideHeadMat,
-        faceMat
-      ];
-      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), headMaterials);
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), [
+        sideHeadMat, sideHeadMat, topHeadMat, skinMat, sideHeadMat, faceMat
+      ]);
       headMesh.position.y = 0.23;
       headPivot.add(headMesh);
       bodyRoot.add(headPivot);
@@ -1219,6 +1421,12 @@
       );
       heldItemMount.add(heldBallMesh);
 
+      const heldGunMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.1, 0.26),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 })
+      );
+      heldItemMount.add(heldGunMesh);
+
       bodyRoot.add(rightArmPivot);
 
       group.userData = {
@@ -1229,10 +1437,11 @@
         leftLegPivot,
         rightLegPivot,
         heldBallMesh,
+        heldGunMesh,
         walkPhase: Math.random() * Math.PI * 2,
         crouchRatio: 0,
-        lastAmmo: null,
-        swingProgress: 0
+        swingProgress: 0,
+        reloadProgress: 0
       };
 
       scene.add(group);
@@ -1247,12 +1456,9 @@
         ud.swingProgress = 0.001;
         target.pendingSwing = false;
       }
-
-      const currentAmmo = target.ammo ?? 0;
-      if (ud.lastAmmo !== null && currentAmmo < ud.lastAmmo) {
-        ud.swingProgress = 0.001;
+      if (target.reloading && ud.reloadProgress === 0) {
+        ud.reloadProgress = 0.001;
       }
-      ud.lastAmmo = currentAmmo;
 
       const dx = target.x - mesh.position.x;
       const dz = target.z - mesh.position.z;
@@ -1265,9 +1471,7 @@
 
       const nextCrouch = ud.crouchRatio + ((target.crouchRatio ?? 0) - ud.crouchRatio) * lerpRate;
       ud.crouchRatio = nextCrouch;
-
-      const heightScale = 1 - nextCrouch * 0.42;
-      ud.bodyRoot.scale.set(1, heightScale, 1);
+      ud.bodyRoot.scale.set(1, 1 - nextCrouch * 0.42, 1);
 
       if (moveFactor > 0.04) {
         ud.walkPhase += dt * (7 + moveFactor * 6);
@@ -1279,7 +1483,7 @@
       let armThrowRotY = 0;
       let armThrowRotZ = 0;
       if (ud.swingProgress > 0) {
-        ud.swingProgress += dt * 4.2;
+        ud.swingProgress += dt * 4.5;
         if (ud.swingProgress >= 1) {
           ud.swingProgress = 0;
         } else {
@@ -1290,18 +1494,28 @@
         }
       }
 
+      let reloadArmX = 0;
+      if (ud.reloadProgress > 0 || target.reloading) {
+        ud.reloadProgress += dt * 2.2;
+        if (ud.reloadProgress >= 1 && !target.reloading) {
+          ud.reloadProgress = 0;
+        } else {
+          reloadArmX = Math.sin(Math.min(1, ud.reloadProgress) * Math.PI) * 0.65;
+        }
+      }
+
       const swingAngle = Math.sin(ud.walkPhase) * 0.75 * moveFactor;
       ud.leftLegPivot.rotation.x = swingAngle;
       ud.rightLegPivot.rotation.x = -swingAngle;
-      ud.leftArmPivot.rotation.x = -swingAngle * 0.85 + nextCrouch * 0.25;
-      ud.rightArmPivot.rotation.x = swingAngle * 0.85 + nextCrouch * 0.25 + armThrowRotX;
+      ud.leftArmPivot.rotation.x = -swingAngle * 0.85 + nextCrouch * 0.25 + reloadArmX * 0.5;
+      ud.rightArmPivot.rotation.x = swingAngle * 0.85 + nextCrouch * 0.25 + armThrowRotX + reloadArmX;
       ud.rightArmPivot.rotation.y = armThrowRotY;
       ud.rightArmPivot.rotation.z = armThrowRotZ;
       ud.headPivot.rotation.x = -nextCrouch * 0.15;
 
-      if (ud.heldBallMesh) {
-        ud.heldBallMesh.visible = currentAmmo > 0;
-      }
+      const w = getWeaponById(target.activeWeapon);
+      if (ud.heldBallMesh) ud.heldBallMesh.visible = w?.kind === 'ball';
+      if (ud.heldGunMesh) ud.heldGunMesh.visible = w?.kind === 'gun';
     }
 
     function updateBallMeshes(ballList) {
@@ -1310,9 +1524,12 @@
         seen.add(b.id);
         let entry = ballMeshes.get(b.id);
         if (!entry) {
+          const isBullet = b.weaponId === 'pistol' || b.weaponId === 'm4' || b.weaponId === 'shotgun' || b.weaponId === 'bow';
+          const colorHex = b.weaponId === 'heavy_ball' ? 0xf97316 : (isBullet ? 0x38bdf8 : 0xfacc15);
+          const radius = b.weaponId === 'heavy_ball' ? 0.26 : (isBullet ? 0.11 : 0.2);
           const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(0.22, 14, 14),
-            new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38 })
+            new THREE.SphereGeometry(radius, 12, 12),
+            new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
           );
           const ring = new THREE.Mesh(ringGeo, ringMat);
           ring.position.y = 0.02;
@@ -1333,34 +1550,9 @@
       }
     }
 
-    function pickupNearestBall() {
-      const now = performance.now();
-      if (!me.alive || !me.id) return;
-      if (now - me.lastThrowAt < 450) return;
-      if (now - me.lastPickupRequestAt < 150) return;
-
-      let closestId = null;
-      let closestDist = PICKUP_MAX_DIST;
-
-      for (const [id, entry] of ballMeshes.entries()) {
-        const pos = entry.sphere.position;
-        const horizDist = Math.hypot(pos.x - me.x, pos.z - me.z);
-        if (horizDist <= closestDist && pos.y <= 1.25) {
-          closestDist = horizDist;
-          closestId = id;
-        }
-      }
-
-      if (closestId) {
-        me.lastPickupRequestAt = now;
-        socket.emit('pickupBall', closestId);
-      }
-    }
-
     function appendChatLine(data) {
       const line = document.createElement('div');
       line.className = 'chat-line';
-
       if (data.system) {
         line.classList.add('chat-sys');
         line.textContent = data.text;
@@ -1369,25 +1561,20 @@
           ev.stopPropagation();
           setReplyTarget({ name: data.name || 'بازیکن', text: data.text || '' });
         });
-
         if (data.replyTo && data.replyTo.name && data.replyTo.text) {
           const quoteDiv = document.createElement('div');
           quoteDiv.className = 'chat-reply-quote';
           quoteDiv.textContent = `↩ ${data.replyTo.name}: ${data.replyTo.text}`;
           line.appendChild(quoteDiv);
         }
-
         const nameSpan = document.createElement('strong');
         nameSpan.style.color = data.color || '#60a5fa';
         nameSpan.textContent = `${data.name}: `;
-
         const textSpan = document.createElement('span');
         textSpan.textContent = data.text;
-
         line.appendChild(nameSpan);
         line.appendChild(textSpan);
       }
-
       chatMessages.appendChild(line);
       while (chatMessages.children.length > 25) {
         chatMessages.removeChild(chatMessages.firstChild);
@@ -1397,10 +1584,16 @@
 
     const keys = new Set();
     window.addEventListener('keydown', (e) => {
-      if (isTyping()) {
-        if (e.code === 'Escape') {
-          chatInput.blur();
+      if (shopModal.classList.contains('open')) {
+        if (e.code === 'Escape' || e.code === 'KeyB') {
+          e.preventDefault();
+          closeShop();
         }
+        return;
+      }
+
+      if (isTyping()) {
+        if (e.code === 'Escape') chatInput.blur();
         return;
       }
 
@@ -1415,10 +1608,19 @@
       }
 
       keys.add(e.code);
-      if (e.code === 'KeyC') {
+
+      if (e.code === 'KeyB') {
+        openShop();
+      } else if (e.code === 'KeyR') {
+        socket.emit('reloadWeapon');
+      } else if (e.code.startsWith('Digit')) {
+        const slotNum = Number(e.code.replace('Digit', ''));
+        const matched = weaponsCatalog.find((w) => w.slot === slotNum);
+        if (matched && econ.ownedWeapons[matched.id]) {
+          socket.emit('selectWeapon', matched.id);
+        }
+      } else if (e.code === 'KeyC') {
         setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
-      } else if (e.code === 'KeyE') {
-        pickupNearestBall();
       } else if (e.code === 'KeyF') {
         requestToggleRoomLights();
       }
@@ -1427,56 +1629,71 @@
     window.addEventListener('blur', () => keys.clear());
 
     window.addEventListener('wheel', (e) => {
-      if (!me.joined || !me.alive || isTyping()) return;
+      if (!me.joined || !me.alive || isTyping() || shopModal.classList.contains('open')) return;
       if (e.target.closest('#chat-messages')) return;
       e.preventDefault();
-      const step = Math.sign(e.deltaY) * 0.14;
-      setCrouchRatio(me.targetCrouchRatio + step);
+      setCrouchRatio(me.targetCrouchRatio + Math.sign(e.deltaY) * 0.14);
     }, { passive: false });
 
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === renderer.domElement;
-      if (!locked && me.joined && !isTyping() && !msgEl.textContent.startsWith('حذف شدی!')) {
-        msgEl.textContent = 'ماوس آزاد شد (ESC) • روی صفحه کلیک کن تا قفل شود';
-      } else if (locked && me.joined && !getNearestWallSwitch()) {
-        msgEl.textContent = 'Shift+WASD دویدن • اسکرول نشستن • کلیک پرتاب • ESC خروج • E توپ • F چراغ';
+      if (!locked && me.joined && !isTyping() && !shopModal.classList.contains('open') && !msgEl.textContent.startsWith('حذف شدی!')) {
+        msgEl.textContent = 'ماوس آزاد شد (ESC) • B بازار • R ریلود • کلیک برای قفل ماوس';
+      } else if (locked && me.joined) {
+        msgEl.textContent = '1-6 سلاح • B بازار • R ریلود • Shift+WASD دویدن • اسکرول نشستن • F چراغ';
       }
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== renderer.domElement || !me.alive || isTyping()) return;
+      if (document.pointerLockElement !== renderer.domElement || !me.alive || isTyping() || shopModal.classList.contains('open')) return;
       const sens = sensitivities[state.sensIndex];
       me.yaw -= e.movementX * sens;
       me.pitch -= e.movementY * sens;
       me.pitch = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, me.pitch));
     });
 
-    function throwBall() {
-      if (!me.alive || me.ammo <= 0 || !me.id || isTyping()) return;
-      me.lastThrowAt = performance.now();
+    function fireActiveWeapon() {
+      if (!me.alive || !me.id || isTyping() || shopModal.classList.contains('open')) return;
+      const now = performance.now();
+      if (now - me.lastThrowAt < 90) return;
+
+      const w = getWeaponById(econ.activeWeapon);
+      if (!w) {
+        msgEl.textContent = 'کنار بازار (B) برو و یک سلاح بخر!';
+        return;
+      }
+
+      if (w.kind === 'gun') {
+        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+        if (econ.reloadingUntil > Date.now() || st.mag <= 0) return;
+      }
+
+      me.lastThrowAt = now;
       triggerFirstPersonSwing();
+
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
-      const speed = 18;
+      const speed = w.speed || 18;
+      const vyBoost = w.kind === 'ball' ? 2.2 : 0.4;
+
       socket.emit('throwBall', {
         x: me.x + dir.x * 0.75,
         y: me.eyeHeight + dir.y * 0.3,
         z: me.z + dir.z * 0.75,
         vx: dir.x * speed,
-        vy: dir.y * speed + 2.2,
+        vy: dir.y * speed + vyBoost,
         vz: dir.z * speed
       });
     }
 
     window.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !me.joined || isTyping()) return;
-      if (e.target.closest('button, input, form, #name-modal, #chat-box')) return;
+      if (e.button !== 0 || !me.joined || isTyping() || shopModal.classList.contains('open')) return;
+      if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal')) return;
 
       if (document.pointerLockElement !== renderer.domElement) {
         renderer.domElement.requestPointerLock?.();
         return;
       }
-
-      throwBall();
+      fireActiveWeapon();
     });
 
     const stickEl = document.getElementById('stick');
@@ -1491,18 +1708,15 @@
     const moveVec = { x: 0, z: 0 };
 
     stickEl.addEventListener('touchstart', (e) => {
-      const t = e.changedTouches[0];
-      stickTouchId = t.identifier;
+      stickTouchId = e.changedTouches[0].identifier;
     }, { passive: true });
 
     stickEl.addEventListener('touchmove', (e) => {
       for (const t of e.changedTouches) {
         if (t.identifier === stickTouchId) {
           const rect = stickEl.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          const dx = Math.max(-45, Math.min(45, t.clientX - cx));
-          const dy = Math.max(-45, Math.min(45, t.clientY - cy));
+          const dx = Math.max(-45, Math.min(45, t.clientX - (rect.left + rect.width / 2)));
+          const dy = Math.max(-45, Math.min(45, t.clientY - (rect.top + rect.height / 2)));
           moveVec.x = dx / 45;
           moveVec.z = dy / 45;
         }
@@ -1549,7 +1763,7 @@
 
     fireBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      throwBall();
+      fireActiveWeapon();
     });
 
     crouchBtn.addEventListener('touchstart', (e) => {
@@ -1559,13 +1773,36 @@
 
     pickupBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      pickupNearestBall();
+      openShop();
     });
 
     const socket = io();
 
-    socket.on('lightsState', (isOn) => {
-      applyRoomLights(isOn);
+    socket.on('lightsState', (isOn) => applyRoomLights(isOn));
+
+    socket.on('economyUpdate', (data) => {
+      if (!data) return;
+      econ.coins = data.coins ?? econ.coins;
+      econ.activeWeapon = data.activeWeapon ?? null;
+      econ.ownedWeapons = data.ownedWeapons || econ.ownedWeapons;
+      econ.ammoState = data.ammoState || econ.ammoState;
+      econ.reloadingUntil = data.reloadingUntil || 0;
+      updateEconomyHud();
+    });
+
+    socket.on('shopResult', (res) => {
+      if (res?.message) {
+        msgEl.textContent = res.message;
+      }
+    });
+
+    socket.on('playerReload', ({ playerId, durationMs }) => {
+      if (playerId === me.id) {
+        econ.reloadingUntil = Date.now() + (durationMs || 900);
+        updateEconomyHud();
+      } else {
+        triggerOtherPlayerReload(playerId);
+      }
     });
 
     socket.on('playerThrow', (payload) => {
@@ -1573,6 +1810,18 @@
       if (throwerId && throwerId !== me.id) {
         triggerOtherPlayerSwing(throwerId);
       }
+    });
+
+    socket.on('playerKill', ({ killerId, killerName, victimName }) => {
+      if (killerId === me.id) {
+        state.kills += 1;
+        killsEl.textContent = state.kills;
+        saveLocal();
+      }
+      appendChatLine({
+        system: true,
+        text: `${killerName} بازیکن «${victimName}» را حذف کرد.`
+      });
     });
 
     nameCard.addEventListener('submit', (e) => {
@@ -1591,25 +1840,34 @@
       e.preventDefault();
       const text = chatInput.value.trim();
       if (text && me.joined) {
-        socket.emit('chatMessage', {
-          text,
-          replyTo: activeReply
-        });
+        socket.emit('chatMessage', { text, replyTo: activeReply });
       }
       setReplyTarget(null);
       chatInput.value = '';
       chatInput.blur();
     });
 
-    socket.on('chatMessage', (data) => {
-      appendChatLine(data);
-    });
+    socket.on('chatMessage', (data) => appendChatLine(data));
 
     socket.on('initState', (data) => {
       me.id = data.id;
-      if (typeof data.lightsOn === 'boolean') {
-        applyRoomLights(data.lightsOn);
+      if (typeof data.lightsOn === 'boolean') applyRoomLights(data.lightsOn);
+      if (data.shopZone) {
+        shopZone = data.shopZone;
+        buildShopBooth();
       }
+      if (Array.isArray(data.weaponsCatalog)) {
+        weaponsCatalog = data.weaponsCatalog;
+      }
+      if (data.economy) {
+        econ.coins = data.economy.coins ?? 10;
+        econ.activeWeapon = data.economy.activeWeapon ?? null;
+        econ.ownedWeapons = data.economy.ownedWeapons || {};
+        econ.ammoState = data.economy.ammoState || {};
+        econ.reloadingUntil = data.economy.reloadingUntil || 0;
+        updateEconomyHud();
+      }
+
       buildBunkers(data.bunkers || []);
       const selfData = data.players?.[me.id];
       if (selfData) {
@@ -1623,9 +1881,7 @@
         me.targetCrouchRatio = initRatio;
         me.eyeHeight = EYE_STAND + (EYE_CROUCH - EYE_STAND) * initRatio;
         me.hp = selfData.hp ?? 100;
-        me.ammo = selfData.ammo ?? 5;
         hpEl.textContent = me.hp;
-        ammoEl.textContent = me.ammo;
         syncCrouchHud();
       }
       updateBallMeshes(data.balls || []);
@@ -1635,9 +1891,7 @@
     });
 
     socket.on('bunkersUpdate', (list) => {
-      for (const b of list || []) {
-        b.rotY = yawFacingCenter(b.x, b.z);
-      }
+      for (const b of list || []) b.rotY = yawFacingCenter(b.x, b.z);
       bunkers = list || [];
       for (const b of bunkers) {
         const group = bunkerMeshes.get(b.id);
@@ -1649,17 +1903,13 @@
       updateBunkerTrimColors();
     });
 
-    socket.on('ammoUpdate', (ammo) => {
-      me.ammo = ammo;
-      ammoEl.textContent = ammo;
-    });
-
     socket.on('playerHit', ({ targetId, hp }) => {
       if (targetId === me.id) {
         me.hp = hp;
         hpEl.textContent = hp;
         if (hp <= 0) {
           me.alive = false;
+          closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
         }
       }
@@ -1674,11 +1924,10 @@
         me.targetCrouchRatio = 0;
         me.eyeHeight = EYE_STAND;
         me.hp = p.hp ?? 100;
-        me.ammo = p.ammo ?? 5;
         me.alive = true;
         hpEl.textContent = me.hp;
-        ammoEl.textContent = me.ammo;
         syncCrouchHud();
+        updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
       }
     });
@@ -1701,23 +1950,21 @@
 
       for (const p of sync.players || []) {
         if (p.id === me.id) continue;
-
         activeIds.add(p.id);
         let mesh = otherMeshes.get(p.id);
         if (!mesh) {
           mesh = createOtherPlayerMesh(p.color);
           otherMeshes.set(p.id, mesh);
         }
-
         const prevTarget = otherTargets.get(p.id);
-        const threwNow = Boolean(p.threw || p.isThrowing || p.swinging);
         otherTargets.set(p.id, {
           x: p.x,
           z: p.z,
           yaw: p.yaw || 0,
           crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0,
-          ammo: p.ammo ?? 0,
-          pendingSwing: threwNow || Boolean(prevTarget?.pendingSwing)
+          activeWeapon: p.activeWeapon || null,
+          reloading: Boolean(p.reloading),
+          pendingSwing: Boolean(p.threw) || Boolean(prevTarget?.pendingSwing)
         });
       }
 
@@ -1740,7 +1987,7 @@
 
       let moveSpeedRatio = 0;
 
-      if (me.alive && me.joined && !isTyping()) {
+      if (me.alive && me.joined && !isTyping() && !shopModal.classList.contains('open')) {
         let forward = moveVec.z;
         let strafe = moveVec.x;
 
@@ -1780,10 +2027,11 @@
         me.z = resolvedAll.z;
 
         const nearSwitch = getNearestWallSwitch();
-        if (nearSwitch && !msgEl.dataset.override) {
+        const nearShop = Math.hypot(me.x - shopZone.x, me.z - shopZone.z) <= shopZone.radius;
+        if (nearShop) {
+          msgEl.textContent = 'داخل محدوده بازار کوچک هستی! B را بزن تا سلاح یا تیر بخری';
+        } else if (nearSwitch) {
           msgEl.textContent = `کنار کلید دیواری! F را بزن تا چراغ برای همه ${lightsOn ? 'خاموش' : 'روشن'} شود`;
-        } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید دیواری!')) {
-          msgEl.textContent = 'Shift+WASD دویدن • اسکرول نشستن • کلیک پرتاب • ESC خروج • E توپ • F چراغ';
         }
 
         const smooth = Math.min(1, dt * 15);
@@ -1805,16 +2053,12 @@
         }
       }
 
-      updateBunkerTrimColors();
+      if (econ.reloadingUntil > 0 && Date.now() >= econ.reloadingUntil) {
+        updateEconomyHud();
+      }
 
-      updateFirstPersonHand(
-        dt,
-        moveSpeedRatio,
-        me.crouchRatio,
-        me.ammo > 0,
-        me.alive,
-        me.joined
-      );
+      updateBunkerTrimColors();
+      updateFirstPersonHand(dt, moveSpeedRatio, me.crouchRatio, me.alive, me.joined);
 
       for (const [id, target] of otherTargets.entries()) {
         const mesh = otherMeshes.get(id);
