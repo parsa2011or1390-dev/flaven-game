@@ -776,6 +776,13 @@
     };
     const BLUE_TRIM_COLOR = 0x3b82f6;
 
+    // زاویه رو به مرکز زمین (0, 0) برای محور -Z محلی پناهگاه
+    function yawFacingCenter(x, z) {
+      const toCenterX = -x;
+      const toCenterZ = -z;
+      return Math.atan2(-toCenterX, -toCenterZ);
+    }
+
     let bunkers = [];
     const bunkerMeshes = new Map();
     const bunkerBottomMats = new Map();
@@ -820,14 +827,18 @@
       const seamGeo = new THREE.BoxGeometry(0.03, BUNKER_WALL_HEIGHT - 0.18, WALL_THICKNESS + 0.02);
 
       for (const b of bunkers) {
+        const faceYaw = yawFacingCenter(b.x, b.z);
+        b.rotY = faceYaw;
+
         const group = new THREE.Group();
         group.position.set(b.x, 0, b.z);
-        group.rotation.y = b.rotY;
+        group.rotation.y = faceYaw;
 
         const accentHex = BUNKER_ACCENT_COLORS[b.id] || 0x3b82f6;
         const bottomMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.55 });
         bunkerBottomMats.set(b.id, bottomMat);
 
+        // دیواره جلو در z = -BUNKER_HALF_SIZE که به سمت مرکز زمین (0, 0) می‌چرخد
         const frontWall = new THREE.Mesh(frontGeo, bodyMat);
         frontWall.position.set(0, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
         group.add(frontWall);
@@ -1290,7 +1301,17 @@
     });
 
     socket.on('bunkersUpdate', (list) => {
+      for (const b of list || []) {
+        b.rotY = yawFacingCenter(b.x, b.z);
+      }
       bunkers = list || [];
+      for (const b of bunkers) {
+        const group = bunkerMeshes.get(b.id);
+        if (group) {
+          group.position.set(b.x, 0, b.z);
+          group.rotation.y = b.rotY;
+        }
+      }
       applyBunkerColors();
     });
 
