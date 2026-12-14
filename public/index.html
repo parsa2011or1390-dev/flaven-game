@@ -386,8 +386,8 @@
     });
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x161c28);
-    scene.fog = new THREE.Fog(0x161c28, 22, 55);
+    scene.background = new THREE.Color(0x1b2432);
+    scene.fog = new THREE.Fog(0x1b2432, 24, 52);
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
     camera.rotation.order = 'YXZ';
@@ -397,22 +397,74 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1f2937, 1.1);
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.15);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-    dirLight.position.set(12, 20, 10);
+    const dirLight = new THREE.DirectionalLight(0xe2e8f0, 0.85);
+    dirLight.position.set(10, 18, 12);
     scene.add(dirLight);
 
+    // کف اتاق با گرید ظریف و مات
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshStandardMaterial({ color: 0x263042, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ color: 0x2a3648, roughness: 0.88, metalness: 0.05 })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(40, 40, 0x3b4963, 0x1e2636);
+    const grid = new THREE.GridHelper(40, 40, 0x3f5069, 0x232d3d);
+    grid.position.y = 0.01;
     scene.add(grid);
+
+    // دیوارهای محیطی کم‌جزئیات دور اتاق برای حس یکپارچه بدون حواس‌پرتی
+    function buildRoomWalls() {
+      const roomGroup = new THREE.Group();
+      const wallHeight = 5.2;
+      const wallThick = 0.5;
+      const span = 20.25;
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x222c3c, roughness: 0.92, metalness: 0.05 });
+      const dadoMat = new THREE.MeshStandardMaterial({ color: 0x2f3c50, roughness: 0.85, metalness: 0.08 });
+
+      const nsGeo = new THREE.BoxGeometry(span * 2 + wallThick, wallHeight, wallThick);
+      const ewGeo = new THREE.BoxGeometry(wallThick, wallHeight, span * 2);
+      const dadoNsGeo = new THREE.BoxGeometry(span * 2, 0.95, 0.12);
+      const dadoEwGeo = new THREE.BoxGeometry(0.12, 0.95, span * 2);
+
+      const north = new THREE.Mesh(nsGeo, wallMat);
+      north.position.set(0, wallHeight / 2, -span);
+      roomGroup.add(north);
+
+      const south = new THREE.Mesh(nsGeo, wallMat);
+      south.position.set(0, wallHeight / 2, span);
+      roomGroup.add(south);
+
+      const east = new THREE.Mesh(ewGeo, wallMat);
+      east.position.set(span, wallHeight / 2, 0);
+      roomGroup.add(east);
+
+      const west = new THREE.Mesh(ewGeo, wallMat);
+      west.position.set(-span, wallHeight / 2, 0);
+      roomGroup.add(west);
+
+      const dadoN = new THREE.Mesh(dadoNsGeo, dadoMat);
+      dadoN.position.set(0, 0.475, -span + 0.25);
+      roomGroup.add(dadoN);
+
+      const dadoS = new THREE.Mesh(dadoNsGeo, dadoMat);
+      dadoS.position.set(0, 0.475, span - 0.25);
+      roomGroup.add(dadoS);
+
+      const dadoE = new THREE.Mesh(dadoEwGeo, dadoMat);
+      dadoE.position.set(span - 0.25, 0.475, 0);
+      roomGroup.add(dadoE);
+
+      const dadoW = new THREE.Mesh(dadoEwGeo, dadoMat);
+      dadoW.position.set(-span + 0.25, 0.475, 0);
+      roomGroup.add(dadoW);
+
+      scene.add(roomGroup);
+    }
+    buildRoomWalls();
 
     const BUNKER_WALL_HEIGHT = 1.15;
     const BUNKER_HALF_SIZE = 1.6;
@@ -423,6 +475,23 @@
 
     let bunkers = [];
     const bunkerMeshes = new Map();
+    const bunkerTrimMats = new Map();
+    const playerColors = new Map();
+
+    function applyBunkerOwnershipColors() {
+      const neutralColor = new THREE.Color(0x94a3b8);
+      for (const b of bunkers) {
+        const mat = bunkerTrimMats.get(b.id);
+        if (!mat) continue;
+        if (b.owner && b.owner === me.id) {
+          mat.color.setHex(0x38bdf8);
+        } else if (b.owner && playerColors.has(b.owner)) {
+          mat.color.set(playerColors.get(b.owner));
+        } else {
+          mat.color.copy(neutralColor);
+        }
+      }
+    }
 
     function buildBunkers(bunkerList) {
       bunkers = bunkerList;
@@ -430,31 +499,67 @@
         scene.remove(group);
       }
       bunkerMeshes.clear();
+      bunkerTrimMats.clear();
 
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, metalness: 0.1 });
+      const capMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78 });
+
       const frontGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS, BUNKER_WALL_HEIGHT, WALL_THICKNESS);
       const sideGeo = new THREE.BoxGeometry(WALL_THICKNESS, BUNKER_WALL_HEIGHT, BUNKER_HALF_SIZE * 2);
+      const frontCapGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.04, 0.08, WALL_THICKNESS + 0.04);
+      const sideCapGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.04, 0.08, BUNKER_HALF_SIZE * 2 + 0.04);
+      const frontTrimGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2 + WALL_THICKNESS + 0.02, 0.12, WALL_THICKNESS + 0.02);
+      const sideTrimGeo = new THREE.BoxGeometry(WALL_THICKNESS + 0.02, 0.12, BUNKER_HALF_SIZE * 2 + 0.02);
 
       for (const b of bunkers) {
         const group = new THREE.Group();
         group.position.set(b.x, 0, b.z);
         group.rotation.y = b.rotY;
 
-        const frontWall = new THREE.Mesh(frontGeo, wallMat);
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5 });
+        bunkerTrimMats.set(b.id, trimMat);
+
+        const frontWall = new THREE.Mesh(frontGeo, bodyMat);
         frontWall.position.set(0, BUNKER_WALL_HEIGHT / 2, -BUNKER_HALF_SIZE);
         group.add(frontWall);
 
-        const leftWall = new THREE.Mesh(sideGeo, wallMat);
+        const leftWall = new THREE.Mesh(sideGeo, bodyMat);
         leftWall.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(leftWall);
 
-        const rightWall = new THREE.Mesh(sideGeo, wallMat);
+        const rightWall = new THREE.Mesh(sideGeo, bodyMat);
         rightWall.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT / 2, 0);
         group.add(rightWall);
+
+        const frontCap = new THREE.Mesh(frontCapGeo, capMat);
+        frontCap.position.set(0, BUNKER_WALL_HEIGHT + 0.02, -BUNKER_HALF_SIZE);
+        group.add(frontCap);
+
+        const leftCap = new THREE.Mesh(sideCapGeo, capMat);
+        leftCap.position.set(-BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
+        group.add(leftCap);
+
+        const rightCap = new THREE.Mesh(sideCapGeo, capMat);
+        rightCap.position.set(BUNKER_HALF_SIZE, BUNKER_WALL_HEIGHT + 0.02, 0);
+        group.add(rightCap);
+
+        const frontTrim = new THREE.Mesh(frontTrimGeo, trimMat);
+        frontTrim.position.set(0, 0.14, -BUNKER_HALF_SIZE);
+        group.add(frontTrim);
+
+        const leftTrim = new THREE.Mesh(sideTrimGeo, trimMat);
+        leftTrim.position.set(-BUNKER_HALF_SIZE, 0.14, 0);
+        group.add(leftTrim);
+
+        const rightTrim = new THREE.Mesh(sideTrimGeo, trimMat);
+        rightTrim.position.set(BUNKER_HALF_SIZE, 0.14, 0);
+        group.add(rightTrim);
 
         scene.add(group);
         bunkerMeshes.set(b.id, group);
       }
+
+      applyBunkerOwnershipColors();
     }
 
     function toLocal(x, z, bunker) {
@@ -523,14 +628,34 @@
     const otherTargets = new Map();
     const ballMeshes = new Map();
 
+    const ringGeo = new THREE.RingGeometry(0.32, 0.44, 24);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide
+    });
+
     function createOtherPlayerMesh(colorStr) {
       const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: colorStr || 0x38bdf8, roughness: 0.55 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+
       const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.35, 0.9, 4, 10),
-        new THREE.MeshStandardMaterial({ color: colorStr || 0x38bdf8 })
+        new THREE.CapsuleGeometry(0.35, 0.85, 4, 10),
+        bodyMat
       );
-      body.position.y = 0.8;
+      body.position.y = 0.78;
       group.add(body);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 12, 12),
+        headMat
+      );
+      head.position.y = 1.48;
+      group.add(head);
+
       scene.add(group);
       return group;
     }
@@ -539,20 +664,26 @@
       const seen = new Set();
       for (const b of ballList) {
         seen.add(b.id);
-        let mesh = ballMeshes.get(b.id);
-        if (!mesh) {
-          mesh = new THREE.Mesh(
+        let entry = ballMeshes.get(b.id);
+        if (!entry) {
+          const sphere = new THREE.Mesh(
             new THREE.SphereGeometry(0.22, 12, 12),
-            new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38 })
           );
-          scene.add(mesh);
-          ballMeshes.set(b.id, mesh);
+          const ring = new THREE.Mesh(ringGeo, ringMat);
+          ring.position.y = 0.02;
+          scene.add(sphere);
+          scene.add(ring);
+          entry = { sphere, ring };
+          ballMeshes.set(b.id, entry);
         }
-        mesh.position.set(b.x, b.y, b.z);
+        entry.sphere.position.set(b.x, b.y, b.z);
+        entry.ring.position.set(b.x, 0.02, b.z);
       }
-      for (const [id, mesh] of ballMeshes.entries()) {
+      for (const [id, entry] of ballMeshes.entries()) {
         if (!seen.has(id)) {
-          scene.remove(mesh);
+          scene.remove(entry.sphere);
+          scene.remove(entry.ring);
           ballMeshes.delete(id);
         }
       }
@@ -567,9 +698,10 @@
       let closestId = null;
       let closestDist = PICKUP_MAX_DIST;
 
-      for (const [id, mesh] of ballMeshes.entries()) {
-        const horizDist = Math.hypot(mesh.position.x - me.x, mesh.position.z - me.z);
-        if (horizDist <= closestDist && mesh.position.y <= 1.25) {
+      for (const [id, entry] of ballMeshes.entries()) {
+        const pos = entry.sphere.position;
+        const horizDist = Math.hypot(pos.x - me.x, pos.z - me.z);
+        if (horizDist <= closestDist && pos.y <= 1.25) {
           closestDist = horizDist;
           closestId = id;
         }
@@ -801,6 +933,12 @@
 
     socket.on('initState', (data) => {
       me.id = data.id;
+      playerColors.clear();
+      if (data.players) {
+        for (const p of Object.values(data.players)) {
+          if (p.color) playerColors.set(p.id, p.color);
+        }
+      }
       buildBunkers(data.bunkers || []);
       const selfData = data.players?.[me.id];
       if (selfData) {
@@ -822,6 +960,7 @@
 
     socket.on('bunkersUpdate', (list) => {
       bunkers = list || [];
+      applyBunkerOwnershipColors();
     });
 
     socket.on('ammoUpdate', (ammo) => {
@@ -857,6 +996,7 @@
     });
 
     socket.on('playerLeft', (id) => {
+      playerColors.delete(id);
       const mesh = otherMeshes.get(id);
       if (mesh) {
         scene.remove(mesh);
@@ -870,6 +1010,7 @@
       const activeIds = new Set();
 
       for (const p of sync.players || []) {
+        if (p.color) playerColors.set(p.id, p.color);
         if (p.id === me.id) continue;
 
         activeIds.add(p.id);
@@ -880,6 +1021,8 @@
         }
         otherTargets.set(p.id, { x: p.x, z: p.z, yaw: p.yaw || 0 });
       }
+
+      applyBunkerOwnershipColors();
 
       for (const [id, mesh] of otherMeshes.entries()) {
         if (!activeIds.has(id)) {
