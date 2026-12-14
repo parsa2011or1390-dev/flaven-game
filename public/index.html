@@ -436,6 +436,7 @@
     let fixtureOnMat = null;
     let fixtureOffMat = null;
     const switchRockers = [];
+    let lastSwitchToggleAt = 0;
 
     // کلیدهای چراغ روی دیوار شمالی، شرقی و غربی
     const WALL_SWITCHES = [
@@ -459,10 +460,11 @@
           rocker.rotation.x = -0.22;
         }
       } else {
-        scene.background.setHex(0x0c1118);
-        scene.fog.color.setHex(0x0c1118);
-        hemiLight.intensity = 0.24;
-        dirLight.intensity = 0.14;
+        // رنگ سرمه‌ای/آبی‌خاکستریِ ملایم به جای سیاه آزاردهنده
+        scene.background.setHex(0x16202e);
+        scene.fog.color.setHex(0x16202e);
+        hemiLight.intensity = 0.42;
+        dirLight.intensity = 0.26;
         if (ceilingMeshRef && ceilingOffMat) ceilingMeshRef.material = ceilingOffMat;
         for (const mesh of glowingFixtureMeshes) {
           if (fixtureOffMat) mesh.material = fixtureOffMat;
@@ -487,7 +489,10 @@
     }
 
     function requestToggleRoomLights() {
+      const now = performance.now();
+      if (now - lastSwitchToggleAt < 180) return;
       if (!getNearestWallSwitch()) return;
+      lastSwitchToggleAt = now;
       const nextState = !lightsOn;
       applyRoomLights(nextState);
       socket.emit('toggleLights', nextState);
@@ -559,18 +564,18 @@
       return tex;
     }
 
-    // سقف شطرنجیِ دقیق با اندازه کاشی 2.25 متر در جهان (40.5 / 18 = 2.25)
+    // سقف شطرنجی با رنگ ملایم سرمه‌ای‌خاکستری در حالت خاموش (نه سیاه)
     function createReferenceCeilingTexture(lit) {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
       canvas.height = 512;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = lit ? '#4b5c73' : '#1e2736';
+      ctx.fillStyle = lit ? '#4b5c73' : '#263447';
       ctx.fillRect(0, 0, 512, 512);
 
       const gridSize = 64;
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.strokeStyle = lit ? 'rgba(15, 23, 42, 0.45)' : 'rgba(148, 163, 184, 0.16)';
       ctx.lineWidth = 2;
       for (let i = 0; i <= 512; i += gridSize) {
         ctx.beginPath();
@@ -637,8 +642,8 @@
 
       ceilingOffMat = new THREE.MeshStandardMaterial({
         map: createReferenceCeilingTexture(false),
-        roughness: 0.92,
-        metalness: 0.02
+        roughness: 0.88,
+        metalness: 0.04
       });
 
       fixtureOnMat = new THREE.MeshStandardMaterial({
@@ -649,7 +654,7 @@
       });
 
       fixtureOffMat = new THREE.MeshStandardMaterial({
-        color: 0x334155,
+        color: 0x3b4d63,
         emissive: new THREE.Color(0x000000),
         emissiveIntensity: 0,
         roughness: 0.85
@@ -719,7 +724,6 @@
       ceilingMeshRef.position.set(0, totalHeight, 0);
       roomGroup.add(ceilingMeshRef);
 
-      // چراغ‌های سقفی کاملاً منظم روی شبکه 3x3 با فاصله 6.75 متر و زیر سطح سقف
       glowingFixtureMeshes.length = 0;
       const lampGeo = new THREE.BoxGeometry(1.9, 0.04, 1.9);
       const gridCoords = [-6.75, 0, 6.75];
@@ -732,7 +736,6 @@
         }
       }
 
-      // کلیدهای خاموش/روشن چراغ کنار دیوارها
       switchRockers.length = 0;
       const plateGeo = new THREE.BoxGeometry(0.24, 0.34, 0.04);
       const plateMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
@@ -1334,6 +1337,9 @@
     });
 
     socket.on('worldSync', (sync) => {
+      if (typeof sync.lightsOn === 'boolean' && sync.lightsOn !== lightsOn) {
+        applyRoomLights(sync.lightsOn);
+      }
       updateBallMeshes(sync.balls || []);
       const activeIds = new Set();
 
