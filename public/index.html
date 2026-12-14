@@ -523,7 +523,12 @@
       alive: true,
       joined: false,
       lastThrowAt: 0,
-      lastPickupAt: 0
+      lastPickupAt: 0,
+      knockVx: 0,
+      knockVz: 0,
+      cameraShakeTime: 0,
+      cameraShakeDuration: 0.34,
+      cameraRollDir: 1
     };
 
     const keys = new Set();
@@ -1620,7 +1625,63 @@
       return tex;
     }
 
-    function createOtherPlayerMesh(colorStr) {
+    function createNameHealthPlate(nameStr, hpVal) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: true,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.4), mat);
+      mesh.position.set(0, 2.02, 0);
+
+      function redraw(nextName, nextHp) {
+        const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(14, 6, 292, 84, 14);
+        ctx.fill();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 28px Tahoma, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(nextName || 'بازیکن'), 160, 32);
+
+        const barX = 42;
+        const barY = 56;
+        const barW = 236;
+        const barH = 18;
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+        ctx.beginPath();
+        ctx.roundRect(barX, barY, barW, barH, 8);
+        ctx.fill();
+
+        const ratio = clampedHp / 100;
+        if (ratio > 0) {
+          ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
+          ctx.beginPath();
+          ctx.roundRect(barX + 2, barY + 2, Math.max(4, (barW - 4) * ratio), barH - 4, 6);
+          ctx.fill();
+        }
+
+        tex.needsUpdate = true;
+      }
+
+      redraw(nameStr, hpVal);
+      return { mesh, redraw };
+    }
+
+    function createOtherPlayerMesh(colorStr, nameStr, hpVal) {
       const group = new THREE.Group();
       const bodyRoot = new THREE.Group();
       group.add(bodyRoot);
@@ -1629,6 +1690,7 @@
       const pantsColor = shirtColor.clone().multiplyScalar(0.55);
       const skinHex = 0xf1c29b;
       const hairHex = 0x27272a;
+      const hurtHex = 0xff3b3b;
 
       const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.65 });
       const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.72 });
@@ -1679,7 +1741,6 @@
       rightArmPivot.position.set(-0.37, legHeight + torsoHeight - 0.06, 0);
       const rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), skinMat);
       rightArmMesh.position.y = -0.25;
-      rightArmPivot.add(rightArmMesh);
 
       const heldItemMount = new THREE.Group();
       heldItemMount.position.set(0, -0.52, -0.14);
@@ -1697,7 +1758,13 @@
       );
       heldItemMount.add(heldGunMesh);
 
+      rightArmPivot.add(rightArmMesh);
       bodyRoot.add(rightArmPivot);
+
+      const namePlate = createNameHealthPlate(nameStr, hpVal);
+      group.add(namePlate.mesh);
+
+      const flashableMats = [shirtMat, pantsMat, skinMat, sideHeadMat, topHeadMat];
 
       group.userData = {
         bodyRoot,
@@ -1708,6 +1775,16 @@
         rightLegPivot,
         heldBallMesh,
         heldGunMesh,
+        namePlate,
+        lastName: nameStr || '',
+        lastHp: hpVal ?? 100,
+        hurtFlashTimer: 0,
+        flashableMats,
+        baseShirtHex: shirtColor.getHex(),
+        basePantsHex: pantsColor.getHex(),
+        skinHex,
+        hairHex,
+        hurtHex,
         walkPhase: Math.random() * Math.PI * 2,
         crouchRatio: 0,
         swingProgress: 0,
@@ -1716,6 +1793,22 @@
 
       scene.add(group);
       return group;
+    }
+
+    function setOtherCharacterHurtTint(ud, isHurt) {
+      if (isHurt) {
+        ud.flashableMats[0].color.setHex(ud.hurtHex);
+        ud.flashableMats[1].color.setHex(ud.hurtHex);
+        ud.flashableMats[2].color.setHex(ud.hurtHex);
+        ud.flashableMats[3].color.setHex(ud.hurtHex);
+        ud.flashableMats[4].color.setHex(ud.hurtHex);
+      } else {
+        ud.flashableMats[0].color.setHex(ud.baseShirtHex);
+        ud.flashableMats[1].color.setHex(ud.basePantsHex);
+        ud.flashableMats[2].color.setHex(ud.skinHex);
+        ud.flashableMats[3].color.setHex(ud.skinHex);
+        ud.flashableMats[4].color.setHex(ud.hairHex);
+      }
     }
 
     function updateOtherCharacterPose(mesh, target, dt) {
@@ -1729,6 +1822,25 @@
       if (target.reloading && ud.reloadProgress === 0) {
         ud.reloadProgress = 0.001;
       }
+      if (target.hurtFlash) {
+        ud.hurtFlashTimer = Math.max(ud.hurtFlashTimer, 0.18);
+        target.hurtFlash = false;
+      }
+
+      if (ud.hurtFlashTimer > 0) {
+        ud.hurtFlashTimer = Math.max(0, ud.hurtFlashTimer - dt);
+        setOtherCharacterHurtTint(ud, true);
+      } else {
+        setOtherCharacterHurtTint(ud, false);
+      }
+
+      const nextName = target.name || 'بازیکن';
+      const nextHp = target.hp ?? 100;
+      if (nextName !== ud.lastName || nextHp !== ud.lastHp) {
+        ud.lastName = nextName;
+        ud.lastHp = nextHp;
+        ud.namePlate.redraw(nextName, nextHp);
+      }
 
       const dx = target.x - mesh.position.x;
       const dz = target.z - mesh.position.z;
@@ -1741,7 +1853,10 @@
 
       const nextCrouch = ud.crouchRatio + ((target.crouchRatio ?? 0) - ud.crouchRatio) * lerpRate;
       ud.crouchRatio = nextCrouch;
-      ud.bodyRoot.scale.set(1, 1 - nextCrouch * 0.42, 1);
+      const bodyScaleY = 1 - nextCrouch * 0.42;
+      ud.bodyRoot.scale.set(1, bodyScaleY, 1);
+      ud.namePlate.mesh.position.y = 1.98 * bodyScaleY + 0.12;
+      ud.namePlate.mesh.quaternion.copy(camera.quaternion);
 
       if (moveFactor > 0.04) {
         ud.walkPhase += dt * (7 + moveFactor * 6);
@@ -2459,15 +2574,42 @@
       updateBunkerTrimColors();
     });
 
-    socket.on('playerHit', ({ targetId, hp }) => {
+    socket.on('playerHit', ({ targetId, hp, knockback }) => {
       if (targetId === me.id) {
         me.hp = hp;
         hpEl.textContent = hp;
+
+        if (knockback) {
+          me.knockVx += (knockback.x || 0) * 9.5;
+          me.knockVz += (knockback.z || 0) * 9.5;
+        }
+        me.cameraShakeDuration = 0.34;
+        me.cameraShakeTime = me.cameraShakeDuration;
+        me.cameraRollDir = Math.random() < 0.5 ? -1 : 1;
+
         if (hp <= 0) {
           me.alive = false;
           triggerHold.active = false;
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
+        }
+      } else {
+        const target = otherTargets.get(targetId);
+        if (target) {
+          target.hp = hp;
+          target.hurtFlash = true;
+          if (knockback) {
+            target.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, target.x + (knockback.x || 0) * 0.55));
+            target.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, target.z + (knockback.z || 0) * 0.55));
+          }
+        }
+        const mesh = otherMeshes.get(targetId);
+        if (mesh && mesh.userData) {
+          mesh.userData.hurtFlashTimer = 0.18;
+          if (knockback) {
+            mesh.position.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, mesh.position.x + (knockback.x || 0) * 0.32));
+            mesh.position.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, mesh.position.z + (knockback.z || 0) * 0.32));
+          }
         }
       }
     });
@@ -2482,6 +2624,8 @@
         me.eyeHeight = EYE_STAND;
         me.hp = p.hp ?? 100;
         me.alive = true;
+        me.knockVx = 0;
+        me.knockVz = 0;
         hpEl.textContent = me.hp;
         syncCrouchHud();
         updateEconomyHud();
@@ -2511,11 +2655,13 @@
         activeIds.add(p.id);
         let mesh = otherMeshes.get(p.id);
         if (!mesh) {
-          mesh = createOtherPlayerMesh(p.color);
+          mesh = createOtherPlayerMesh(p.color, p.name, p.hp);
           otherMeshes.set(p.id, mesh);
         }
         const prevTarget = otherTargets.get(p.id);
         otherTargets.set(p.id, {
+          name: p.name,
+          hp: p.hp ?? 100,
           x: p.x,
           z: p.z,
           yaw: p.yaw || 0,
@@ -2523,6 +2669,7 @@
           activeWeapon: p.activeWeapon || null,
           hasItemInHand: p.hasItemInHand !== false,
           reloading: Boolean(p.reloading),
+          hurtFlash: Boolean(p.hurtFlash) || Boolean(prevTarget?.hurtFlash),
           pendingSwing: Boolean(p.threw) || Boolean(prevTarget?.pendingSwing)
         });
       }
@@ -2581,8 +2728,12 @@
         const sinY = Math.sin(me.yaw);
         const cosY = Math.cos(me.yaw);
 
-        const vx = (-sinY * forward + cosY * strafe) * speed;
-        const vz = (-cosY * forward - sinY * strafe) * speed;
+        const vx = (-sinY * forward + cosY * strafe) * speed + me.knockVx;
+        const vz = (-cosY * forward - sinY * strafe) * speed + me.knockVz;
+
+        const kbDecay = Math.max(0, 1 - 11 * dt);
+        me.knockVx *= kbDecay;
+        me.knockVz *= kbDecay;
 
         const prevX = me.x;
         const prevZ = me.z;
@@ -2610,8 +2761,20 @@
         me.crouchRatio += (me.targetCrouchRatio - me.crouchRatio) * smooth;
         me.eyeHeight = EYE_STAND + (EYE_CROUCH - EYE_STAND) * me.crouchRatio;
 
-        camera.position.set(me.x, me.eyeHeight, me.z);
-        camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
+        let shakePitch = 0;
+        let shakeRoll = 0;
+        let shakeY = 0;
+        if (me.cameraShakeTime > 0) {
+          me.cameraShakeTime = Math.max(0, me.cameraShakeTime - dt);
+          const p = me.cameraShakeTime / Math.max(0.01, me.cameraShakeDuration);
+          const env = Math.sin(p * Math.PI);
+          shakeRoll = env * 0.16 * me.cameraRollDir;
+          shakePitch = env * 0.06;
+          shakeY = env * 0.09;
+        }
+
+        camera.position.set(me.x, me.eyeHeight + shakeY, me.z);
+        camera.rotation.set(me.pitch + shakePitch, me.yaw, shakeRoll, 'YXZ');
 
         if (now - lastSend >= 40 && me.id) {
           lastSend = now;
