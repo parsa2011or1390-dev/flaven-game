@@ -301,7 +301,6 @@
       <div>حذف‌ها: <strong id="kills-val">0</strong></div>
     </div>
     <div id="controls-top" class="hud-box">
-      <button id="lock-btn">قفل ماوس (اول‌شخص)</button>
       <button id="sens-btn">حساسیت: نرمال</button>
     </div>
   </div>
@@ -319,7 +318,7 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="msg">WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ روی دیوار • Enter چت</div>
+  <div id="msg">کلیک روی صفحه = قفل ماوس • ESC = خروج • WASD حرکت • کلیک پرتاب • E توپ • F چراغ • Enter چت</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -354,7 +353,6 @@
     const ammoEl = document.getElementById('ammo-val');
     const killsEl = document.getElementById('kills-val');
     const msgEl = document.getElementById('msg');
-    const lockBtn = document.getElementById('lock-btn');
     const sensBtn = document.getElementById('sens-btn');
 
     const nameModal = document.getElementById('name-modal');
@@ -595,7 +593,7 @@
     }
 
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(36.5, 36.5),
+      new THREE.PlaneGeometry(40.5, 40.5),
       new THREE.MeshStandardMaterial({
         map: createReferenceFloorTexture(),
         roughness: 0.86,
@@ -611,7 +609,7 @@
       const lowerHeight = 1.65;
       const upperHeight = totalHeight - lowerHeight;
       const wallThick = 0.5;
-      const span = 18.25;
+      const span = 20.25;
 
       const upperWallMat = new THREE.MeshStandardMaterial({
         color: 0x3b4d63,
@@ -1083,7 +1081,8 @@
         line.classList.add('chat-sys');
         line.textContent = data.text;
       } else {
-        line.addEventListener('click', () => {
+        line.addEventListener('click', (ev) => {
+          ev.stopPropagation();
           setReplyTarget({ name: data.name || 'بازیکن', text: data.text || '' });
         });
 
@@ -1143,13 +1142,13 @@
     window.addEventListener('keyup', (e) => keys.delete(e.code));
     window.addEventListener('blur', () => keys.clear());
 
-    lockBtn.addEventListener('click', () => {
-      renderer.domElement.requestPointerLock?.();
-    });
-
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === renderer.domElement;
-      lockBtn.textContent = locked ? 'ماوس قفل شد (ESC برای آزادسازی)' : 'قفل ماوس (اول‌شخص)';
+      if (!locked && me.joined && !isTyping() && !msgEl.textContent.startsWith('حذف شدی!')) {
+        msgEl.textContent = 'ماوس آزاد شد (ESC) • روی صفحه کلیک کن تا قفل شود';
+      } else if (locked && me.joined && !getNearestWallSwitch()) {
+        msgEl.textContent = 'WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ • ESC خروج';
+      }
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -1176,9 +1175,15 @@
     }
 
     window.addEventListener('mousedown', (e) => {
-      if (e.button === 0 && document.pointerLockElement === renderer.domElement) {
-        throwBall();
+      if (e.button !== 0 || !me.joined || isTyping()) return;
+      if (e.target.closest('button, input, form, #name-modal, #chat-box')) return;
+
+      if (document.pointerLockElement !== renderer.domElement) {
+        renderer.domElement.requestPointerLock?.();
+        return;
       }
+
+      throwBall();
     });
 
     const stickEl = document.getElementById('stick');
@@ -1279,6 +1284,7 @@
       nameModal.style.display = 'none';
       nameInput.blur();
       socket.emit('setName', chosen);
+      renderer.domElement.requestPointerLock?.();
     });
 
     chatForm.addEventListener('submit', (e) => {
@@ -1451,7 +1457,7 @@
         if (nearSwitch && !msgEl.dataset.override) {
           msgEl.textContent = `کنار کلید دیواری! F را بزن تا چراغ برای همه ${lightsOn ? 'خاموش' : 'روشن'} شود`;
         } else if (!nearSwitch && msgEl.textContent.startsWith('کنار کلید دیواری!')) {
-          msgEl.textContent = 'WASD حرکت • ماوس چرخش • کلیک پرتاب • E برداشتن توپ • F کلید چراغ روی دیوار • Enter چت';
+          msgEl.textContent = 'کلیک روی صفحه = قفل ماوس • ESC = خروج • WASD حرکت • کلیک پرتاب • E توپ • F چراغ';
         }
 
         me.eyeHeight += (me.targetEyeHeight - me.eyeHeight) * Math.min(1, dt * 14);
