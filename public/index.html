@@ -522,7 +522,7 @@
         const info = document.createElement('div');
         info.className = 'shop-info';
         const hitNote = isBall
-          ? `پرتابیِ تک‌تایی و برگشتی • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`
+          ? `پرتابیِ تک‌تایی، قل‌خور و برگشتی • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`
           : 'فقط برخورد دقیق با بدن';
 
         info.innerHTML = `
@@ -1372,6 +1372,31 @@
       side: THREE.DoubleSide
     });
 
+    function createBallTexture(baseColor, stripeColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = stripeColor;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, 64);
+      ctx.lineTo(128, 64);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(64, 0);
+      ctx.lineTo(64, 128);
+      ctx.stroke();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const stdBallTex = createBallTexture('#facc15', '#ca8a04');
+    const heavyBallTex = createBallTexture('#f97316', '#9a3412');
+
     function createMinecraftHeadTexture(skinHex, accentHex) {
       const canvas = document.createElement('canvas');
       canvas.width = 64;
@@ -1581,11 +1606,16 @@
         let entry = ballMeshes.get(b.id);
         if (!entry) {
           const isBullet = b.weaponId === 'pistol' || b.weaponId === 'm4' || b.weaponId === 'shotgun' || b.weaponId === 'bow';
-          const colorHex = b.weaponId === 'heavy_ball' ? 0xf97316 : (isBullet ? 0x38bdf8 : 0xfacc15);
-          const radius = b.weaponId === 'heavy_ball' ? 0.25 : (isBullet ? 0.11 : 0.2);
+          const isHeavy = b.weaponId === 'heavy_ball';
+          const radius = isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2);
+          const mat = isHeavy
+            ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
+            : (isBullet
+                ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
+                : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 }));
           const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(radius, 12, 12),
-            new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
+            new THREE.SphereGeometry(radius, 16, 16),
+            mat
           );
           const ring = new THREE.Mesh(ringGeo, ringMat);
           ring.position.y = 0.02;
@@ -1595,7 +1625,10 @@
           ballMeshes.set(b.id, entry);
         }
         entry.sphere.position.set(b.x, b.y, b.z);
+        entry.sphere.rotation.set(b.rotX || 0, b.rotY || 0, b.rotZ || 0);
         entry.ring.position.set(b.x, 0.02, b.z);
+        const heightScale = Math.max(0.45, 1 - Math.min(0.55, (b.y || 0) * 0.09));
+        entry.ring.scale.setScalar(heightScale);
       }
       for (const [id, entry] of ballMeshes.entries()) {
         if (!seen.has(id)) {
@@ -1614,9 +1647,9 @@
         if (!entry) {
           const isHeavy = gb.weaponId === 'heavy_ball';
           const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(isHeavy ? 0.25 : 0.2, 14, 14),
+            new THREE.SphereGeometry(isHeavy ? 0.25 : 0.2, 16, 16),
             new THREE.MeshStandardMaterial({
-              color: isHeavy ? 0xf97316 : 0xfacc15,
+              map: isHeavy ? heavyBallTex : stdBallTex,
               emissive: isHeavy ? 0x7c2d12 : 0x713f12,
               roughness: 0.35
             })
@@ -1805,7 +1838,7 @@
 
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
       const speed = w.speed || 18;
-      const vyBoost = w.kind === 'ball' ? 2.2 : 0.4;
+      const vyBoost = w.kind === 'ball' ? 2.4 : 0.4;
 
       socket.emit('throwBall', {
         x: me.x + dir.x * 0.65,
