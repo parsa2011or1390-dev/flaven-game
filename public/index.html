@@ -2576,7 +2576,7 @@
 
           for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
             const loc = pendingLocalBalls[i];
-            if (loc.weaponId === b.weaponId && Math.hypot(loc.x - b.x, loc.z - b.z) < 2.8) {
+            if (loc.weaponId === b.weaponId && Math.hypot(loc.x - b.x, loc.z - b.z) < 1.6) {
               scene.remove(loc.sphere);
               scene.remove(loc.ring);
               pendingLocalBalls.splice(i, 1);
@@ -3211,17 +3211,19 @@
           target.hp = hp;
           target.hurtFlash = true;
           if (knockback) {
-            target.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, target.x + (knockback.x || 0) * 0.55));
-            target.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, target.z + (knockback.z || 0) * 0.55));
+            const nextPos = resolveBunkerCollisions(
+              target.x,
+              target.z,
+              Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, target.x + (knockback.x || 0) * 0.45)),
+              Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, target.z + (knockback.z || 0) * 0.45))
+            );
+            target.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, nextPos.x));
+            target.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, nextPos.z));
           }
         }
         const mesh = otherMeshes.get(targetId);
         if (mesh && mesh.userData) {
           mesh.userData.hurtFlashTimer = 0.18;
-          if (knockback) {
-            mesh.position.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, mesh.position.x + (knockback.x || 0) * 0.32));
-            mesh.position.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, mesh.position.z + (knockback.z || 0) * 0.32));
-          }
         }
       }
     });
