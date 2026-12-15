@@ -189,9 +189,43 @@ let colorIdx = 0;
 const players = new Map();
 const projectiles = new Map();
 const groundBalls = new Map();
+const appleDrops = new Map();
+let appleSeq = 1;
+let nextAppleSpawnAt = Date.now() + 30000 + Math.random() * 20000;
 let projSeq = 1;
 let groundSeq = 1;
 let lightsOn = true;
+
+function randomAppleSpot() {
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 2.25 + Math.random() * 2.35;
+  return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius };
+}
+
+function spawnApplesIfDue(now) {
+  if (now < nextAppleSpawnAt) return;
+  nextAppleSpawnAt = now + 30000 + Math.random() * 20000;
+  const requested = 1 + Math.floor(Math.random() * 2);
+  const available = Math.max(0, 3 - appleDrops.size);
+  const count = Math.min(requested, available);
+  for (let i = 0; i < count; i++) {
+    let spot = randomAppleSpot();
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const candidate = randomAppleSpot();
+      if ([...appleDrops.values()].every(a => Math.hypot(a.x - candidate.x, a.z - candidate.z) >= 1.25)) {
+        spot = candidate;
+        break;
+      }
+    }
+    const id = `apple_${appleSeq++}`;
+    appleDrops.set(id, {
+      id,
+      x: spot.x,
+      z: spot.z,
+      heal: 5 + Math.floor(Math.random() * 11)
+    });
+  }
+}
 
 function randomSpawn() {
   const spots = [
@@ -584,6 +618,7 @@ io.on('connection', (socket) => {
     players: Object.fromEntries(players),
     balls: [],
     groundBalls: Array.from(groundBalls.values()),
+    appleDrops: Array.from(appleDrops.values()),
     economy: {
       coins: player.coins,
       activeWeapon: player.activeWeapon,
@@ -916,6 +951,7 @@ io.on('connection', (socket) => {
 
 setInterval(() => {
   const now = Date.now();
+  spawnApplesIfDue(now);
   const dt = 0.05;
   const SUBSTEPS = 4;
   const subDt = dt / SUBSTEPS;
@@ -957,6 +993,18 @@ setInterval(() => {
         yaw: p.yaw,
         hp: p.hp
       });
+    }
+
+    if (p.alive && p.hp < 100 && appleDrops.size > 0) {
+      for (const [appleId, apple] of appleDrops.entries()) {
+        if (p.hp >= 100) break;
+        if (Math.hypot(p.x - apple.x, p.z - apple.z) > 1.35) continue;
+        const healed = Math.min(apple.heal, 100 - p.hp);
+        if (healed <= 0) continue;
+        p.hp += healed;
+        appleDrops.delete(appleId);
+        io.emit('applePicked', { appleId, playerId: p.id, hp: p.hp, healed });
+      }
     }
   }
 
@@ -1148,7 +1196,8 @@ setInterval(() => {
     lightsOn,
     players: syncPlayers,
     balls: syncBalls,
-    groundBalls: Array.from(groundBalls.values())
+    groundBalls: Array.from(groundBalls.values()),
+    appleDrops: Array.from(appleDrops.values())
   });
 }, 50);
 
