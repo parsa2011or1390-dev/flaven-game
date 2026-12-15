@@ -507,6 +507,7 @@
   <div id="hud">
     <div id="stats" class="hud-box">
       <div>جان: <strong id="hp-val">100</strong></div>
+      <div id="tank-armor-row" style="display:none;">زره تانک: <strong id="tank-armor-val" style="color:#38bdf8;">150</strong></div>
       <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
       <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
       <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
@@ -666,6 +667,12 @@
             const pitchBoost = 1 + chargeRatio * 0.45;
             playTone(220 * pitchBoost, 540 * pitchBoost, 0.13, 'triangle', 0.16);
             playNoiseBurst(0.06, 2600, 'bandpass', 0.08);
+          } else if (weaponId === 'rpg') {
+            playTone(145, 38, 0.34, 'sawtooth', 0.32);
+            playNoiseBurst(0.36, 850, 'bandpass', 0.34);
+          } else if (weaponId === 'tank_shell') {
+            playTone(95, 26, 0.42, 'sawtooth', 0.36);
+            playNoiseBurst(0.45, 520, 'lowpass', 0.38);
           } else {
             playTone(190 + chargeRatio * 90, 95, 0.12, 'sine', 0.15);
           }
@@ -698,6 +705,8 @@
 
     const vignetteEl = document.getElementById('damage-vignette');
     const hpEl = document.getElementById('hp-val');
+    const tankArmorRowEl = document.getElementById('tank-armor-row');
+    const tankArmorValEl = document.getElementById('tank-armor-val');
     const coinsEl = document.getElementById('coins-val');
     const shopCoinsEl = document.getElementById('shop-coins-val');
     const weaponEl = document.getElementById('weapon-val');
@@ -727,7 +736,19 @@
 
     let activeReply = null;
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
-    let weaponsCatalog = [];
+
+    // کاتالوگ سلاح‌ها و آیتم‌های سنگین (آرپی‌جی و تانکِ زره/تیر محدود)
+    let weaponsCatalog = [
+      { id: 'std_ball', name: 'توپ ساده', slot: 1, kind: 'ball', price: 4, damage: 20, speed: 17, maxSpeed: 28, chargeable: true, cooldownMs: 260, gravity: 16.5 },
+      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 8, damage: 34, speed: 15, maxSpeed: 25, chargeable: true, cooldownMs: 320, gravity: 17.5 },
+      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 25, damage: 55, speed: 14, maxSpeed: 23, chargeable: true, cooldownMs: 420, gravity: 16.0 },
+      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 10, packSize: 12, packPrice: 4, damage: 18, speed: 34, cooldownMs: 210, autoFire: true, gravity: 4.0 },
+      { id: 'm4', name: 'ام۴', slot: 5, kind: 'gun', price: 18, packSize: 20, packPrice: 7, damage: 15, speed: 38, cooldownMs: 115, autoFire: true, gravity: 3.5 },
+      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 22, packSize: 6, packPrice: 7, damage: 45, speed: 30, cooldownMs: 520, gravity: 6.5 },
+      { id: 'bow', name: 'کمان', slot: 7, kind: 'gun', price: 14, packSize: 10, packPrice: 5, damage: 28, speed: 24, maxSpeed: 42, chargeable: true, cooldownMs: 260, gravity: 7.5 },
+      { id: 'rpg', name: 'آرپی‌جی', slot: 8, kind: 'gun', price: 45, packSize: 2, packPrice: 18, damage: 75, speed: 22, cooldownMs: 950, gravity: 5.5 },
+      { id: 'tank', name: 'تانک (زره ۱۵۰)', slot: 9, kind: 'tank', price: 85, packSize: 4, packPrice: 28, armor: 150, damage: 85, speed: 24, cooldownMs: 1100, gravity: 6.0 }
+    ];
 
     const econ = {
       coins: 10,
@@ -735,6 +756,8 @@
       ownedWeapons: {},
       ammoState: {},
       ballCounts: { std_ball: 0, heavy_ball: 0, bomb: 0 },
+      tankActive: false,
+      tankArmor: 0,
       reloadingUntil: 0
     };
 
@@ -841,6 +864,22 @@
               <polygon points="48,17 55,20 48,23" fill="#94a3b8" />
             </svg>
           `;
+        case 'rpg':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <rect x="10" y="16" width="34" height="8" rx="2" fill="#3f6212" stroke="#a3e635" stroke-width="1.5" />
+              <polygon points="44,14 58,20 44,26" fill="#dc2626" stroke="#fca5a5" stroke-width="1.3" />
+              <rect x="20" y="24" width="6" height="8" rx="1" fill="#475569" />
+            </svg>
+          `;
+        case 'tank':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <rect x="12" y="23" width="36" height="9" rx="4" fill="#334155" stroke="#94a3b8" stroke-width="1.5" />
+              <rect x="18" y="14" width="22" height="9" rx="2.5" fill="#15803d" stroke="#86efac" stroke-width="1.5" />
+              <rect x="40" y="17" width="16" height="3.5" rx="1" fill="#cbd5e1" />
+            </svg>
+          `;
         default:
           return `
             <svg viewBox="0 0 64 40" aria-hidden="true">
@@ -869,6 +908,9 @@
       if (!w) return false;
       if (w.kind === 'ball' || w.kind === 'bomb') {
         return (econ.ballCounts[w.id] || 0) > 0;
+      }
+      if (w.kind === 'tank') {
+        return Boolean(econ.tankActive && econ.tankArmor > 0);
       }
       return Boolean(econ.ownedWeapons[w.id]);
     }
@@ -950,6 +992,10 @@
       coinsEl.textContent = econ.coins;
       shopCoinsEl.textContent = econ.coins;
 
+      const showTankBar = Boolean(econ.tankActive && econ.tankArmor > 0);
+      tankArmorRowEl.style.display = showTankBar ? 'block' : 'none';
+      tankArmorValEl.textContent = Math.max(0, Math.round(econ.tankArmor));
+
       const w = getWeaponById(econ.activeWeapon);
       if (!w) {
         weaponEl.textContent = 'ندارد';
@@ -975,12 +1021,52 @@
       }
     }
 
+    function handleLocalBuyFallback(type, weaponId) {
+      const w = getWeaponById(weaponId);
+      if (!w) return;
+      if (type === 'weapon') {
+        if (econ.coins < w.price) return;
+        econ.coins -= w.price;
+        if (w.kind === 'ball' || w.kind === 'bomb') {
+          econ.ballCounts[w.id] = (econ.ballCounts[w.id] || 0) + 1;
+          econ.activeWeapon = w.id;
+        } else if (w.kind === 'tank') {
+          econ.tankActive = true;
+          econ.tankArmor = w.armor || 150;
+          econ.ammoState[w.id] = { mag: w.packSize || 4, reserve: 0 };
+          econ.activeWeapon = w.id;
+        } else {
+          econ.ownedWeapons[w.id] = true;
+          econ.ammoState[w.id] = { mag: w.packSize || 10, reserve: (w.packSize || 10) * 2 };
+          econ.activeWeapon = w.id;
+        }
+        updateEconomyHud();
+        msgEl.textContent = `${w.name} خریداری شد!`;
+      } else if (type === 'ammo') {
+        if (econ.coins < w.packPrice) return;
+        econ.coins -= w.packPrice;
+        if (w.kind === 'tank') {
+          econ.tankActive = true;
+          if (econ.tankArmor <= 0) econ.tankArmor = w.armor || 150;
+          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+          econ.ammoState[w.id] = { mag: st.mag + (w.packSize || 4), reserve: st.reserve };
+          econ.activeWeapon = w.id;
+        } else {
+          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+          econ.ammoState[w.id] = { mag: st.mag, reserve: st.reserve + (w.packSize || 6) };
+        }
+        updateEconomyHud();
+        msgEl.textContent = `مهمات ${w.name} شارژ شد!`;
+      }
+    }
+
     function renderShopItems() {
       shopItemsEl.innerHTML = '';
       for (const w of weaponsCatalog) {
         const isBall = w.kind === 'ball' || w.kind === 'bomb';
+        const isTank = w.kind === 'tank';
         const ballCnt = econ.ballCounts[w.id] || 0;
-        const owned = isBall ? ballCnt > 0 : Boolean(econ.ownedWeapons[w.id]);
+        const owned = isBall ? ballCnt > 0 : (isTank ? Boolean(econ.tankActive && econ.tankArmor > 0) : Boolean(econ.ownedWeapons[w.id]));
         const equipped = econ.activeWeapon === w.id;
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
 
@@ -1006,6 +1092,10 @@
           hitNote = 'نگه‌دار برای رگبار سریع و متعادل';
         } else if (w.id === 'pistol') {
           hitNote = 'نگه‌دار برای شلیک متوالی کنترل‌شده';
+        } else if (w.id === 'rpg') {
+          hitNote = `راکت انفجاری خطرناک (در فاصله نزدیک به خودی هم آسیب می‌زند) • بسته ${w.packSize}تایی = ${w.packPrice} سکه`;
+        } else if (isTank) {
+          hitNote = `بدون تایمر زمانی • زره ${w.armor || 150} و گلوله محدود (زره/تیر تمام شود تمام می‌شود) • گلوله ${w.packSize}تایی = ${w.packPrice} سکه`;
         }
 
         info.innerHTML = `
@@ -1026,6 +1116,7 @@
           buyOneBtn.disabled = econ.coins < w.price;
           buyOneBtn.addEventListener('click', () => {
             socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+            handleLocalBuyFallback('weapon', w.id);
           });
           actions.appendChild(buyOneBtn);
 
@@ -1045,6 +1136,39 @@
             badge.textContent = 'در دست';
             actions.appendChild(badge);
           }
+        } else if (isTank) {
+          if (!owned) {
+            const buyTankBtn = document.createElement('button');
+            buyTankBtn.type = 'button';
+            buyTankBtn.className = 'btn-buy';
+            buyTankBtn.textContent = `خرید تانک (${w.price})`;
+            buyTankBtn.disabled = econ.coins < w.price;
+            buyTankBtn.addEventListener('click', () => {
+              socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+              handleLocalBuyFallback('weapon', w.id);
+            });
+            actions.appendChild(buyTankBtn);
+          } else if (!equipped) {
+            const eqBtn = document.createElement('button');
+            eqBtn.type = 'button';
+            eqBtn.className = 'btn-equip';
+            eqBtn.textContent = 'سوار شدن';
+            eqBtn.addEventListener('click', () => {
+              selectWeaponById(w.id);
+            });
+            actions.appendChild(eqBtn);
+          }
+
+          const shellBtn = document.createElement('button');
+          shellBtn.type = 'button';
+          shellBtn.className = 'btn-ammo';
+          shellBtn.textContent = `+${w.packSize} گلوله (${w.packPrice})`;
+          shellBtn.disabled = !owned || econ.coins < w.packPrice;
+          shellBtn.addEventListener('click', () => {
+            socket.emit('buyItem', { type: 'ammo', weaponId: w.id });
+            handleLocalBuyFallback('ammo', w.id);
+          });
+          actions.appendChild(shellBtn);
         } else {
           if (!owned) {
             const buyBtn = document.createElement('button');
@@ -1054,6 +1178,7 @@
             buyBtn.disabled = econ.coins < w.price;
             buyBtn.addEventListener('click', () => {
               socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+              handleLocalBuyFallback('weapon', w.id);
             });
             actions.appendChild(buyBtn);
           } else if (!equipped) {
@@ -1080,6 +1205,7 @@
           ammoBtn.disabled = !owned || econ.coins < w.packPrice;
           ammoBtn.addEventListener('click', () => {
             socket.emit('buyItem', { type: 'ammo', weaponId: w.id });
+            handleLocalBuyFallback('ammo', w.id);
           });
           actions.appendChild(ammoBtn);
         }
@@ -1206,6 +1332,8 @@
     const fpGunSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.72 });
     const fpMagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
     const fpWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
+    const fpRpgMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.5, metalness: 0.35 });
+    const fpTankHullMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55, metalness: 0.4 });
 
     const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.24, 0.058), fpSleeveMat);
     fpUpperArm.position.set(0, -0.02, 0.04);
@@ -1320,6 +1448,29 @@
 
     fpWeaponRoot.add(fpBowGroup);
 
+    // مدل اول‌شخص آرپی‌جی
+    const fpRpgGroup = new THREE.Group();
+    const rpgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.56, 14), fpRpgMat);
+    rpgTube.rotation.x = Math.PI / 2;
+    rpgTube.position.set(0, 0.02, -0.14);
+    fpRpgGroup.add(rpgTube);
+    const rpgWarhead = new THREE.Mesh(
+      new THREE.ConeGeometry(0.052, 0.14, 14),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+    );
+    rpgWarhead.rotation.x = -Math.PI / 2;
+    rpgWarhead.position.set(0, 0.02, -0.48);
+    fpRpgGroup.add(rpgWarhead);
+    fpWeaponRoot.add(fpRpgGroup);
+
+    // لوله توپ تانک در نمای اول‌شخص
+    const fpTankCannonGroup = new THREE.Group();
+    const tankBarrelMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 0.52, 14), fpTankHullMat);
+    tankBarrelMesh.rotation.x = Math.PI / 2;
+    tankBarrelMesh.position.set(0, 0.01, -0.22);
+    fpTankCannonGroup.add(tankBarrelMesh);
+    fpWeaponRoot.add(fpTankCannonGroup);
+
     let fpSwingProgress = 0;
 
     function triggerFirstPersonSwing() {
@@ -1353,6 +1504,7 @@
       const count = getWeaponCount(w);
       const isBall = (w?.kind === 'ball' || w?.kind === 'bomb') && count > 0;
       const isGun = w?.kind === 'gun';
+      const isTankWeapon = w?.kind === 'tank' && isWeaponOwnedAndAvailable(w);
 
       fpHeldBall.visible = Boolean(isBall);
       if (isBall) {
@@ -1372,6 +1524,8 @@
       fpM4Group.visible = Boolean(isGun && w.id === 'm4');
       fpShotgunGroup.visible = Boolean(isGun && w.id === 'shotgun');
       fpBowGroup.visible = Boolean(isGun && w.id === 'bow');
+      fpRpgGroup.visible = Boolean(isGun && w.id === 'rpg');
+      fpTankCannonGroup.visible = Boolean(isTankWeapon);
 
       const chargeRatio = getCurrentChargeRatio(w);
       if (triggerHold.active && w && w.chargeable) {
@@ -1415,9 +1569,9 @@
           } else if (w?.id === 'pistol') {
             mcSwingZ = sharpDown * 0.06;
             mcRotX = sharpDown * 0.18;
-          } else if (w?.id === 'shotgun') {
-            mcSwingZ = sharpDown * 0.11;
-            mcRotX = sharpDown * 0.28;
+          } else if (w?.id === 'shotgun' || w?.id === 'rpg' || isTankWeapon) {
+            mcSwingZ = sharpDown * 0.13;
+            mcRotX = sharpDown * 0.3;
           } else if (w?.id === 'bow') {
             mcSwingZ = -sharpDown * 0.05;
             mcRotX = -sharpDown * 0.08;
@@ -2115,6 +2269,34 @@
       }
     }
 
+    function applyLocalBlastDamage(x, y, z, radius, maxDamage, allowSelfDamage = false) {
+      const distToMe = Math.hypot(me.x - x, me.z - z);
+      if (allowSelfDamage && me.alive && me.joined && distToMe <= radius) {
+        const falloff = Math.max(0.25, 1 - distToMe / radius);
+        const dmg = Math.round(maxDamage * 0.45 * falloff);
+        if (econ.tankActive && econ.tankArmor > 0) {
+          econ.tankArmor = Math.max(0, econ.tankArmor - dmg);
+          if (econ.tankArmor <= 0) {
+            econ.tankActive = false;
+            if (econ.activeWeapon === 'tank') econ.activeWeapon = null;
+            msgEl.textContent = 'زره تانک تمام شد!';
+          }
+          updateEconomyHud();
+        } else {
+          me.hp = Math.max(0, me.hp - dmg);
+          hpEl.textContent = me.hp;
+          me.hurtVignetteDuration = 0.45;
+          me.hurtVignetteTime = me.hurtVignetteDuration;
+          if (me.hp <= 0) {
+            me.alive = false;
+            econ.coins = 0;
+            updateEconomyHud();
+            msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
+          }
+        }
+      }
+    }
+
     function spawnExplosionVisual(x, y, z, radius = 4.4) {
       sfx.bombExplode();
       const sphere = new THREE.Mesh(
@@ -2314,6 +2496,30 @@
       rightArmPivot.add(rightArmMesh);
       bodyRoot.add(rightArmPivot);
 
+      // بدنه تانک روی بازیکن وقتی تانک دارد
+      const tankShellGroup = new THREE.Group();
+      tankShellGroup.visible = false;
+      const tankTreadsMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 0.36, 1.46),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.4 })
+      );
+      tankTreadsMesh.position.set(0, 0.18, 0);
+      tankShellGroup.add(tankTreadsMesh);
+      const tankHullMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.02, 0.56, 1.32),
+        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55, metalness: 0.35 })
+      );
+      tankHullMesh.position.set(0, 0.54, 0);
+      tankShellGroup.add(tankHullMesh);
+      const tankCannonMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.09, 1.15, 12),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.6 })
+      );
+      tankCannonMesh.rotation.x = Math.PI / 2;
+      tankCannonMesh.position.set(0, 0.66, -0.95);
+      tankShellGroup.add(tankCannonMesh);
+      group.add(tankShellGroup);
+
       const namePlate = createNameHealthPlate(nameStr, hpVal);
       group.add(namePlate.mesh);
 
@@ -2321,6 +2527,7 @@
 
       group.userData = {
         bodyRoot,
+        tankShellGroup,
         headPivot,
         leftArmPivot,
         rightArmPivot,
@@ -2404,11 +2611,14 @@
       mesh.position.z += dz * lerpRate;
       mesh.rotation.y = target.yaw;
 
+      const isTank = Boolean(target.tankActive);
+      if (ud.tankShellGroup) ud.tankShellGroup.visible = isTank;
+
       const nextCrouch = ud.crouchRatio + ((target.crouchRatio ?? 0) - ud.crouchRatio) * lerpRate;
       ud.crouchRatio = nextCrouch;
       const bodyScaleY = 1 - nextCrouch * 0.42;
       ud.bodyRoot.scale.set(1, bodyScaleY, 1);
-      ud.namePlate.mesh.position.y = 1.98 * bodyScaleY + 0.12;
+      ud.namePlate.mesh.position.y = (isTank ? 1.55 : 1.98 * bodyScaleY) + 0.12;
       ud.namePlate.mesh.quaternion.copy(camera.quaternion);
 
       if (moveFactor > 0.04) {
@@ -2471,19 +2681,25 @@
 
     function createProjectileVisual(weaponId) {
       const isBomb = weaponId === 'bomb';
+      const isRpg = weaponId === 'rpg';
+      const isTankShell = weaponId === 'tank';
       const isArrow = weaponId === 'bow';
       const isBullet = weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || isArrow;
       const isHeavy = weaponId === 'heavy_ball';
-      const radius = isBomb ? 0.22 : (isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2));
-      const mat = isBomb
-        ? new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
-        : (isHeavy
-            ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
-            : (isArrow
-                ? new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35 })
-                : (isBullet
-                    ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
-                    : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 }))));
+      const radius = (isBomb || isRpg || isTankShell) ? 0.24 : (isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2));
+      const mat = isTankShell
+        ? new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, metalness: 0.5 })
+        : (isRpg
+            ? new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
+            : (isBomb
+                ? new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
+                : (isHeavy
+                    ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
+                    : (isArrow
+                        ? new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35 })
+                        : (isBullet
+                            ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
+                            : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 }))))));
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(radius, 16, 16),
         mat
@@ -2536,6 +2752,14 @@
           b.y = b.radius;
           if (Math.abs(b.vy) > 2.2 && b.weaponId !== 'pistol' && b.weaponId !== 'm4' && b.weaponId !== 'shotgun') {
             sfx.ballImpact(Math.abs(b.vy) / 9);
+          }
+          if (b.weaponId === 'rpg') {
+            spawnExplosionVisual(b.x, b.y, b.z, 4.2);
+            applyLocalBlastDamage(b.x, b.y, b.z, 2.2, 75, true);
+            scene.remove(b.sphere);
+            scene.remove(b.ring);
+            pendingLocalBalls.splice(i, 1);
+            continue;
           }
           b.vy = Math.abs(b.vy) * 0.72;
         }
@@ -2632,7 +2856,7 @@
     }
 
     function visRadiusOrFloor(weaponId) {
-      if (weaponId === 'bomb') return 0.22;
+      if (weaponId === 'bomb' || weaponId === 'rpg' || weaponId === 'tank') return 0.24;
       if (weaponId === 'heavy_ball') return 0.25;
       if (weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || weaponId === 'bow') return 0.11;
       return 0.2;
@@ -2840,8 +3064,9 @@
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== renderer.domElement || !me.alive || isTyping() || shopModal.classList.contains('open')) return;
       const sens = sensitivities[state.sensIndex];
-      me.yaw -= e.movementX * sens;
-      me.pitch -= e.movementY * sens;
+      const tankTurnFactor = (econ.tankActive && econ.tankArmor > 0) ? 0.72 : 1.0;
+      me.yaw -= e.movementX * sens * tankTurnFactor;
+      me.pitch -= e.movementY * sens * tankTurnFactor;
       me.pitch = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, me.pitch));
     });
 
@@ -2854,6 +3079,18 @@
       if (w.kind === 'ball' || w.kind === 'bomb') {
         if ((econ.ballCounts[w.id] || 0) <= 0) {
           msgEl.textContent = `${w.name} تمام شد! در محوطه بازار بخر.`;
+          return false;
+        }
+        return true;
+      }
+      if (w.kind === 'tank') {
+        if (!econ.tankActive || econ.tankArmor <= 0) {
+          msgEl.textContent = 'زره تانک تمام شده!';
+          return false;
+        }
+        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+        if (st.mag <= 0) {
+          msgEl.textContent = 'گلوله تانک تمام شد! از بازار گلوله بخر.';
           return false;
         }
         return true;
@@ -2878,7 +3115,23 @@
       triggerFirstPersonSwing();
 
       const clampedCharge = Math.max(0, Math.min(1, chargeRatio));
-      sfx.shoot(w.id, clampedCharge);
+      sfx.shoot(w.id === 'tank' ? 'tank_shell' : w.id, clampedCharge);
+
+      // مصرف محلی مهمات/تعداد برای پاسخ آنی
+      if (w.kind === 'gun' || w.kind === 'tank') {
+        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+        if (st.mag > 0) {
+          st.mag -= 1;
+          econ.ammoState[w.id] = st;
+          if (w.kind === 'tank' && st.mag <= 0) {
+            econ.tankActive = false;
+            econ.tankArmor = 0;
+            econ.activeWeapon = null;
+            msgEl.textContent = 'گلوله‌های تانک تمام شد و از حالت تانک خارج شدی!';
+          }
+          updateEconomyHud();
+        }
+      }
 
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
       const baseSpeed = w.speed || 18;
@@ -3065,10 +3318,12 @@
     socket.on('economyUpdate', (data) => {
       if (!data) return;
       econ.coins = me.alive ? (data.coins ?? econ.coins) : 0;
-      econ.activeWeapon = data.activeWeapon ?? null;
+      econ.activeWeapon = data.activeWeapon ?? econ.activeWeapon;
       econ.ownedWeapons = data.ownedWeapons || econ.ownedWeapons;
       econ.ammoState = data.ammoState || econ.ammoState;
       econ.ballCounts = data.ballCounts || econ.ballCounts;
+      if (typeof data.tankActive === 'boolean') econ.tankActive = data.tankActive;
+      if (typeof data.tankArmor === 'number') econ.tankArmor = data.tankArmor;
       econ.reloadingUntil = data.reloadingUntil || 0;
       updateEconomyHud();
     });
@@ -3103,6 +3358,8 @@
       }
       if (victimId === me.id) {
         econ.coins = 0;
+        econ.tankActive = false;
+        econ.tankArmor = 0;
         updateEconomyHud();
       }
       appendChatLine({
@@ -3144,8 +3401,15 @@
         shopZone = data.shopZone;
         buildShopBooth();
       }
-      if (Array.isArray(data.weaponsCatalog)) {
-        weaponsCatalog = data.weaponsCatalog;
+      if (Array.isArray(data.weaponsCatalog) && data.weaponsCatalog.length > 0) {
+        // حفظ آرپی‌جی و تانک در صورت عدم وجود در کاتالوگ سرور
+        const merged = [...data.weaponsCatalog];
+        for (const extra of weaponsCatalog) {
+          if (!merged.some((item) => item.id === extra.id)) {
+            merged.push(extra);
+          }
+        }
+        weaponsCatalog = merged;
       }
       if (data.economy) {
         econ.coins = data.economy.coins ?? 10;
@@ -3193,8 +3457,21 @@
       updateBunkerTrimColors();
     });
 
-    socket.on('playerHit', ({ targetId, hp, knockback }) => {
+    socket.on('playerHit', ({ targetId, hp, damage, knockback }) => {
       if (targetId === me.id) {
+        // اگر تانک فعال باشد، ابتدا زره تانک آسیب می‌بیند
+        if (econ.tankActive && econ.tankArmor > 0) {
+          const dmg = Math.max(1, Number(damage) || Math.max(0, me.hp - (hp ?? me.hp)));
+          econ.tankArmor = Math.max(0, econ.tankArmor - dmg);
+          if (econ.tankArmor <= 0) {
+            econ.tankActive = false;
+            if (econ.activeWeapon === 'tank') econ.activeWeapon = null;
+            msgEl.textContent = 'زره تانک تمام شد!';
+          }
+          updateEconomyHud();
+          return;
+        }
+
         me.hp = hp;
         hpEl.textContent = hp;
 
@@ -3213,6 +3490,8 @@
           me.alive = false;
           triggerHold.active = false;
           econ.coins = 0;
+          econ.tankActive = false;
+          econ.tankArmor = 0;
           updateEconomyHud();
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
@@ -3254,6 +3533,8 @@
         vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
         econ.coins = 0;
+        econ.tankActive = false;
+        econ.tankArmor = 0;
         syncCrouchHud();
         updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
@@ -3294,6 +3575,7 @@
           yaw: p.yaw || 0,
           crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0,
           activeWeapon: p.activeWeapon || null,
+          tankActive: Boolean(p.tankActive),
           hasItemInHand: p.hasItemInHand !== false,
           reloading: Boolean(p.reloading),
           hurtFlash: Boolean(p.hurtFlash) || Boolean(prevTarget?.hurtFlash),
@@ -3348,9 +3630,11 @@
         const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
         const sprintMultiplier = wantsSprint ? 1.55 : 1.0;
 
-        const crouchFactor = 1 - me.crouchRatio * 0.35;
-        const speed = 6.2 * crouchFactor * sprintMultiplier;
-        moveSpeedRatio = isMoving ? Math.min(1.55, len * sprintMultiplier) : 0;
+        const isTankDriving = Boolean(econ.tankActive && econ.tankArmor > 0);
+        const tankSpeedFactor = isTankDriving ? 0.68 : 1.0;
+        const crouchFactor = isTankDriving ? 1.0 : (1 - me.crouchRatio * 0.35);
+        const speed = 6.2 * crouchFactor * sprintMultiplier * tankSpeedFactor;
+        moveSpeedRatio = isMoving ? Math.min(1.55, len * sprintMultiplier * tankSpeedFactor) : 0;
 
         const sinY = Math.sin(me.yaw);
         const cosY = Math.cos(me.yaw);
@@ -3412,7 +3696,8 @@
             z: me.z,
             yaw: me.yaw,
             eyeHeight: me.eyeHeight,
-            crouchRatio: me.crouchRatio
+            crouchRatio: me.crouchRatio,
+            tankActive: isTankDriving
           });
         }
       } else {
