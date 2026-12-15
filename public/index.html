@@ -2457,9 +2457,11 @@
 
     function spawnOptimisticProjectile(weaponId, startPos, vel, gravity) {
       const vis = createProjectileVisual(weaponId);
+      const isBall = weaponId === 'std_ball' || weaponId === 'heavy_ball';
       const localObj = {
         ...vis,
         weaponId,
+        isBall,
         x: startPos.x,
         y: startPos.y,
         z: startPos.z,
@@ -2482,7 +2484,7 @@
       const now = performance.now();
       for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
         const b = pendingLocalBalls[i];
-        if (now - b.createdAt > 450) {
+        if (!b.isBall && now - b.createdAt > 450) {
           scene.remove(b.sphere);
           scene.remove(b.ring);
           pendingLocalBalls.splice(i, 1);
@@ -2492,9 +2494,25 @@
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         b.z += b.vz * dt;
+        if (b.x - b.radius < -ARENA_LIMIT) {
+          b.x = -ARENA_LIMIT + b.radius;
+          b.vx = Math.abs(b.vx) * 0.72;
+        } else if (b.x + b.radius > ARENA_LIMIT) {
+          b.x = ARENA_LIMIT - b.radius;
+          b.vx = -Math.abs(b.vx) * 0.72;
+        }
+        if (b.z - b.radius < -ARENA_LIMIT) {
+          b.z = -ARENA_LIMIT + b.radius;
+          b.vz = Math.abs(b.vz) * 0.72;
+        } else if (b.z + b.radius > ARENA_LIMIT) {
+          b.z = ARENA_LIMIT - b.radius;
+          b.vz = -Math.abs(b.vz) * 0.72;
+        }
         if (b.y - b.radius <= 0) {
           b.y = b.radius;
           b.vy = Math.abs(b.vy) * 0.72;
+          b.vx *= 0.84;
+          b.vz *= 0.84;
         }
         b.rotX += b.omegaX * dt;
         b.rotY += b.omegaY * dt;
@@ -2529,7 +2547,7 @@
 
           for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
             const loc = pendingLocalBalls[i];
-            if (loc.weaponId === b.weaponId && Math.hypot(loc.x - b.x, loc.z - b.z) < 2.4) {
+            if (loc.weaponId === b.weaponId && Math.hypot(loc.x - b.x, loc.z - b.z) < 2.8) {
               scene.remove(loc.sphere);
               scene.remove(loc.ring);
               pendingLocalBalls.splice(i, 1);
