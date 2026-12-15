@@ -18,8 +18,7 @@ const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 const BUNKER_HALF_SIZE = 1.6;
 const BUNKER_WALL_HEIGHT = 1.15;
 const WALL_THICKNESS = 0.25;
-const MAX_BALLS = 120;
-const MAX_GROUND_BALLS = 120;
+const MAX_BALLS = 140;
 const SHOP_ZONE = { x: -13.5, z: -13.5, radius: 3.6 };
 
 const WEAPONS_CATALOG = [
@@ -182,11 +181,9 @@ app.use('/three', express.static(path.join(__dirname, 'node_modules/three')));
 
 const players = new Map();
 const balls = [];
-const groundBalls = [];
 const respawnTimers = new Map();
 
 let nextBallId = 1;
-let nextGroundBallId = 1;
 let colorCursor = 0;
 let lightsOn = true;
 
@@ -217,8 +214,7 @@ function createInitialEconomy() {
     },
     reloadingUntil: 0,
     pendingReloadWeaponId: null,
-    lastShotAt: 0,
-    lastMoveAt: 0
+    lastShotAt: 0
   };
 }
 
@@ -343,22 +339,6 @@ function isSegmentBlockedByBunkerWall(x1, z1, x2, z2) {
     }
   }
   return false;
-}
-
-function spawnGroundBall(x, z, weaponId = 'std_ball') {
-  const safeWeaponId = weaponId === 'heavy_ball' ? 'heavy_ball' : 'std_ball';
-  const clamped = clampPlayerPosition(x, z, 0, 0);
-  while (groundBalls.length >= MAX_GROUND_BALLS) {
-    groundBalls.shift();
-  }
-  groundBalls.push({
-    id: `gb_${nextGroundBallId++}`,
-    weaponId: safeWeaponId,
-    x: clamped.x,
-    y: safeWeaponId === 'heavy_ball' ? 0.25 : 0.2,
-    z: clamped.z,
-    createdAt: Date.now()
-  });
 }
 
 function getPublicMatchStatus(now = Date.now()) {
@@ -740,7 +720,6 @@ io.on('connection', (socket) => {
     bunkers: BUNKERS,
     players: playersObj,
     balls,
-    groundBalls,
     match: getPublicMatchStatus()
   });
 
@@ -904,13 +883,13 @@ io.on('connection', (socket) => {
 
   socket.on('pickupGroundBall', (ballId) => {
     if (!player.alive || typeof ballId !== 'string') return;
-    const idx = groundBalls.findIndex((g) => g.id === ballId);
+    const idx = balls.findIndex((b) => b.id === ballId && b.kind === 'ball' && b.grounded);
     if (idx === -1) return;
-    const gb = groundBalls[idx];
+    const gb = balls[idx];
     const dist = Math.hypot(gb.x - player.x, gb.z - player.z);
     if (dist > 3.3) return;
 
-    groundBalls.splice(idx, 1);
+    balls.splice(idx, 1);
     const wId = gb.weaponId === 'heavy_ball' ? 'heavy_ball' : 'std_ball';
     player.economy.ballCounts[wId] = (player.economy.ballCounts[wId] || 0) + 1;
     player.economy.activeWeapon = wId;
@@ -978,7 +957,9 @@ io.on('connection', (socket) => {
     const scale = speedMag > maxAllowedSpeed ? maxAllowedSpeed / speedMag : 1;
 
     while (balls.length >= MAX_BALLS) {
-      balls.shift();
+      const nonBallIdx = balls.findIndex((item) => item.kind !== 'ball');
+      if (nonBallIdx !== -1) balls.splice(nonBallIdx, 1);
+      else balls.shift();
     }
 
     const isHeavy = w.id === 'heavy_ball';
@@ -1011,6 +992,7 @@ io.on('connection', (socket) => {
       gravity: w.gravity || 16.5,
       radius: isHeavy ? 0.25 : isBomb ? 0.22 : isBullet ? 0.12 : 0.2,
       bounces: 0,
+      grounded: false,
       hitCooldownByPlayer: new Map(),
       rotX: 0,
       rotY: 0,
@@ -1127,14 +1109,17 @@ setInterval(() => {
 
     const prevX = b.x;
     const prevZ = b.z;
+    const horizSpeedBefore = Math.hypot(b.vx, b.vz);
 
-    b.vy -= b.gravity * dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.z += b.vz * dt;
+    if (!b.grounded || horizSpeedBefore > 0.02 || Math.abs(b.vy) > 0.02) {
+      b.vy -= b.gravity * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
 
-    b.rotX += (b.vz / Math.max(0.08, b.radius)) * dt;
-    b.rotZ -= (b.vx / Math.max(0.08, b.radius)) * dt;
+      b.rotX += (b.vz / Math.max(0.08, b.radius)) * dt;
+      b.rotZ -= (b.vx / Math.max(0.08, b.radius)) * dt;
+    }
 
     // Arena boundary bounce/clamp
     if (b.x - b.radius < -ARENA_LIMIT) {
@@ -1195,7 +1180,7 @@ setInterval(() => {
       }
     }
 
-    // Floor bounce & settling on ground (balls NEVER disappear!)
+    // Floor bounce & rolling friction (balls stay in place and NEVER disappear)
     if (b.y - b.radius <= 0) {
       b.y = b.radius;
       if (b.kind === 'bomb') {
@@ -1207,102 +1192,103 @@ setInterval(() => {
         continue;
       } else {
         if (Math.abs(b.vy) > 1.35) {
-          b.vy = Math.abs(b.vy) * 0.68;
-          b.vx *= 0.82;
-          b.vz *= 0.82;
+          b.vy = Math.abs(b.vy) * 0.65;
+          b.vx *= 0.84;
+          b.vz *= 0.84;
+          b.grounded = false;
           b.bounces += 1;
         } else {
           b.vy = 0;
-          b.vx *= 0.78;
-          b.vz *= 0.78;
-          if (Math.hypot(b.vx, b.vz) < 0.25) {
+          b.vx *= 0.84;
+          b.vz *= 0.84;
+          if (Math.hypot(b.vx, b.vz) < 0.22) {
             b.vx = 0;
             b.vz = 0;
-            spawnGroundBall(b.x, b.z, b.weaponId);
-            balls.splice(i, 1);
-            continue;
+            b.grounded = true;
           }
         }
       }
     }
 
-    // Player hit detection (thrown balls deflect and keep moving instead of disappearing)
-    let hitPlayer = null;
-    let isHeadshot = false;
-    for (const p of players.values()) {
-      if (!p.alive || p.hp <= 0) continue;
-      if (p.id === b.ownerId && now - b.createdAt < 160) continue;
+    // Player hit detection (moving balls deal damage and deflect instead of disappearing)
+    if (!b.grounded && Math.hypot(b.vx, b.vz) > 0.6) {
+      let hitPlayer = null;
+      let isHeadshot = false;
+      for (const p of players.values()) {
+        if (!p.alive || p.hp <= 0) continue;
+        if (p.id === b.ownerId && now - b.createdAt < 160) continue;
 
-      const lastHitForVictim = b.hitCooldownByPlayer?.get(p.id) || 0;
-      if (now - lastHitForVictim < 450) continue;
+        const lastHitForVictim = b.hitCooldownByPlayer?.get(p.id) || 0;
+        if (now - lastHitForVictim < 450) continue;
 
-      const bodyHeight = 1.88 * (1 - (p.crouchRatio || 0) * 0.42);
-      const headMinY = bodyHeight * 0.74;
-      const horizDist = Math.hypot(b.x - p.x, b.z - p.z);
-      if (horizDist <= PLAYER_RADIUS + b.radius + 0.08 && b.y <= bodyHeight + b.radius) {
-        hitPlayer = p;
-        isHeadshot = b.kind === 'gun' && b.y >= headMinY;
-        break;
+        const bodyHeight = 1.88 * (1 - (p.crouchRatio || 0) * 0.42);
+        const headMinY = bodyHeight * 0.74;
+        const horizDist = Math.hypot(b.x - p.x, b.z - p.z);
+        if (horizDist <= PLAYER_RADIUS + b.radius + 0.08 && b.y <= bodyHeight + b.radius) {
+          hitPlayer = p;
+          isHeadshot = b.kind === 'gun' && b.y >= headMinY;
+          break;
+        }
       }
-    }
 
-    if (hitPlayer) {
-      if (b.kind === 'bomb') {
-        detonateBomb(b, now);
+      if (hitPlayer) {
+        if (b.kind === 'bomb') {
+          detonateBomb(b, now);
+          balls.splice(i, 1);
+          continue;
+        }
+
+        b.hitCooldownByPlayer?.set(hitPlayer.id, now);
+
+        const horizSpeed = Math.hypot(b.vx, b.vz);
+        const dirX = horizSpeed > 0.01 ? b.vx / horizSpeed : 0;
+        const dirZ = horizSpeed > 0.01 ? b.vz / horizSpeed : 1;
+
+        let finalDamage = b.damage;
+        if (b.weaponId === 'shotgun') {
+          const distTraveled = Math.hypot(b.x - prevX, b.z - prevZ) + (now - b.createdAt) * 0.025;
+          const falloff = Math.max(0.45, Math.min(1, 1.15 - distTraveled * 0.045));
+          finalDamage = Math.max(14, Math.round(b.damage * falloff));
+        }
+        if (isHeadshot) {
+          finalDamage = Math.round(finalDamage * (b.headshotMult || 1.5));
+        }
+
+        const attacker = players.get(b.ownerId);
+        const kbFactor = b.weaponId === 'heavy_ball' ? 1.45 : b.kind === 'gun' ? 0.55 : 1.0;
+
+        applyDamageToPlayer({
+          victim: hitPlayer,
+          attacker,
+          rawDamage: finalDamage,
+          dirX,
+          dirZ,
+          kbFactor,
+          isHeadshot,
+          weaponName: b.weaponName,
+          now
+        });
+
+        if (b.kind === 'ball') {
+          const awayX = b.x - hitPlayer.x;
+          const awayZ = b.z - hitPlayer.z;
+          const awayLen = Math.hypot(awayX, awayZ) || 1;
+          const nx = awayX / awayLen;
+          const nz = awayZ / awayLen;
+          const speed = Math.max(4.5, Math.hypot(b.vx, b.vz) * 0.55);
+          b.x = hitPlayer.x + nx * (PLAYER_RADIUS + b.radius + 0.12);
+          b.z = hitPlayer.z + nz * (PLAYER_RADIUS + b.radius + 0.12);
+          b.vx = nx * speed;
+          b.vz = nz * speed;
+          b.vy = Math.max(2.2, Math.abs(b.vy) * 0.5 + 1.8);
+          b.grounded = false;
+          b.bounces += 1;
+          continue;
+        }
+
         balls.splice(i, 1);
         continue;
       }
-
-      b.hitCooldownByPlayer?.set(hitPlayer.id, now);
-
-      const horizSpeed = Math.hypot(b.vx, b.vz);
-      const dirX = horizSpeed > 0.01 ? b.vx / horizSpeed : 0;
-      const dirZ = horizSpeed > 0.01 ? b.vz / horizSpeed : 1;
-
-      let finalDamage = b.damage;
-      if (b.weaponId === 'shotgun') {
-        const distTraveled = Math.hypot(b.x - prevX, b.z - prevZ) + (now - b.createdAt) * 0.025;
-        const falloff = Math.max(0.45, Math.min(1, 1.15 - distTraveled * 0.045));
-        finalDamage = Math.max(14, Math.round(b.damage * falloff));
-      }
-      if (isHeadshot) {
-        finalDamage = Math.round(finalDamage * (b.headshotMult || 1.5));
-      }
-
-      const attacker = players.get(b.ownerId);
-      const kbFactor = b.weaponId === 'heavy_ball' ? 1.45 : b.kind === 'gun' ? 0.55 : 1.0;
-
-      applyDamageToPlayer({
-        victim: hitPlayer,
-        attacker,
-        rawDamage: finalDamage,
-        dirX,
-        dirZ,
-        kbFactor,
-        isHeadshot,
-        weaponName: b.weaponName,
-        now
-      });
-
-      if (b.kind === 'ball') {
-        // Deflect ball off the player so it falls under gravity and stays on the ground
-        const awayX = b.x - hitPlayer.x;
-        const awayZ = b.z - hitPlayer.z;
-        const awayLen = Math.hypot(awayX, awayZ) || 1;
-        const nx = awayX / awayLen;
-        const nz = awayZ / awayLen;
-        const speed = Math.max(4.5, Math.hypot(b.vx, b.vz) * 0.55);
-        b.x = hitPlayer.x + nx * (PLAYER_RADIUS + b.radius + 0.12);
-        b.z = hitPlayer.z + nz * (PLAYER_RADIUS + b.radius + 0.12);
-        b.vx = nx * speed;
-        b.vz = nz * speed;
-        b.vy = Math.max(2.2, Math.abs(b.vy) * 0.5 + 1.8);
-        b.bounces += 1;
-        continue;
-      }
-
-      balls.splice(i, 1);
-      continue;
     }
 
     if (b.kind !== 'ball' && b.kind !== 'bomb' && b.bounces >= 6) {
@@ -1330,7 +1316,6 @@ setInterval(() => {
   io.emit('worldSync', {
     players: playerList,
     balls,
-    groundBalls,
     lightsOn,
     match: getPublicMatchStatus(now)
   });
