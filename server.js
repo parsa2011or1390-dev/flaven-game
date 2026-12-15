@@ -13,6 +13,7 @@ const io = new Server(server, {
 const PORT = Number(process.env.PORT) || 3000;
 const TICK_MS = 50; // 20 Hz server simulation for Render free-tier CPU/RAM stability
 const ARENA_LIMIT = 18;
+const CEILING_Y = 4.2;
 const PLAYER_RADIUS = 0.42;
 const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 const BUNKER_HALF_SIZE = 1.6;
@@ -339,6 +340,64 @@ function isSegmentBlockedByBunkerWall(x1, z1, x2, z2) {
     }
   }
   return false;
+}
+
+function collideBallWithBunkers(b) {
+  const half = BUNKER_HALF_SIZE;
+  const wt = WALL_THICKNESS * 0.5 + b.radius;
+
+  for (const bunker of BUNKERS) {
+    if (b.y - b.radius > BUNKER_WALL_HEIGHT) continue;
+    if (
+      Math.abs(b.x - bunker.x) > half + b.radius + 0.6 ||
+      Math.abs(b.z - bunker.z) > half + b.radius + 0.6
+    ) {
+      continue;
+    }
+
+    const { lx, lz } = toLocalBunker(b.x, b.z, bunker);
+    let hitWall = false;
+    let nLx = lx;
+    let nLz = lz;
+    let localNormalX = 0;
+    let localNormalZ = 0;
+
+    if (Math.abs(lx) <= half + wt && Math.abs(lz - (-half)) < wt) {
+      const pushUp = lz <= -half;
+      nLz = pushUp ? -half - wt : -half + wt;
+      localNormalZ = pushUp ? -1 : 1;
+      hitWall = true;
+    } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - (-half)) < wt) {
+      const pushLeft = lx <= -half;
+      nLx = pushLeft ? -half - wt : -half + wt;
+      localNormalX = pushLeft ? -1 : 1;
+      hitWall = true;
+    } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - half) < wt) {
+      const pushRight = lx >= half;
+      nLx = pushRight ? half + wt : half - wt;
+      localNormalX = pushRight ? 1 : -1;
+      hitWall = true;
+    }
+
+    if (hitWall) {
+      const worldPos = toWorldBunker(nLx, nLz, bunker);
+      b.x = Math.max(-ARENA_LIMIT + b.radius, Math.min(ARENA_LIMIT - b.radius, worldPos.x));
+      b.z = Math.max(-ARENA_LIMIT + b.radius, Math.min(ARENA_LIMIT - b.radius, worldPos.z));
+
+      const c = Math.cos(bunker.rotY);
+      const s = Math.sin(bunker.rotY);
+      const wnX = localNormalX * c + localNormalZ * s;
+      const wnZ = -localNormalX * s + localNormalZ * c;
+
+      const vn = b.vx * wnX + b.vz * wnZ;
+      if (vn < 0) {
+        const restitution = b.kind === 'ball' ? 0.68 : 0.45;
+        b.vx = (b.vx - (1 + restitution) * vn * wnX) * 0.88;
+        b.vz = (b.vz - (1 + restitution) * vn * wnZ) * 0.88;
+      }
+      b.bounces += 1;
+    }
+  }
 }
 
 function getPublicMatchStatus(now = Date.now()) {
@@ -763,9 +822,9 @@ io.on('connection', (socket) => {
 
   socket.on('toggleLights', (desiredState) => {
     const nearSwitch =
-      Math.hypot(player.x - 0, player.z - (-ARENA_LIMIT + 0.15)) <= 3.6 ||
-      Math.hypot(player.x - (ARENA_LIMIT - 0.15), player.z - 0) <= 3.6 ||
-      Math.hypot(player.x - (-ARENA_LIMIT + 0.15), player.z - 0) <= 3.6;
+      Math.hypot(player.x - 0, player.z - (-ARENA_LIMIT + 0.15)) <= 5.5 ||
+      Math.hypot(player.x - (ARENA_LIMIT - 0.15), player.z - 0) <= 5.5 ||
+      Math.hypot(player.x - (-ARENA_LIMIT + 0.15), player.z - 0) <= 5.5;
     if (!nearSwitch) return;
     lightsOn = typeof desiredState === 'boolean' ? desiredState : !lightsOn;
     io.emit('lightsState', lightsOn);
@@ -939,14 +998,22 @@ io.on('connection', (socket) => {
     player.threwAt = now;
     emitEconomy(player, now);
 
+    const isHeavy = w.id === 'heavy_ball';
+    const isBomb = w.kind === 'bomb';
+    const isBullet = w.kind === 'gun';
+    const radius = isHeavy ? 0.25 : isBomb ? 0.22 : isBullet ? 0.12 : 0.2;
+
     const charge =
       w.chargeable && typeof data.chargeRatio === 'number' && Number.isFinite(data.chargeRatio)
         ? Math.max(0, Math.min(1, data.chargeRatio))
         : 0;
 
-    const startX = Number.isFinite(data.x) ? Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, data.x)) : player.x;
-    const startY = Number.isFinite(data.y) ? Math.max(0.25, Math.min(5.8, data.y)) : player.eyeHeight;
-    const startZ = Number.isFinite(data.z) ? Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, data.z)) : player.z;
+    const clampedStart = clampPlayerPosition(data.x, data.z, player.x, player.z);
+    const startX = clampedStart.x;
+    const startZ = clampedStart.z;
+    const startY = Number.isFinite(data.y)
+      ? Math.max(radius + 0.02, Math.min(CEILING_Y - radius - 0.04, data.y))
+      : player.eyeHeight;
 
     const rawVx = Number.isFinite(data.vx) ? data.vx : -Math.sin(player.yaw) * (w.speed || 18);
     const rawVy = Number.isFinite(data.vy) ? data.vy : 2;
@@ -961,10 +1028,6 @@ io.on('connection', (socket) => {
       if (nonBallIdx !== -1) balls.splice(nonBallIdx, 1);
       else balls.shift();
     }
-
-    const isHeavy = w.id === 'heavy_ball';
-    const isBomb = w.kind === 'bomb';
-    const isBullet = w.kind === 'gun';
 
     let computedDamage = w.damage;
     if (w.id === 'bow' && typeof w.maxDamage === 'number') {
@@ -990,7 +1053,7 @@ io.on('connection', (socket) => {
       vy: rawVy * scale,
       vz: rawVz * scale,
       gravity: w.gravity || 16.5,
-      radius: isHeavy ? 0.25 : isBomb ? 0.22 : isBullet ? 0.12 : 0.2,
+      radius,
       bounces: 0,
       grounded: false,
       hitCooldownByPlayer: new Map(),
@@ -1117,11 +1180,22 @@ setInterval(() => {
       b.y += b.vy * dt;
       b.z += b.vz * dt;
 
-      b.rotX += (b.vz / Math.max(0.08, b.radius)) * dt;
-      b.rotZ -= (b.vx / Math.max(0.08, b.radius)) * dt;
+      const movedDist = Math.hypot(b.x - prevX, b.z - prevZ);
+      const rollAngle = movedDist / Math.max(0.08, b.radius);
+      b.rotX += (b.vz >= 0 ? rollAngle : -rollAngle);
+      b.rotZ -= (b.vx >= 0 ? rollAngle : -rollAngle);
     }
 
-    // Arena boundary bounce/clamp
+    // Ceiling collision (no ball or projectile can pass through the ceiling)
+    if (b.y + b.radius >= CEILING_Y) {
+      b.y = CEILING_Y - b.radius;
+      if (b.vy > 0) {
+        b.vy = -b.vy * 0.55;
+      }
+      b.bounces += 1;
+    }
+
+    // Arena perimeter wall collisions
     if (b.x - b.radius < -ARENA_LIMIT) {
       b.x = -ARENA_LIMIT + b.radius;
       b.vx = Math.abs(b.vx) * 0.72;
@@ -1142,43 +1216,8 @@ setInterval(() => {
       b.bounces += 1;
     }
 
-    // Bunker cover collision
-    for (const bunker of BUNKERS) {
-      if (b.y - b.radius > BUNKER_WALL_HEIGHT) continue;
-      if (
-        Math.abs(b.x - bunker.x) > BUNKER_HALF_SIZE + 0.6 ||
-        Math.abs(b.z - bunker.z) > BUNKER_HALF_SIZE + 0.6
-      ) {
-        continue;
-      }
-      const { lx, lz } = toLocalBunker(b.x, b.z, bunker);
-      const half = BUNKER_HALF_SIZE;
-      const wt = WALL_THICKNESS * 0.5 + b.radius;
-
-      let hitWall = false;
-      let nLx = lx;
-      let nLz = lz;
-
-      if (Math.abs(lx) <= half + wt && Math.abs(lz - (-half)) < wt) {
-        nLz = lz <= -half ? -half - wt : -half + wt;
-        hitWall = true;
-      } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - (-half)) < wt) {
-        nLx = lx <= -half ? -half - wt : -half + wt;
-        hitWall = true;
-      } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - half) < wt) {
-        nLx = lx >= half ? half + wt : half - wt;
-        hitWall = true;
-      }
-
-      if (hitWall) {
-        const worldPos = toWorldBunker(nLx, nLz, bunker);
-        b.x = worldPos.x;
-        b.z = worldPos.z;
-        b.vx *= -0.65;
-        b.vz *= -0.65;
-        b.bounces += 1;
-      }
-    }
+    // Bunker cover collision (solid walls, never pass-through)
+    collideBallWithBunkers(b);
 
     // Floor bounce & rolling friction (balls stay in place and NEVER disappear)
     if (b.y - b.radius <= 0) {
@@ -1209,6 +1248,9 @@ setInterval(() => {
         }
       }
     }
+
+    // Re-check bunkers after floor snap so rolling balls never clip into walls
+    collideBallWithBunkers(b);
 
     // Player hit detection (moving balls deal damage and deflect instead of disappearing)
     if (!b.grounded && Math.hypot(b.vx, b.vz) > 0.6) {
@@ -1276,13 +1318,20 @@ setInterval(() => {
           const nx = awayX / awayLen;
           const nz = awayZ / awayLen;
           const speed = Math.max(4.5, Math.hypot(b.vx, b.vz) * 0.55);
-          b.x = hitPlayer.x + nx * (PLAYER_RADIUS + b.radius + 0.12);
-          b.z = hitPlayer.z + nz * (PLAYER_RADIUS + b.radius + 0.12);
+          const nextPos = clampPlayerPosition(
+            hitPlayer.x + nx * (PLAYER_RADIUS + b.radius + 0.14),
+            hitPlayer.z + nz * (PLAYER_RADIUS + b.radius + 0.14),
+            hitPlayer.x,
+            hitPlayer.z
+          );
+          b.x = nextPos.x;
+          b.z = nextPos.z;
           b.vx = nx * speed;
           b.vz = nz * speed;
           b.vy = Math.max(2.2, Math.abs(b.vy) * 0.5 + 1.8);
           b.grounded = false;
           b.bounces += 1;
+          collideBallWithBunkers(b);
           continue;
         }
 
