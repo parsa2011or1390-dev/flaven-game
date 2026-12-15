@@ -518,7 +518,7 @@
       activeWeapon: null,
       ownedWeapons: {},
       ammoState: {},
-      ballCounts: { std_ball: 0, heavy_ball: 0 },
+      ballCounts: { std_ball: 0, heavy_ball: 0, bomb: 0 },
       reloadingUntil: 0
     };
 
@@ -556,6 +556,7 @@
     const ballMeshes = new Map();
     const groundBallMeshes = new Map();
     const pendingLocalBalls = [];
+    const explosionEffects = [];
 
     function getWeaponById(id) {
       return weaponsCatalog.find((w) => w.id === id) || null;
@@ -563,7 +564,7 @@
 
     function getWeaponCount(w) {
       if (!w) return 0;
-      if (w.kind === 'ball') return econ.ballCounts[w.id] || 0;
+      if (w.kind === 'ball' || w.kind === 'bomb') return econ.ballCounts[w.id] || 0;
       const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
       return st.mag + st.reserve;
     }
@@ -584,7 +585,7 @@
         ammoEl.textContent = '-';
       } else {
         weaponEl.textContent = `[${w.slot}] ${w.name}`;
-        if (w.kind === 'ball') {
+        if (w.kind === 'ball' || w.kind === 'bomb') {
           const cnt = econ.ballCounts[w.id] || 0;
           ammoEl.textContent = `${cnt} دونه`;
         } else {
@@ -604,7 +605,7 @@
     function renderShopItems() {
       shopItemsEl.innerHTML = '';
       for (const w of weaponsCatalog) {
-        const isBall = w.kind === 'ball';
+        const isBall = w.kind === 'ball' || w.kind === 'bomb';
         const ballCnt = econ.ballCounts[w.id] || 0;
         const owned = isBall ? ballCnt > 0 : Boolean(econ.ownedWeapons[w.id]);
         const equipped = econ.activeWeapon === w.id;
@@ -616,7 +617,9 @@
         const info = document.createElement('div');
         info.className = 'shop-info';
         let hitNote = 'فقط برخورد دقیق با بدن';
-        if (isBall) {
+        if (w.kind === 'bomb') {
+          hitNote = `پرتاب و انفجار محدوده‌ای بعد از ۱.۴ ثانیه • موجودی: ${ballCnt} دونه`;
+        } else if (isBall) {
           hitNote = `نگه‌دار برای شارژ قدرت • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`;
         } else if (w.id === 'bow') {
           hitNote = 'نگه‌دار برای کشیدن زه و افزایش قدرت/سرعت پیکان';
@@ -961,12 +964,15 @@
 
       const w = getWeaponById(econ.activeWeapon);
       const count = getWeaponCount(w);
-      const isBall = w?.kind === 'ball' && count > 0;
+      const isBall = (w?.kind === 'ball' || w?.kind === 'bomb') && count > 0;
       const isGun = w?.kind === 'gun';
 
       fpHeldBall.visible = Boolean(isBall);
       if (isBall) {
-        if (w.id === 'heavy_ball') {
+        if (w.kind === 'bomb') {
+          fpHeldBall.material.color.setHex(0x1f2937);
+          fpHeldBall.scale.setScalar(1.25);
+        } else if (w.id === 'heavy_ball') {
           fpHeldBall.material.color.setHex(0xf97316);
           fpHeldBall.scale.setScalar(1.22);
         } else {
@@ -1056,7 +1062,7 @@
       const bobX = moveSpeedRatio > 0.05 ? Math.cos(walkCycle * 0.5) * 0.013 * moveSpeedRatio : 0;
       const bobY = moveSpeedRatio > 0.05 ? Math.abs(Math.sin(walkCycle)) * 0.016 * moveSpeedRatio : 0;
       const crouchOffsetY = -crouchRatio * 0.04;
-      const chargePullOffset = w?.kind === 'ball' ? chargeRatio * 0.08 : 0;
+      const chargePullOffset = (w?.kind === 'ball' || w?.kind === 'bomb') ? chargeRatio * 0.08 : 0;
 
       fpArmPivot.position.set(
         0.28 + bobX + mcSwingX,
@@ -1064,7 +1070,7 @@
         -0.34 + mcSwingZ + chargePullOffset
       );
       fpArmPivot.rotation.set(
-        0.28 + crouchRatio * 0.08 + mcRotX + (w?.kind === 'ball' ? chargeRatio * 0.14 : 0),
+        0.28 + crouchRatio * 0.08 + mcRotX + ((w?.kind === 'ball' || w?.kind === 'bomb') ? chargeRatio * 0.14 : 0),
         -0.14 + mcRotY,
         0.05 + mcRotZ + reloadTiltZ
       );
@@ -1614,6 +1620,45 @@
 
     const stdBallTex = createBallTexture('#facc15', '#ca8a04');
     const heavyBallTex = createBallTexture('#f97316', '#9a3412');
+    const bombTex = createBallTexture('#1f2937', '#ef4444');
+
+    function spawnExplosionVisual(x, y, z, radius = 4.4) {
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 20, 20),
+        new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.72
+        })
+      );
+      sphere.position.set(x, Math.max(0.2, y), z);
+      sphere.scale.setScalar(0.35);
+      scene.add(sphere);
+      explosionEffects.push({
+        sphere,
+        maxRadius: radius,
+        age: 0,
+        duration: 0.36
+      });
+    }
+
+    function stepExplosionEffects(dt) {
+      for (let i = explosionEffects.length - 1; i >= 0; i--) {
+        const fx = explosionEffects[i];
+        fx.age += dt;
+        const t = fx.age / fx.duration;
+        if (t >= 1) {
+          scene.remove(fx.sphere);
+          fx.sphere.geometry.dispose();
+          fx.sphere.material.dispose();
+          explosionEffects.splice(i, 1);
+          continue;
+        }
+        const scale = 0.35 + (fx.maxRadius * 0.72 - 0.35) * Math.sin(t * Math.PI * 0.85);
+        fx.sphere.scale.setScalar(Math.max(0.1, scale));
+        fx.sphere.material.opacity = (1 - t) * 0.68;
+      }
+    }
 
     function createMinecraftHeadTexture(skinHex, accentHex) {
       const canvas = document.createElement('canvas');
@@ -1915,8 +1960,11 @@
       const w = getWeaponById(target.activeWeapon);
       const hasItem = target.hasItemInHand !== false;
       if (ud.heldBallMesh) {
-        ud.heldBallMesh.visible = Boolean(w?.kind === 'ball' && hasItem);
-        if (w?.id === 'heavy_ball') {
+        ud.heldBallMesh.visible = Boolean((w?.kind === 'ball' || w?.kind === 'bomb') && hasItem);
+        if (w?.kind === 'bomb') {
+          ud.heldBallMesh.material.color.setHex(0x1f2937);
+          ud.heldBallMesh.scale.setScalar(1.25);
+        } else if (w?.id === 'heavy_ball') {
           ud.heldBallMesh.material.color.setHex(0xf97316);
           ud.heldBallMesh.scale.setScalar(1.25);
         } else {
@@ -1928,17 +1976,20 @@
     }
 
     function createProjectileVisual(weaponId) {
+      const isBomb = weaponId === 'bomb';
       const isArrow = weaponId === 'bow';
       const isBullet = weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || isArrow;
       const isHeavy = weaponId === 'heavy_ball';
-      const radius = isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2);
-      const mat = isHeavy
-        ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
-        : (isArrow
-            ? new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35 })
-            : (isBullet
-                ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
-                : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 })));
+      const radius = isBomb ? 0.22 : (isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2));
+      const mat = isBomb
+        ? new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
+        : (isHeavy
+            ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
+            : (isArrow
+                ? new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35 })
+                : (isBullet
+                    ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
+                    : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 }))));
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(radius, 16, 16),
         mat
@@ -2210,7 +2261,7 @@
         const matched = weaponsCatalog.find((w) => w.slot === slotNum);
         if (matched) {
           triggerHold.active = false;
-          if (matched.kind === 'ball' && (econ.ballCounts[matched.id] || 0) > 0) {
+          if ((matched.kind === 'ball' || matched.kind === 'bomb') && (econ.ballCounts[matched.id] || 0) > 0) {
             socket.emit('selectWeapon', matched.id);
           } else if (matched.kind === 'gun' && econ.ownedWeapons[matched.id]) {
             socket.emit('selectWeapon', matched.id);
@@ -2261,9 +2312,9 @@
         msgEl.textContent = 'از بازار (B) سلاح/توپ بخر یا توپ افتاده را با E بردار!';
         return false;
       }
-      if (w.kind === 'ball') {
+      if (w.kind === 'ball' || w.kind === 'bomb') {
         if ((econ.ballCounts[w.id] || 0) <= 0) {
-          msgEl.textContent = `${w.name} تمام شد! از زمین با E بردار یا از بازار بخر.`;
+          msgEl.textContent = `${w.name} تمام شد! از بازار بخر.`;
           return false;
         }
         return true;
@@ -2292,7 +2343,7 @@
       const baseSpeed = w.speed || 18;
       const topSpeed = w.maxSpeed || baseSpeed;
       const speed = w.chargeable ? baseSpeed + (topSpeed - baseSpeed) * clampedCharge : baseSpeed;
-      const vyBoost = w.kind === 'ball' ? (1.8 + clampedCharge * 2.2) : (w.id === 'bow' ? 0.6 : 0.35);
+      const vyBoost = (w.kind === 'ball' || w.kind === 'bomb') ? (1.8 + clampedCharge * 2.2) : (w.id === 'bow' ? 0.6 : 0.35);
 
       const startX = me.x + dir.x * 0.65;
       const startY = Math.max(0.35, Math.min(5.7, me.eyeHeight + dir.y * 0.25));
@@ -2462,6 +2513,10 @@
 
     socket.on('lightsState', (isOn) => applyRoomLights(isOn));
 
+    socket.on('bombExplode', ({ x, y, z, radius }) => {
+      spawnExplosionVisual(x, y, z, radius);
+    });
+
     socket.on('economyUpdate', (data) => {
       if (!data) return;
       econ.coins = data.coins ?? econ.coins;
@@ -2547,7 +2602,7 @@
         econ.activeWeapon = data.economy.activeWeapon ?? null;
         econ.ownedWeapons = data.economy.ownedWeapons || {};
         econ.ammoState = data.economy.ammoState || {};
-        econ.ballCounts = data.economy.ballCounts || { std_ball: 0, heavy_ball: 0 };
+        econ.ballCounts = data.economy.ballCounts || { std_ball: 0, heavy_ball: 0, bomb: 0 };
         econ.reloadingUntil = data.economy.reloadingUntil || 0;
         updateEconomyHud();
       }
@@ -2833,6 +2888,7 @@
 
       stepOptimisticBalls(dt);
       smoothServerBalls(dt);
+      stepExplosionEffects(dt);
 
       renderer.render(scene, camera);
     }
