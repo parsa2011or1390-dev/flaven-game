@@ -506,11 +506,7 @@
 
   <div id="hud">
     <div id="stats" class="hud-box">
-      <div>HP بازیکن: <strong id="hp-val">100</strong></div>
-      <div id="tank-armor-row" style="display:none;">
-        HP تانک: <strong id="tank-armor-val" style="color:#38bdf8;">400</strong>
-        <span style="color:#94a3b8; font-size:11px;">(<span id="tank-timer-val">60</span>s)</span>
-      </div>
+      <div>HP: <strong id="hp-val">100</strong></div>
       <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
       <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
       <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
@@ -578,13 +574,8 @@
     const BUNKER_HALF_SIZE = 1.6;
     const WALL_THICKNESS = 0.25;
     const PLAYER_RADIUS = 0.42;
-    const TANK_RADIUS = 1.25;
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
-
-    const TANK_MAX_HP = 400;
-    const TANK_DURATION_MS = 60000;
-    const TANK_SPEED_FACTOR = 0.70;
 
     const sfx = (() => {
       let ctx = null;
@@ -675,9 +666,6 @@
           } else if (weaponId === 'rpg') {
             playTone(145, 38, 0.34, 'sawtooth', 0.32);
             playNoiseBurst(0.36, 850, 'bandpass', 0.34);
-          } else if (weaponId === 'tank_shell') {
-            playTone(95, 26, 0.42, 'sawtooth', 0.36);
-            playNoiseBurst(0.45, 520, 'lowpass', 0.38);
           } else {
             playTone(190 + chargeRatio * 90, 95, 0.12, 'sine', 0.15);
           }
@@ -710,9 +698,6 @@
 
     const vignetteEl = document.getElementById('damage-vignette');
     const hpEl = document.getElementById('hp-val');
-    const tankArmorRowEl = document.getElementById('tank-armor-row');
-    const tankArmorValEl = document.getElementById('tank-armor-val');
-    const tankTimerValEl = document.getElementById('tank-timer-val');
     const coinsEl = document.getElementById('coins-val');
     const shopCoinsEl = document.getElementById('shop-coins-val');
     const weaponEl = document.getElementById('weapon-val');
@@ -744,15 +729,14 @@
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
 
     const CANONICAL_CATALOG = [
-      { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', price: 0, damage: 2, speed: 17, maxSpeed: 26, chargeable: true, cooldownMs: 240, gravity: 16.5 },
-      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 0, damage: 5, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 320, gravity: 17.5 },
-      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 0, damage: 45, splashDamage: 24, blastRadius: 3.6, speed: 14.5, maxSpeed: 23, chargeable: true, cooldownMs: 550, gravity: 16.0 },
-      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 0, packSize: 16, packPrice: 8, damage: 15, speed: 36, cooldownMs: 200, autoFire: true, gravity: 3.5 },
-      { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 0, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
-      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 0, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
-      { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 0, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
-      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 0, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
-      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 0, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
+      { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', price: 5, damage: 2, speed: 17, maxSpeed: 26, chargeable: true, cooldownMs: 240, gravity: 16.5 },
+      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 15, damage: 5, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 320, gravity: 17.5 },
+      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 55, damage: 45, splashDamage: 24, blastRadius: 3.6, speed: 14.5, maxSpeed: 23, chargeable: true, cooldownMs: 550, gravity: 16.0 },
+      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 40, packSize: 16, packPrice: 8, damage: 15, speed: 36, cooldownMs: 200, autoFire: true, gravity: 3.5 },
+      { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 75, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
+      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 100, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
+      { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 55, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
+      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 90, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 }
     ];
 
     let weaponsCatalog = CANONICAL_CATALOG.map((item) => ({ ...item }));
@@ -763,9 +747,6 @@
       ownedWeapons: {},
       ammoState: {},
       ballCounts: { std_ball: 0, heavy_ball: 0, bomb: 0 },
-      tankActive: false,
-      tankArmor: 0,
-      tankExpiresAt: 0,
       reloadingUntil: 0
     };
 
@@ -780,7 +761,6 @@
       z: 0,
       vx: 0,
       vz: 0,
-      hullYaw: 0,
       yaw: 0,
       pitch: 0,
       crouchRatio: 0,
@@ -830,8 +810,6 @@
           return `<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M24 6 Q44 20 24 34" fill="none" stroke="#d97706" stroke-width="3.2" stroke-linecap="round" /><line x1="24" y1="6" x2="24" y2="34" stroke="#e2e8f0" stroke-width="1.5" /><line x1="12" y1="20" x2="48" y2="20" stroke="#fde047" stroke-width="2" /><polygon points="48,17 55,20 48,23" fill="#94a3b8" /></svg>`;
         case 'rpg':
           return `<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="10" y="16" width="34" height="8" rx="2" fill="#3f6212" stroke="#a3e635" stroke-width="1.5" /><polygon points="44,14 58,20 44,26" fill="#dc2626" stroke="#fca5a5" stroke-width="1.3" /><rect x="20" y="24" width="6" height="8" rx="1" fill="#475569" /></svg>`;
-        case 'tank':
-          return `<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="12" y="23" width="36" height="9" rx="4" fill="#334155" stroke="#94a3b8" stroke-width="1.5" /><rect x="18" y="14" width="22" height="9" rx="2.5" fill="#15803d" stroke="#86efac" stroke-width="1.5" /><rect x="40" y="17" width="16" height="3.5" rx="1" fill="#cbd5e1" /></svg>`;
         default:
           return `<svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="32" cy="20" r="11" fill="#3b82f6" /></svg>`;
       }
@@ -845,51 +823,16 @@
       return weaponsCatalog.find((w) => w.id === id) || null;
     }
 
-    function getRemainingTankSec() {
-      if (!econ.tankActive || econ.tankArmor <= 0 || !econ.tankExpiresAt) return 0;
-      return Math.max(0, Math.ceil((econ.tankExpiresAt - Date.now()) / 1000));
-    }
-
-    function isDrivingTankNow() {
-      return Boolean(me.alive && me.joined && econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0);
-    }
-
     function emitPlayerSyncNow() {
       if (!me.id) return;
       socket.emit('updateState', {
         x: me.x,
         z: me.z,
         yaw: me.yaw,
-        hullYaw: me.hullYaw,
         eyeHeight: me.eyeHeight,
         crouchRatio: me.crouchRatio,
-        activeWeapon: econ.activeWeapon,
-        tankActive: isDrivingTankNow()
+        activeWeapon: econ.activeWeapon
       });
-    }
-
-    function clearLocalTankState() {
-      econ.tankActive = false;
-      econ.tankArmor = 0;
-      econ.tankExpiresAt = 0;
-      me.vx = 0;
-      me.vz = 0;
-      if (econ.activeWeapon === 'tank') {
-        econ.activeWeapon = null;
-      }
-    }
-
-    function expireTankIfNeeded(reasonText = 'مدت ۶۰ ثانیه‌ای تانک به پایان رسید!') {
-      if (!econ.tankActive) return false;
-      const expiredByTime = econ.tankExpiresAt > 0 && Date.now() >= econ.tankExpiresAt;
-      const depletedByHp = econ.tankArmor <= 0;
-      if (!expiredByTime && !depletedByHp) return false;
-
-      clearLocalTankState();
-      updateEconomyHud();
-      emitPlayerSyncNow();
-      msgEl.textContent = reasonText;
-      return true;
     }
 
     function getWeaponCount(w) {
@@ -903,9 +846,6 @@
       if (!w) return false;
       if (w.kind === 'ball' || w.kind === 'bomb') {
         return (econ.ballCounts[w.id] || 0) > 0;
-      }
-      if (w.kind === 'tank') {
-        return Boolean(econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0);
       }
       return Boolean(econ.ownedWeapons[w.id]);
     }
@@ -986,12 +926,6 @@
       coinsEl.textContent = econ.coins;
       shopCoinsEl.textContent = econ.coins;
 
-      const remSec = getRemainingTankSec();
-      const showTankBar = Boolean(econ.tankActive && econ.tankArmor > 0 && remSec > 0);
-      tankArmorRowEl.style.display = showTankBar ? 'block' : 'none';
-      tankArmorValEl.textContent = Math.max(0, Math.round(econ.tankArmor));
-      if (tankTimerValEl) tankTimerValEl.textContent = remSec;
-
       const w = getWeaponById(econ.activeWeapon);
       if (!w) {
         weaponEl.textContent = 'ندارد';
@@ -1018,11 +952,8 @@
       shopItemsEl.innerHTML = '';
       for (const w of weaponsCatalog) {
         const isBall = w.kind === 'ball' || w.kind === 'bomb';
-        const isTank = w.kind === 'tank';
         const ballCnt = econ.ballCounts[w.id] || 0;
-        const owned = isBall
-          ? ballCnt > 0
-          : (isTank ? Boolean(econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0) : Boolean(econ.ownedWeapons[w.id]));
+        const owned = isBall ? ballCnt > 0 : Boolean(econ.ownedWeapons[w.id]);
         const equipped = econ.activeWeapon === w.id;
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
 
@@ -1050,8 +981,6 @@
           hitNote = 'نیمه‌خودکار/خودکار متعادل برای میانه بازی';
         } else if (w.id === 'rpg') {
           hitNote = `دمیج مستقیم ${w.damage} و انفجار ${w.splashDamage || 32} • بسته ${w.packSize}تایی = ${w.packPrice} سکه`;
-        } else if (isTank) {
-          hitNote = `رانندگی کامل با تانک • HP تانک ${w.armor || TANK_MAX_HP} • مدت ۶۰ ثانیه • سرعت ۷۰٪ • دمیج ${w.damage}`;
         }
 
         info.innerHTML = `
@@ -1087,31 +1016,6 @@
             badge.textContent = 'در دست';
             actions.appendChild(badge);
           }
-        } else if (isTank) {
-          const buyTankBtn = document.createElement('button');
-          buyTankBtn.type = 'button';
-          buyTankBtn.className = 'btn-buy';
-          buyTankBtn.textContent = owned ? 'سوار تانک هستی' : `خرید و سوار شدن (${w.price})`;
-          buyTankBtn.disabled = owned || econ.coins < w.price;
-          buyTankBtn.addEventListener('click', () => socket.emit('buyItem', { type: 'weapon', weaponId: w.id }));
-          actions.appendChild(buyTankBtn);
-
-          if (owned && !equipped) {
-            const eqBtn = document.createElement('button');
-            eqBtn.type = 'button';
-            eqBtn.className = 'btn-equip';
-            eqBtn.textContent = 'سوار شدن';
-            eqBtn.addEventListener('click', () => selectWeaponById(w.id));
-            actions.appendChild(eqBtn);
-          }
-
-          const shellBtn = document.createElement('button');
-          shellBtn.type = 'button';
-          shellBtn.className = 'btn-ammo';
-          shellBtn.textContent = `+${w.packSize} گلوله (${w.packPrice})`;
-          shellBtn.disabled = !owned || econ.coins < w.packPrice;
-          shellBtn.addEventListener('click', () => socket.emit('buyItem', { type: 'ammo', weaponId: w.id }));
-          actions.appendChild(shellBtn);
         } else {
           if (!owned) {
             const buyBtn = document.createElement('button');
@@ -1203,75 +1107,6 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    function createTankVehicleModel(scaleFactor = 1.45) {
-      const root = new THREE.Group();
-      root.scale.setScalar(scaleFactor);
-
-      const treadMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.78, metalness: 0.5 });
-      const hullMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.45, metalness: 0.35 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6, metalness: 0.35 });
-      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.75 });
-
-      const hullGroup = new THREE.Group();
-      root.add(hullGroup);
-
-      const treadGeo = new THREE.BoxGeometry(0.38, 0.46, 2.25);
-      const leftTread = new THREE.Mesh(treadGeo, treadMat);
-      leftTread.position.set(-0.78, 0.23, 0);
-      hullGroup.add(leftTread);
-
-      const rightTread = new THREE.Mesh(treadGeo, treadMat);
-      rightTread.position.set(0.78, 0.23, 0);
-      hullGroup.add(rightTread);
-
-      const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.36, 2.02), trimMat);
-      lowerHull.position.set(0, 0.36, 0);
-      hullGroup.add(lowerHull);
-
-      const upperHull = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.38, 2.14), hullMat);
-      upperHull.position.set(0, 0.68, 0);
-      hullGroup.add(upperHull);
-
-      const frontSlope = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.3, 0.36), hullMat);
-      frontSlope.position.set(0, 0.62, -1.1);
-      frontSlope.rotation.x = 0.35;
-      hullGroup.add(frontSlope);
-
-      const turretGroup = new THREE.Group();
-      turretGroup.position.set(0, 0.98, -0.05);
-      root.add(turretGroup);
-
-      const turretBody = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.48, 1.26), hullMat);
-      turretBody.position.set(0, 0.18, 0);
-      turretGroup.add(turretBody);
-
-      const hatchMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 14), trimMat);
-      hatchMesh.position.set(0.26, 0.46, 0.16);
-      turretGroup.add(hatchMesh);
-
-      const cannonGroup = new THREE.Group();
-      cannonGroup.position.set(0, 0.2, -0.64);
-      turretGroup.add(cannonGroup);
-
-      const mantlet = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.28), trimMat);
-      cannonGroup.add(mantlet);
-
-      const barrelMain = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 1.62, 14), barrelMat);
-      barrelMain.rotation.x = Math.PI / 2;
-      barrelMain.position.set(0, 0, -0.86);
-      cannonGroup.add(barrelMain);
-
-      const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.22), treadMat);
-      muzzleBrake.position.set(0, 0, -1.7);
-      cannonGroup.add(muzzleBrake);
-
-      return { root, hullGroup, turretGroup, cannonGroup };
-    }
-
-    const myTankVehicle = createTankVehicleModel(1.35);
-    myTankVehicle.root.visible = false;
-    scene.add(myTankVehicle.root);
-
     function safeRequestPointerLock() {
       if ('ontouchstart' in window && navigator.maxTouchPoints > 0) return;
       try {
@@ -1337,7 +1172,6 @@
     const fpMagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
     const fpWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
     const fpRpgMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.5, metalness: 0.35 });
-    const fpTankHullMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5, metalness: 0.4 });
 
     const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.24, 0.058), fpSleeveMat);
     fpUpperArm.position.set(0, -0.02, 0.04);
@@ -1466,13 +1300,6 @@
     fpRpgGroup.add(rpgWarhead);
     fpWeaponRoot.add(fpRpgGroup);
 
-    const fpTankCannonGroup = new THREE.Group();
-    const tankBarrelMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 0.52, 14), fpTankHullMat);
-    tankBarrelMesh.rotation.x = Math.PI / 2;
-    tankBarrelMesh.position.set(0, 0.01, -0.22);
-    fpTankCannonGroup.add(tankBarrelMesh);
-    fpWeaponRoot.add(fpTankCannonGroup);
-
     let fpSwingProgress = 0;
 
     function triggerFirstPersonSwing() {
@@ -1506,7 +1333,6 @@
       const count = getWeaponCount(w);
       const isBall = (w?.kind === 'ball' || w?.kind === 'bomb') && count > 0;
       const isGun = w?.kind === 'gun';
-      const isTankWeapon = w?.kind === 'tank' && isWeaponOwnedAndAvailable(w);
 
       fpHeldBall.visible = Boolean(isBall);
       if (isBall) {
@@ -1527,7 +1353,6 @@
       fpShotgunGroup.visible = Boolean(isGun && w.id === 'shotgun');
       fpBowGroup.visible = Boolean(isGun && w.id === 'bow');
       fpRpgGroup.visible = Boolean(isGun && w.id === 'rpg');
-      fpTankCannonGroup.visible = Boolean(isTankWeapon);
 
       const chargeRatio = getCurrentChargeRatio(w);
       if (triggerHold.active && w && w.chargeable) {
@@ -1571,7 +1396,7 @@
           } else if (w?.id === 'pistol') {
             mcSwingZ = sharpDown * 0.06;
             mcRotX = sharpDown * 0.18;
-          } else if (w?.id === 'shotgun' || w?.id === 'rpg' || isTankWeapon) {
+          } else if (w?.id === 'shotgun' || w?.id === 'rpg') {
             mcSwingZ = sharpDown * 0.13;
             mcRotX = sharpDown * 0.3;
           } else if (w?.id === 'bow') {
@@ -2115,8 +1940,7 @@
 
       for (const [id, target] of otherTargets.entries()) {
         if (!otherMeshes.has(id)) continue;
-        const otherR = target.tankActive ? TANK_RADIUS : PLAYER_RADIUS;
-        const minSep = entityRadius + otherR;
+        const minSep = entityRadius + PLAYER_RADIUS;
         const dx = rx - target.x;
         const dz = rz - target.z;
         const dist = Math.hypot(dx, dz);
@@ -2277,24 +2101,15 @@
       if (allowSelfDamage && me.alive && me.joined && distToMe <= radius) {
         const falloff = Math.max(0.25, 1 - distToMe / radius);
         const dmg = Math.max(1, Math.round(blastDmg * falloff * selfFactor));
-        if (econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0) {
-          econ.tankArmor = Math.max(0, econ.tankArmor - dmg);
-          if (econ.tankArmor <= 0) {
-            expireTankIfNeeded('HP تانک به صفر رسید و از حالت تانک خارج شدی!');
-          }
+        me.hp = Math.max(0, me.hp - dmg);
+        hpEl.textContent = me.hp;
+        me.hurtVignetteDuration = 0.45;
+        me.hurtVignetteTime = me.hurtVignetteDuration;
+        if (me.hp <= 0) {
+          me.alive = false;
+          econ.coins = 0;
           updateEconomyHud();
-        } else {
-          me.hp = Math.max(0, me.hp - dmg);
-          hpEl.textContent = me.hp;
-          me.hurtVignetteDuration = 0.45;
-          me.hurtVignetteTime = me.hurtVignetteDuration;
-          if (me.hp <= 0) {
-            me.alive = false;
-            econ.coins = 0;
-            clearLocalTankState();
-            updateEconomyHud();
-            msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
-          }
+          msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
         }
       }
     }
@@ -2633,10 +2448,6 @@
       rightArmPivot.add(rightArmMesh);
       bodyRoot.add(rightArmPivot);
 
-      const otherTankModel = createTankVehicleModel(1.45);
-      otherTankModel.root.visible = false;
-      group.add(otherTankModel.root);
-
       const namePlate = createNameHealthPlate(nameStr, hpVal);
       group.add(namePlate.mesh);
 
@@ -2644,7 +2455,6 @@
 
       group.userData = {
         bodyRoot,
-        otherTankModel,
         headPivot,
         leftArmPivot,
         rightArmPivot,
@@ -2725,25 +2535,13 @@
 
       mesh.position.x += dx * lerpRate;
       mesh.position.z += dz * lerpRate;
-
-      const isTank = Boolean(target.tankActive || target.activeWeapon === 'tank');
-      if (ud.otherTankModel) {
-        ud.otherTankModel.root.visible = isTank;
-        if (isTank) {
-          const hullRot = typeof target.hullYaw === 'number' ? target.hullYaw : (target.yaw || 0);
-          ud.otherTankModel.hullGroup.rotation.y = hullRot;
-          ud.otherTankModel.turretGroup.rotation.y = (target.yaw || 0) - hullRot;
-        }
-      }
-
-      ud.bodyRoot.visible = !isTank;
-      mesh.rotation.y = isTank ? 0 : (target.yaw || 0);
+      mesh.rotation.y = target.yaw || 0;
 
       const nextCrouch = ud.crouchRatio + ((target.crouchRatio ?? 0) - ud.crouchRatio) * lerpRate;
       ud.crouchRatio = nextCrouch;
       const bodyScaleY = 1 - nextCrouch * 0.42;
       ud.bodyRoot.scale.set(1, bodyScaleY, 1);
-      ud.namePlate.mesh.position.y = (isTank ? 2.25 : 1.98 * bodyScaleY) + 0.12;
+      ud.namePlate.mesh.position.y = 1.98 * bodyScaleY + 0.12;
       ud.namePlate.mesh.quaternion.copy(camera.quaternion);
 
       if (moveFactor > 0.04) {
@@ -2778,7 +2576,7 @@
       }
 
       const wId = target.activeWeapon;
-      const hasGunAimPose = !isTank && (wId === 'pistol' || wId === 'm4' || wId === 'shotgun' || wId === 'bow' || wId === 'rpg');
+      const hasGunAimPose = wId === 'pistol' || wId === 'm4' || wId === 'shotgun' || wId === 'bow' || wId === 'rpg';
 
       const swingAngle = Math.sin(ud.walkPhase) * 0.75 * moveFactor;
       ud.leftLegPivot.rotation.x = swingAngle;
@@ -2799,38 +2597,35 @@
       const hasItem = target.hasItemInHand !== false;
       const wm = ud.weaponModels;
       if (wm) {
-        wm.pistol.visible = Boolean(!isTank && wId === 'pistol');
-        wm.m4.visible = Boolean(!isTank && wId === 'm4');
-        wm.shotgun.visible = Boolean(!isTank && wId === 'shotgun');
-        wm.bow.visible = Boolean(!isTank && wId === 'bow');
-        wm.rpg.visible = Boolean(!isTank && wId === 'rpg');
-        wm.stdBall.visible = Boolean(!isTank && wId === 'std_ball' && hasItem);
-        wm.heavyBall.visible = Boolean(!isTank && wId === 'heavy_ball' && hasItem);
-        wm.bombGroup.visible = Boolean(!isTank && wId === 'bomb' && hasItem);
+        wm.pistol.visible = wId === 'pistol';
+        wm.m4.visible = wId === 'm4';
+        wm.shotgun.visible = wId === 'shotgun';
+        wm.bow.visible = wId === 'bow';
+        wm.rpg.visible = wId === 'rpg';
+        wm.stdBall.visible = wId === 'std_ball' && hasItem;
+        wm.heavyBall.visible = wId === 'heavy_ball' && hasItem;
+        wm.bombGroup.visible = wId === 'bomb' && hasItem;
       }
     }
 
     function createProjectileVisual(weaponId) {
       const isBomb = weaponId === 'bomb';
       const isRpg = weaponId === 'rpg';
-      const isTankShell = weaponId === 'tank';
       const isArrow = weaponId === 'bow';
       const isBullet = weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || isArrow;
       const isHeavy = weaponId === 'heavy_ball';
-      const radius = (isBomb || isRpg || isTankShell) ? 0.24 : (isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2));
-      const mat = isTankShell
-        ? new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, metalness: 0.5 })
-        : (isRpg
-            ? new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
-            : (isBomb
-                ? new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
-                : (isHeavy
-                    ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
-                    : (isArrow
-                        ? new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35 })
-                        : (isBullet
-                            ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
-                            : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 }))))));
+      const radius = (isBomb || isRpg) ? 0.24 : (isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2));
+      const mat = isRpg
+        ? new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
+        : (isBomb
+            ? new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
+            : (isHeavy
+                ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
+                : (isArrow
+                    ? new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35 })
+                    : (isBullet
+                        ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
+                        : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 })))));
       const sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 16), mat);
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.position.y = 0.02;
@@ -2985,7 +2780,7 @@
     }
 
     function visRadiusOrFloor(weaponId) {
-      if (weaponId === 'bomb' || weaponId === 'rpg' || weaponId === 'tank') return 0.24;
+      if (weaponId === 'bomb' || weaponId === 'rpg') return 0.24;
       if (weaponId === 'heavy_ball') return 0.25;
       if (weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || weaponId === 'bow') return 0.11;
       return 0.2;
@@ -3160,9 +2955,7 @@
           selectWeaponById(matched.id);
         }
       } else if (e.code === 'KeyC') {
-        if (!isDrivingTankNow()) {
-          setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
-        }
+        setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
       } else if (e.code === 'KeyF') {
         requestToggleRoomLights();
       }
@@ -3177,9 +2970,7 @@
       if (!me.joined || !me.alive || isTyping() || shopModal.classList.contains('open')) return;
       if (e.target.closest('#chat-messages')) return;
       e.preventDefault();
-      if (!isDrivingTankNow()) {
-        setCrouchRatio(me.targetCrouchRatio + Math.sign(e.deltaY) * 0.14);
-      }
+      setCrouchRatio(me.targetCrouchRatio + Math.sign(e.deltaY) * 0.14);
     }, { passive: false });
 
     document.addEventListener('pointerlockchange', () => {
@@ -3197,9 +2988,8 @@
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== renderer.domElement || !me.alive || isTyping() || shopModal.classList.contains('open')) return;
       const sens = sensitivities[state.sensIndex];
-      const tankTurnFactor = isDrivingTankNow() ? 0.72 : 1.0;
-      me.yaw -= e.movementX * sens * tankTurnFactor;
-      me.pitch -= e.movementY * sens * tankTurnFactor;
+      me.yaw -= e.movementX * sens;
+      me.pitch -= e.movementY * sens;
       me.pitch = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, me.pitch));
     });
 
@@ -3212,19 +3002,6 @@
       if (w.kind === 'ball' || w.kind === 'bomb') {
         if ((econ.ballCounts[w.id] || 0) <= 0) {
           msgEl.textContent = `${w.name} تمام شد! در محوطه بازار بخر.`;
-          return false;
-        }
-        return true;
-      }
-      if (w.kind === 'tank') {
-        if (expireTankIfNeeded()) return false;
-        if (!econ.tankActive || econ.tankArmor <= 0 || getRemainingTankSec() <= 0) {
-          msgEl.textContent = 'تانک فعال نیست یا زمان ۶۰ ثانیه‌ای آن تمام شده است!';
-          return false;
-        }
-        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
-        if (st.mag <= 0) {
-          msgEl.textContent = 'گلوله تانک تمام شد! از بازار گلوله بخر.';
           return false;
         }
         return true;
@@ -3249,16 +3026,13 @@
       triggerFirstPersonSwing();
 
       const clampedCharge = Math.max(0, Math.min(1, chargeRatio));
-      sfx.shoot(w.id === 'tank' ? 'tank_shell' : w.id, clampedCharge);
+      sfx.shoot(w.id, clampedCharge);
 
-      if (w.kind === 'gun' || w.kind === 'tank') {
+      if (w.kind === 'gun') {
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
         if (st.mag > 0) {
           st.mag -= 1;
           econ.ammoState[w.id] = st;
-          if (w.kind === 'tank' && st.mag <= 0) {
-            msgEl.textContent = 'گلوله‌های خشاب تانک تمام شد! از بازار گلوله بخر یا سلاح دیگری انتخاب کن.';
-          }
           updateEconomyHud();
         }
       }
@@ -3269,10 +3043,9 @@
       const speed = w.chargeable ? baseSpeed + (topSpeed - baseSpeed) * clampedCharge : baseSpeed;
       const vyBoost = (w.kind === 'ball' || w.kind === 'bomb') ? (1.8 + clampedCharge * 2.2) : (w.id === 'bow' ? 0.6 : 0.35);
 
-      const muzzleOffset = isDrivingTankNow() ? 2.2 : 0.65;
-      const startX = me.x + dir.x * muzzleOffset;
+      const startX = me.x + dir.x * 0.65;
       const startY = Math.max(0.35, Math.min(5.7, me.eyeHeight + dir.y * 0.35));
-      const startZ = me.z + dir.z * muzzleOffset;
+      const startZ = me.z + dir.z * 0.65;
       const vx = dir.x * speed;
       const vy = dir.y * speed + vyBoost;
       const vz = dir.z * speed;
@@ -3426,9 +3199,7 @@
 
     crouchBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      if (!isDrivingTankNow()) {
-        setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
-      }
+      setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
     });
 
     pickupBtn.addEventListener('touchstart', (e) => {
@@ -3450,31 +3221,11 @@
 
     socket.on('economyUpdate', (data) => {
       if (!data) return;
-      const prevTankActive = econ.tankActive;
       econ.coins = me.alive ? (data.coins ?? econ.coins) : 0;
       econ.activeWeapon = data.activeWeapon ?? null;
       econ.ownedWeapons = data.ownedWeapons || econ.ownedWeapons;
       econ.ammoState = data.ammoState || econ.ammoState;
       econ.ballCounts = data.ballCounts || econ.ballCounts;
-      if (typeof data.tankActive === 'boolean') econ.tankActive = data.tankActive;
-      if (typeof data.tankArmor === 'number') econ.tankArmor = data.tankArmor;
-      if (typeof data.tankExpiresAt === 'number') {
-        econ.tankExpiresAt = data.tankExpiresAt > 0
-          ? data.tankExpiresAt
-          : (typeof data.tankRemainingMs === 'number' && data.tankRemainingMs > 0
-              ? Date.now() + data.tankRemainingMs
-              : 0);
-      } else if (typeof data.tankRemainingMs === 'number') {
-        econ.tankExpiresAt = data.tankRemainingMs > 0 ? Date.now() + data.tankRemainingMs : 0;
-      }
-
-      if (!prevTankActive && econ.tankActive) {
-        me.hullYaw = me.yaw;
-      }
-      if (!econ.tankActive) {
-        econ.tankArmor = 0;
-        econ.tankExpiresAt = 0;
-      }
       econ.reloadingUntil = data.reloadingUntil || 0;
       updateEconomyHud();
     });
@@ -3509,7 +3260,6 @@
       }
       if (victimId === me.id) {
         econ.coins = 0;
-        clearLocalTankState();
         updateEconomyHud();
       }
       appendChatLine({
@@ -3559,9 +3309,6 @@
         econ.ownedWeapons = data.economy.ownedWeapons || {};
         econ.ammoState = data.economy.ammoState || {};
         econ.ballCounts = data.economy.ballCounts || { std_ball: 0, heavy_ball: 0, bomb: 0 };
-        econ.tankActive = Boolean(data.economy.tankActive);
-        econ.tankArmor = Number(data.economy.tankArmor) || 0;
-        econ.tankExpiresAt = data.economy.tankRemainingMs > 0 ? Date.now() + data.economy.tankRemainingMs : 0;
         econ.reloadingUntil = data.economy.reloadingUntil || 0;
         updateEconomyHud();
       }
@@ -3572,7 +3319,6 @@
         me.x = selfData.x;
         me.z = selfData.z;
         me.yaw = selfData.yaw || 0;
-        me.hullYaw = me.yaw;
         const initRatio = typeof selfData.crouchRatio === 'number'
           ? Math.max(0, Math.min(1, selfData.crouchRatio))
           : 0;
@@ -3603,18 +3349,8 @@
       updateBunkerTrimColors();
     });
 
-    socket.on('playerHit', ({ targetId, hp, damage, knockback }) => {
+    socket.on('playerHit', ({ targetId, hp, knockback }) => {
       if (targetId === me.id) {
-        if (econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0) {
-          const dmg = Math.max(1, Number(damage) || Math.max(0, me.hp - (hp ?? me.hp)));
-          econ.tankArmor = Math.max(0, econ.tankArmor - dmg);
-          if (econ.tankArmor <= 0) {
-            expireTankIfNeeded('HP تانک تمام شد و از حالت تانک خارج شدی!');
-          }
-          updateEconomyHud();
-          return;
-        }
-
         me.hp = hp;
         hpEl.textContent = hp;
 
@@ -3633,7 +3369,6 @@
           me.alive = false;
           triggerHold.active = false;
           econ.coins = 0;
-          clearLocalTankState();
           updateEconomyHud();
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
@@ -3666,7 +3401,6 @@
         me.vx = 0;
         me.vz = 0;
         me.yaw = p.yaw || 0;
-        me.hullYaw = me.yaw;
         me.crouchRatio = 0;
         me.targetCrouchRatio = 0;
         me.eyeHeight = EYE_STAND;
@@ -3678,7 +3412,6 @@
         vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
         econ.coins = 0;
-        clearLocalTankState();
         syncCrouchHud();
         updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
@@ -3711,17 +3444,14 @@
           otherMeshes.set(p.id, mesh);
         }
         const prevTarget = otherTargets.get(p.id);
-        const isTankFromServer = Boolean(p.tankActive);
         otherTargets.set(p.id, {
           name: p.name,
           hp: p.hp ?? 100,
           x: p.x,
           z: p.z,
           yaw: p.yaw || 0,
-          hullYaw: typeof p.hullYaw === 'number' ? p.hullYaw : (p.yaw || 0),
           crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0,
           activeWeapon: p.activeWeapon || null,
-          tankActive: isTankFromServer,
           hasItemInHand: p.hasItemInHand !== false,
           reloading: Boolean(p.reloading),
           hurtFlash: Boolean(p.hurtFlash) || Boolean(prevTarget?.hurtFlash),
@@ -3740,21 +3470,13 @@
 
     let lastTime = performance.now();
     let lastSend = 0;
-    let lastTankHudTick = 0;
 
     function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      expireTankIfNeeded();
-      if (econ.tankActive && now - lastTankHudTick >= 250) {
-        lastTankHudTick = now;
-        if (tankTimerValEl) tankTimerValEl.textContent = getRemainingTankSec();
-      }
-
       let moveSpeedRatio = 0;
-      const drivingTank = isDrivingTankNow();
 
       if (me.alive && me.joined && !isTyping() && !shopModal.classList.contains('open')) {
         if (triggerHold.active) {
@@ -3781,70 +3503,36 @@
         }
 
         const isMoving = len > 0.05;
-        const wantsSprint = !drivingTank && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
+        const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
         const sprintMultiplier = wantsSprint ? 1.55 : 1.0;
 
-        if (drivingTank) {
-          me.targetCrouchRatio = 0;
-          const tankMaxSpeed = 6.2 * TANK_SPEED_FACTOR;
-          const desiredVx = (-Math.sin(me.yaw) * forward + Math.cos(me.yaw) * strafe) * tankMaxSpeed;
-          const desiredVz = (-Math.cos(me.yaw) * forward - Math.sin(me.yaw) * strafe) * tankMaxSpeed;
+        const crouchFactor = 1 - me.crouchRatio * 0.35;
+        const speed = 6.2 * crouchFactor * sprintMultiplier;
+        moveSpeedRatio = isMoving ? Math.min(1.55, len * sprintMultiplier) : 0;
 
-          const accelRate = Math.min(1, dt * 6.5);
-          me.vx += (desiredVx - me.vx) * accelRate;
-          me.vz += (desiredVz - me.vz) * accelRate;
+        const sinY = Math.sin(me.yaw);
+        const cosY = Math.cos(me.yaw);
 
-          if (Math.hypot(me.vx, me.vz) > 0.15) {
-            const targetHullYaw = Math.atan2(-me.vx, -me.vz);
-            const diff = Math.atan2(Math.sin(targetHullYaw - me.hullYaw), Math.cos(targetHullYaw - me.hullYaw));
-            me.hullYaw += diff * Math.min(1, dt * 5.2);
-          }
+        me.vx = (-sinY * forward + cosY * strafe) * speed;
+        me.vz = (-cosY * forward - sinY * strafe) * speed;
 
-          const kbDecay = Math.max(0, 1 - 11 * dt);
-          me.knockVx *= kbDecay;
-          me.knockVz *= kbDecay;
+        const kbDecay = Math.max(0, 1 - 11 * dt);
+        me.knockVx *= kbDecay;
+        me.knockVz *= kbDecay;
 
-          const prevX = me.x;
-          const prevZ = me.z;
-          const nextX = me.x + (me.vx + me.knockVx) * dt;
-          const nextZ = me.z + (me.vz + me.knockVz) * dt;
+        const prevX = me.x;
+        const prevZ = me.z;
+        const nextX = me.x + (me.vx + me.knockVx) * dt;
+        const nextZ = me.z + (me.vz + me.knockVz) * dt;
 
-          const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ, TANK_RADIUS);
-          const resolvedAll = resolveOtherPlayerCollisions(resolvedBunker.x, resolvedBunker.z, TANK_RADIUS);
-          me.x = resolvedAll.x;
-          me.z = resolvedAll.z;
+        const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ, PLAYER_RADIUS);
+        const resolvedAll = resolveOtherPlayerCollisions(resolvedBunker.x, resolvedBunker.z, PLAYER_RADIUS);
+        me.x = resolvedAll.x;
+        me.z = resolvedAll.z;
 
-          moveSpeedRatio = Math.hypot(me.vx, me.vz) / 6.2;
-          me.eyeHeight = 1.65;
-        } else {
-          const crouchFactor = 1 - me.crouchRatio * 0.35;
-          const speed = 6.2 * crouchFactor * sprintMultiplier;
-          moveSpeedRatio = isMoving ? Math.min(1.55, len * sprintMultiplier) : 0;
-
-          const sinY = Math.sin(me.yaw);
-          const cosY = Math.cos(me.yaw);
-
-          me.vx = (-sinY * forward + cosY * strafe) * speed;
-          me.vz = (-cosY * forward - sinY * strafe) * speed;
-
-          const kbDecay = Math.max(0, 1 - 11 * dt);
-          me.knockVx *= kbDecay;
-          me.knockVz *= kbDecay;
-
-          const prevX = me.x;
-          const prevZ = me.z;
-          const nextX = me.x + (me.vx + me.knockVx) * dt;
-          const nextZ = me.z + (me.vz + me.knockVz) * dt;
-
-          const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ, PLAYER_RADIUS);
-          const resolvedAll = resolveOtherPlayerCollisions(resolvedBunker.x, resolvedBunker.z, PLAYER_RADIUS);
-          me.x = resolvedAll.x;
-          me.z = resolvedAll.z;
-
-          const smooth = Math.min(1, dt * 15);
-          me.crouchRatio += (me.targetCrouchRatio - me.crouchRatio) * smooth;
-          me.eyeHeight = EYE_STAND + (EYE_CROUCH - EYE_STAND) * me.crouchRatio;
-        }
+        const smooth = Math.min(1, dt * 15);
+        me.crouchRatio += (me.targetCrouchRatio - me.crouchRatio) * smooth;
+        me.eyeHeight = EYE_STAND + (EYE_CROUCH - EYE_STAND) * me.crouchRatio;
 
         const nearSwitch = getNearestWallSwitch();
         const nearShop = isInShopZone();
@@ -3881,14 +3569,6 @@
         }
       } else {
         shopOpenBtn.disabled = !isInShopZone();
-      }
-
-      myTankVehicle.root.visible = drivingTank;
-      if (drivingTank) {
-        myTankVehicle.root.position.set(me.x, 0, me.z);
-        myTankVehicle.hullGroup.rotation.y = me.hullYaw;
-        myTankVehicle.turretGroup.rotation.y = me.yaw - me.hullYaw;
-        myTankVehicle.cannonGroup.rotation.x = Math.max(-0.35, Math.min(0.25, me.pitch));
       }
 
       if (shopModal.classList.contains('open') && (!isInShopZone() || !me.alive)) {
