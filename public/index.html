@@ -124,9 +124,83 @@
       background: linear-gradient(90deg, #22c55e, #eab308, #ef4444);
       transition: width 0.03s linear;
     }
+    #hotbar {
+      position: fixed;
+      bottom: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 7px;
+      padding: 6px 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(226, 232, 240, 0.2);
+      border-radius: 12px;
+      backdrop-filter: blur(4px);
+      z-index: 16;
+      pointer-events: auto;
+      max-width: 94vw;
+      overflow-x: auto;
+    }
+    #hotbar:empty { display: none; }
+    .hotbar-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 84px;
+      padding: 6px 9px;
+      border-radius: 9px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      color: #e2e8f0;
+      font-size: 11px;
+      cursor: pointer;
+      transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .hotbar-item:hover {
+      border-color: rgba(96, 165, 250, 0.75);
+      background: rgba(37, 52, 75, 0.95);
+    }
+    .hotbar-item.active {
+      border-color: #38bdf8;
+      background: rgba(37, 99, 235, 0.34);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+      transform: translateY(-2px);
+    }
+    .hotbar-slot {
+      position: absolute;
+      top: 3px;
+      right: 5px;
+      font-size: 9px;
+      color: #94a3b8;
+    }
+    .hotbar-icon {
+      width: 44px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 4px;
+    }
+    .hotbar-icon svg {
+      width: 42px;
+      height: 26px;
+      display: block;
+    }
+    .hotbar-name {
+      font-weight: bold;
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .hotbar-count {
+      font-size: 10px;
+      color: #fde047;
+      margin-top: 2px;
+    }
     #msg {
       position: fixed;
-      bottom: 24px;
+      bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
       background: rgba(17, 24, 39, 0.88);
@@ -187,7 +261,7 @@
       border-radius: 14px;
       padding: 16px;
       width: 94%;
-      max-width: 540px;
+      max-width: 580px;
       max-height: 84vh;
       overflow-y: auto;
     }
@@ -213,7 +287,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
       background: rgba(15, 23, 42, 0.72);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 10px;
@@ -221,7 +295,28 @@
       margin-bottom: 8px;
       font-size: 12px;
     }
-    .shop-info { display: flex; flex-direction: column; gap: 2px; }
+    .shop-thumb {
+      width: 56px;
+      height: 40px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(30, 41, 59, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+    }
+    .shop-thumb svg {
+      width: 48px;
+      height: 32px;
+      display: block;
+    }
+    .shop-info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
     .shop-sub { color: #94a3b8; font-size: 11px; }
     .shop-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .btn-buy { background: #16a34a; }
@@ -234,7 +329,7 @@
 
     #chat-box {
       position: fixed;
-      bottom: 68px;
+      bottom: 135px;
       right: 14px;
       width: 280px;
       z-index: 15;
@@ -439,7 +534,8 @@
 
   <div id="crosshair"></div>
   <div id="power-meter"><div id="power-fill"></div></div>
-  <div id="msg">نگه‌دار: شارژ توپ/تیرکمون یا رگبار • B بازار • E برداشتن • R ریلود • F چراغ</div>
+  <div id="hotbar" aria-label="آیتم‌های خریده شده"></div>
+  <div id="msg">نگه‌دار: شارژ توپ/تیرکمون یا رگبار • ←/→ یا کلیک سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود • F چراغ</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -481,6 +577,128 @@
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
+    // سیستم صدای افکت (SFX) با Web Audio API
+    const sfx = (() => {
+      let ctx = null;
+      let noiseBuffer = null;
+      let lastBounceAt = 0;
+      let lastBowPullAt = 0;
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return null;
+          ctx = new AudioCtx();
+        }
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        if (!noiseBuffer && ctx) {
+          const len = Math.floor(ctx.sampleRate * 1.2);
+          noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+          const ch = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            ch[i] = Math.random() * 2 - 1;
+          }
+        }
+        return ctx;
+      }
+
+      function playNoiseBurst(duration, filterFreq, filterType = 'bandpass', gainPeak = 0.22, delay = 0) {
+        const c = ensureCtx();
+        if (!c || !noiseBuffer) return;
+        const t0 = c.currentTime + delay;
+        const src = c.createBufferSource();
+        src.buffer = noiseBuffer;
+
+        const filter = c.createBiquadFilter();
+        filter.type = filterType;
+        filter.frequency.setValueAtTime(filterFreq, t0);
+
+        const gain = c.createGain();
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(gainPeak, t0 + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(c.destination);
+        src.start(t0, Math.random() * 0.4, duration + 0.02);
+      }
+
+      function playTone(startFreq, endFreq, duration, type = 'triangle', gainPeak = 0.16, delay = 0) {
+        const c = ensureCtx();
+        if (!c) return;
+        const t0 = c.currentTime + delay;
+        const osc = c.createOscillator();
+        osc.type = type;
+        osc.frequency.setValueAtTime(startFreq, t0);
+        if (endFreq && endFreq !== startFreq) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
+        }
+
+        const gain = c.createGain();
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(gainPeak, t0 + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t0);
+        osc.stop(t0 + duration + 0.02);
+      }
+
+      return {
+        unlock() {
+          ensureCtx();
+        },
+        shoot(weaponId, chargeRatio = 0) {
+          if (weaponId === 'pistol') {
+            playTone(340, 85, 0.11, 'sawtooth', 0.2);
+            playNoiseBurst(0.09, 1800, 'bandpass', 0.18);
+          } else if (weaponId === 'm4') {
+            playTone(270, 72, 0.085, 'sawtooth', 0.18);
+            playNoiseBurst(0.075, 2200, 'bandpass', 0.17);
+          } else if (weaponId === 'shotgun') {
+            playTone(170, 42, 0.22, 'sawtooth', 0.28);
+            playNoiseBurst(0.24, 950, 'lowpass', 0.32);
+          } else if (weaponId === 'rpg') {
+            playTone(150, 38, 0.32, 'sawtooth', 0.3);
+            playNoiseBurst(0.36, 780, 'bandpass', 0.34);
+          } else if (weaponId === 'bow') {
+            const pitchBoost = 1 + chargeRatio * 0.45;
+            playTone(220 * pitchBoost, 540 * pitchBoost, 0.13, 'triangle', 0.16);
+            playNoiseBurst(0.06, 2600, 'bandpass', 0.08);
+          } else {
+            playTone(190 + chargeRatio * 90, 95, 0.12, 'sine', 0.15);
+          }
+        },
+        bowPull(chargeRatio = 0) {
+          const now = performance.now();
+          if (now - lastBowPullAt < 130) return;
+          lastBowPullAt = now;
+          const freq = 150 + chargeRatio * 220;
+          playTone(freq, freq * 1.12, 0.07, 'sine', 0.06);
+        },
+        ballImpact(intensity = 1) {
+          const now = performance.now();
+          if (now - lastBounceAt < 65) return;
+          lastBounceAt = now;
+          const clamped = Math.max(0.25, Math.min(1.4, intensity));
+          playTone(135 * clamped, 58, 0.09, 'sine', 0.14 * clamped);
+          playNoiseBurst(0.05, 1100, 'bandpass', 0.07 * clamped);
+        },
+        bombExplode() {
+          playTone(110, 28, 0.55, 'sawtooth', 0.34);
+          playNoiseBurst(0.65, 620, 'lowpass', 0.38);
+        },
+        coinPickup() {
+          playTone(987.77, 987.77, 0.08, 'sine', 0.16, 0);
+          playTone(1318.51, 1567.98, 0.14, 'sine', 0.17, 0.07);
+        }
+      };
+    })();
+
     const vignetteEl = document.getElementById('damage-vignette');
     const hpEl = document.getElementById('hp-val');
     const coinsEl = document.getElementById('coins-val');
@@ -491,6 +709,7 @@
     const crouchEl = document.getElementById('crouch-val');
     const powerMeterEl = document.getElementById('power-meter');
     const powerFillEl = document.getElementById('power-fill');
+    const hotbarEl = document.getElementById('hotbar');
     const msgEl = document.getElementById('msg');
     const sensBtn = document.getElementById('sens-btn');
     const shopOpenBtn = document.getElementById('shop-open-btn');
@@ -511,7 +730,35 @@
 
     let activeReply = null;
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
-    let weaponsCatalog = [];
+
+    // کاتالوگ پیش‌فرض همراه با آرپی‌جی و بمب وان‌شات با قیمت گران‌تر و متعادل
+    const DEFAULT_WEAPONS_CATALOG = [
+      { id: 'std_ball', name: 'توپ ساده', slot: 1, kind: 'ball', damage: 25, price: 6, speed: 17, maxSpeed: 28, chargeable: true, cooldownMs: 320, gravity: 16.5 },
+      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', damage: 45, price: 12, speed: 14, maxSpeed: 24, chargeable: true, cooldownMs: 420, gravity: 18 },
+      { id: 'pistol', name: 'کلت', slot: 3, kind: 'gun', damage: 22, price: 10, packSize: 12, packPrice: 5, speed: 34, cooldownMs: 220, gravity: 4 },
+      { id: 'm4', name: 'ام۴', slot: 4, kind: 'gun', damage: 18, price: 18, packSize: 24, packPrice: 8, speed: 38, autoFire: true, cooldownMs: 115, gravity: 3.5 },
+      { id: 'shotgun', name: 'شاتگان', slot: 5, kind: 'gun', damage: 45, price: 22, packSize: 6, packPrice: 7, speed: 30, cooldownMs: 650, gravity: 6 },
+      { id: 'bow', name: 'تیرکمون', slot: 6, kind: 'gun', damage: 38, price: 16, packSize: 10, packPrice: 6, speed: 24, maxSpeed: 42, chargeable: true, cooldownMs: 360, gravity: 8 },
+      { id: 'bomb', name: 'بمب وان‌شات', slot: 7, kind: 'bomb', damage: 120, price: 25, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 550, gravity: 16.5 },
+      { id: 'rpg', name: 'آرپی‌جی', slot: 8, kind: 'gun', damage: 120, price: 36, packSize: 2, packPrice: 12, speed: 21, cooldownMs: 1350, gravity: 5.5 }
+    ];
+
+    let weaponsCatalog = [...DEFAULT_WEAPONS_CATALOG];
+
+    function mergeWeaponsCatalog(serverList) {
+      const merged = DEFAULT_WEAPONS_CATALOG.map((def) => {
+        const srv = Array.isArray(serverList) ? serverList.find((item) => item && item.id === def.id) : null;
+        return srv ? { ...def, ...srv } : { ...def };
+      });
+      if (Array.isArray(serverList)) {
+        for (const srv of serverList) {
+          if (srv && srv.id && !merged.some((m) => m.id === srv.id)) {
+            merged.push({ ...srv });
+          }
+        }
+      }
+      weaponsCatalog = merged;
+    }
 
     const econ = {
       coins: 10,
@@ -558,6 +805,95 @@
     const pendingLocalBalls = [];
     const explosionEffects = [];
 
+    // سکه‌های رندوم ظاهرشده روی زمین (دیرتر و متعادل‌تر)
+    const randomCoinDrops = new Map();
+    let nextRandomCoinAt = performance.now() + (18000 + Math.random() * 17000);
+    let randomCoinSeq = 1;
+
+    function getWeaponSvgIcon(weaponId) {
+      switch (weaponId) {
+        case 'std_ball':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <circle cx="32" cy="21" r="13" fill="#facc15" stroke="#ca8a04" stroke-width="2.5" />
+              <line x1="19" y1="21" x2="45" y2="21" stroke="#a16207" stroke-width="2" />
+              <line x1="32" y1="8" x2="32" y2="34" stroke="#a16207" stroke-width="2" />
+            </svg>
+          `;
+        case 'heavy_ball':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <circle cx="32" cy="21" r="15.5" fill="#f97316" stroke="#9a3412" stroke-width="2.5" />
+              <line x1="17" y1="21" x2="47" y2="21" stroke="#7c2d12" stroke-width="2.2" />
+              <circle cx="27" cy="16" r="3" fill="#fed7aa" opacity="0.7" />
+            </svg>
+          `;
+        case 'bomb':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <path d="M40 12 Q45 5 51 8" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" />
+              <circle cx="52" cy="8" r="3" fill="#ef4444" />
+              <circle cx="31" cy="23" r="12.5" fill="#1f2937" stroke="#94a3b8" stroke-width="2" />
+              <circle cx="27" cy="19" r="3" fill="#ef4444" opacity="0.85" />
+            </svg>
+          `;
+        case 'rpg':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <rect x="10" y="16" width="38" height="8" rx="2" fill="#3f6212" stroke="#bef264" stroke-width="1.5" />
+              <polygon points="48,14 58,20 48,26" fill="#ef4444" stroke="#fca5a5" stroke-width="1.2" />
+              <rect x="24" y="24" width="6" height="8" rx="1" fill="#1e293b" />
+              <rect x="34" y="13" width="5" height="14" rx="1" fill="#64748b" />
+            </svg>
+          `;
+        case 'pistol':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <rect x="15" y="12" width="32" height="8" rx="2" fill="#475569" stroke="#cbd5e1" stroke-width="1.5" />
+              <rect x="20" y="20" width="9" height="12" rx="1.5" transform="rotate(12 24 26)" fill="#f59e0b" stroke="#b45309" stroke-width="1.5" />
+              <path d="M29 20 L35 20 L35 26 L29 26" fill="none" stroke="#94a3b8" stroke-width="1.8" />
+            </svg>
+          `;
+        case 'm4':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <rect x="8" y="16" width="10" height="7" rx="1.5" fill="#334155" stroke="#94a3b8" stroke-width="1.5" />
+              <rect x="18" y="15" width="22" height="8" rx="1.5" fill="#1e293b" stroke="#e2e8f0" stroke-width="1.5" />
+              <rect x="40" y="17" width="16" height="4" rx="1" fill="#64748b" />
+              <rect x="28" y="23" width="6" height="10" rx="1" transform="rotate(-10 31 28)" fill="#f59e0b" />
+              <rect x="22" y="12" width="8" height="3" rx="1" fill="#94a3b8" />
+            </svg>
+          `;
+        case 'shotgun':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <path d="M8 18 L22 18 L24 25 L8 26 Z" fill="#92400e" stroke="#f59e0b" stroke-width="1.4" />
+              <rect x="22" y="16" width="34" height="4.5" rx="1" fill="#334155" stroke="#cbd5e1" stroke-width="1.3" />
+              <rect x="26" y="21" width="22" height="4" rx="1" fill="#b45309" />
+            </svg>
+          `;
+        case 'bow':
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <path d="M24 6 Q44 20 24 34" fill="none" stroke="#d97706" stroke-width="3.2" stroke-linecap="round" />
+              <line x1="24" y1="6" x2="24" y2="34" stroke="#e2e8f0" stroke-width="1.5" />
+              <line x1="12" y1="20" x2="48" y2="20" stroke="#fde047" stroke-width="2" />
+              <polygon points="48,17 55,20 48,23" fill="#94a3b8" />
+            </svg>
+          `;
+        default:
+          return `
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <circle cx="32" cy="20" r="11" fill="#3b82f6" />
+            </svg>
+          `;
+      }
+    }
+
+    function isInShopZone() {
+      return Math.hypot(me.x - shopZone.x, me.z - shopZone.z) <= shopZone.radius;
+    }
+
     function getWeaponById(id) {
       return weaponsCatalog.find((w) => w.id === id) || null;
     }
@@ -567,6 +903,81 @@
       if (w.kind === 'ball' || w.kind === 'bomb') return econ.ballCounts[w.id] || 0;
       const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
       return st.mag + st.reserve;
+    }
+
+    function isWeaponOwnedAndAvailable(w) {
+      if (!w) return false;
+      if (w.kind === 'ball' || w.kind === 'bomb') {
+        return (econ.ballCounts[w.id] || 0) > 0;
+      }
+      return Boolean(econ.ownedWeapons[w.id]);
+    }
+
+    function getOwnedHotbarWeapons() {
+      return weaponsCatalog
+        .filter((w) => isWeaponOwnedAndAvailable(w))
+        .sort((a, b) => a.slot - b.slot);
+    }
+
+    function selectWeaponById(weaponId) {
+      const w = getWeaponById(weaponId);
+      if (!w || !isWeaponOwnedAndAvailable(w) || !me.alive || !me.id) return false;
+      triggerHold.active = false;
+      econ.activeWeapon = w.id;
+      updateEconomyHud();
+      socket.emit('selectWeapon', w.id);
+      return true;
+    }
+
+    function cycleHotbarWeapon(delta) {
+      const ownedList = getOwnedHotbarWeapons();
+      if (ownedList.length === 0) return;
+      const currentIdx = ownedList.findIndex((w) => w.id === econ.activeWeapon);
+      let nextIdx;
+      if (currentIdx === -1) {
+        nextIdx = delta >= 0 ? 0 : ownedList.length - 1;
+      } else {
+        nextIdx = (currentIdx + delta + ownedList.length) % ownedList.length;
+      }
+      const nextWeapon = ownedList[nextIdx];
+      if (nextWeapon && nextWeapon.id !== econ.activeWeapon) {
+        selectWeaponById(nextWeapon.id);
+      }
+    }
+
+    function renderHotbar() {
+      const ownedList = getOwnedHotbarWeapons();
+      hotbarEl.innerHTML = '';
+      for (const w of ownedList) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hotbar-item' + (econ.activeWeapon === w.id ? ' active' : '');
+
+        let countText = '';
+        if (w.kind === 'ball' || w.kind === 'bomb') {
+          countText = `${econ.ballCounts[w.id] || 0} دونه`;
+        } else {
+          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+          countText = `${st.mag}/${st.reserve}`;
+        }
+
+        btn.innerHTML = `
+          <span class="hotbar-slot">[${w.slot}]</span>
+          <span class="hotbar-icon">${getWeaponSvgIcon(w.id)}</span>
+          <span class="hotbar-name">${w.name}</span>
+          <span class="hotbar-count">${countText}</span>
+        `;
+
+        btn.addEventListener('mousedown', (ev) => {
+          ev.stopPropagation();
+        });
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          selectWeaponById(w.id);
+        });
+
+        hotbarEl.appendChild(btn);
+      }
     }
 
     function getCurrentChargeRatio(w) {
@@ -597,6 +1008,8 @@
         }
       }
 
+      renderHotbar();
+
       if (shopModal.classList.contains('open')) {
         renderShopItems();
       }
@@ -614,11 +1027,17 @@
         const row = document.createElement('div');
         row.className = 'shop-row';
 
+        const thumb = document.createElement('div');
+        thumb.className = 'shop-thumb';
+        thumb.innerHTML = getWeaponSvgIcon(w.id);
+
         const info = document.createElement('div');
         info.className = 'shop-info';
         let hitNote = 'فقط برخورد دقیق با بدن';
         if (w.kind === 'bomb') {
-          hitNote = `پرتاب و انفجار محدوده‌ای بعد از ۱.۴ ثانیه • موجودی: ${ballCnt} دونه`;
+          hitNote = `وان‌شات و انفجار محدوده‌ای بعد از ۱.۴ ثانیه • موجودی: ${ballCnt} دونه`;
+        } else if (w.id === 'rpg') {
+          hitNote = 'وان‌شات انفجاری با سرعت کنترل‌شده، تاخیر/ریلود سنگین و آسیب انفجار در نزدیکی';
         } else if (isBall) {
           hitNote = `نگه‌دار برای شارژ قدرت • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`;
         } else if (w.id === 'bow') {
@@ -707,6 +1126,7 @@
           actions.appendChild(ammoBtn);
         }
 
+        row.appendChild(thumb);
         row.appendChild(info);
         row.appendChild(actions);
         shopItemsEl.appendChild(row);
@@ -745,6 +1165,7 @@
     sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
 
     sensBtn.addEventListener('click', () => {
+      sfx.unlock();
       state.sensIndex = (state.sensIndex + 1) % sensitivities.length;
       sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
       saveLocal();
@@ -775,6 +1196,10 @@
 
     function openShop() {
       if (!me.joined || !me.alive) return;
+      if (!isInShopZone()) {
+        msgEl.textContent = 'فقط داخل محوطه بازار کوچک می‌توانی بازار را باز کنی!';
+        return;
+      }
       triggerHold.active = false;
       keys.clear();
       if (document.pointerLockElement === renderer.domElement) {
@@ -792,11 +1217,15 @@
     }
 
     shopOpenBtn.addEventListener('click', () => {
+      sfx.unlock();
       if (shopModal.classList.contains('open')) closeShop();
       else openShop();
     });
     shopCloseBtn.addEventListener('click', closeShop);
-    reloadBtn.addEventListener('click', () => socket.emit('reloadWeapon'));
+    reloadBtn.addEventListener('click', () => {
+      sfx.unlock();
+      socket.emit('reloadWeapon');
+    });
 
     const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x243447, 1.55);
     scene.add(hemiLight);
@@ -819,6 +1248,7 @@
     const fpGunSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.72 });
     const fpMagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
     const fpWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
+    const fpRpgOliveMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.62, metalness: 0.25 });
 
     const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.24, 0.058), fpSleeveMat);
     fpUpperArm.position.set(0, -0.02, 0.04);
@@ -933,6 +1363,25 @@
 
     fpWeaponRoot.add(fpBowGroup);
 
+    // مدل سه‌بعدی آرپی‌جی در نمای اول‌شخص
+    const fpRpgGroup = new THREE.Group();
+    fpRpgGroup.position.set(-0.04, 0.01, -0.14);
+    const rpgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.52, 14), fpRpgOliveMat);
+    rpgTube.rotation.x = Math.PI / 2;
+    rpgTube.position.set(0, 0.02, -0.08);
+    fpRpgGroup.add(rpgTube);
+    const rpgWarhead = new THREE.Mesh(
+      new THREE.ConeGeometry(0.048, 0.14, 14),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+    );
+    rpgWarhead.rotation.x = -Math.PI / 2;
+    rpgWarhead.position.set(0, 0.02, -0.4);
+    fpRpgGroup.add(rpgWarhead);
+    const rpgGrip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.09, 0.045), fpGunDarkMat);
+    rpgGrip.position.set(0, -0.045, -0.05);
+    fpRpgGroup.add(rpgGrip);
+    fpWeaponRoot.add(fpRpgGroup);
+
     let fpSwingProgress = 0;
 
     function triggerFirstPersonSwing() {
@@ -985,11 +1434,15 @@
       fpM4Group.visible = Boolean(isGun && w.id === 'm4');
       fpShotgunGroup.visible = Boolean(isGun && w.id === 'shotgun');
       fpBowGroup.visible = Boolean(isGun && w.id === 'bow');
+      fpRpgGroup.visible = Boolean(isGun && w.id === 'rpg');
 
       const chargeRatio = getCurrentChargeRatio(w);
       if (triggerHold.active && w && w.chargeable) {
         powerMeterEl.classList.add('active');
         powerFillEl.style.width = `${Math.round(chargeRatio * 100)}%`;
+        if (w.id === 'bow' && chargeRatio > 0.04) {
+          sfx.bowPull(chargeRatio);
+        }
       } else {
         powerMeterEl.classList.remove('active');
         powerFillEl.style.width = '0%';
@@ -1025,9 +1478,9 @@
           } else if (w?.id === 'pistol') {
             mcSwingZ = sharpDown * 0.06;
             mcRotX = sharpDown * 0.18;
-          } else if (w?.id === 'shotgun') {
-            mcSwingZ = sharpDown * 0.11;
-            mcRotX = sharpDown * 0.28;
+          } else if (w?.id === 'shotgun' || w?.id === 'rpg') {
+            mcSwingZ = sharpDown * 0.13;
+            mcRotX = sharpDown * 0.32;
           } else if (w?.id === 'bow') {
             mcSwingZ = -sharpDown * 0.05;
             mcRotX = -sharpDown * 0.08;
@@ -1622,7 +2075,111 @@
     const heavyBallTex = createBallTexture('#f97316', '#9a3412');
     const bombTex = createBallTexture('#1f2937', '#ef4444');
 
+    // ساخت و مدیریت سکه‌های رندوم روی زمین (دیرتر ظاهر شدن و سقف ۲تایی)
+    function isValidRandomCoinSpot(x, z) {
+      if (Math.hypot(x - shopZone.x, z - shopZone.z) < shopZone.radius + 1.0) return false;
+      for (const b of bunkers) {
+        if (Math.hypot(x - b.x, z - b.z) < BUNKER_HALF_SIZE + 1.2) return false;
+      }
+      for (const drop of randomCoinDrops.values()) {
+        if (Math.hypot(x - drop.x, z - drop.z) < 2.2) return false;
+      }
+      return true;
+    }
+
+    function spawnRandomCoinOnGround() {
+      const maxR = ARENA_LIMIT - 1.6;
+      let spotX = 0;
+      let spotZ = 0;
+      let found = false;
+
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const tx = (Math.random() * 2 - 1) * maxR;
+        const tz = (Math.random() * 2 - 1) * maxR;
+        if (isValidRandomCoinSpot(tx, tz)) {
+          spotX = tx;
+          spotZ = tz;
+          found = true;
+          break;
+        }
+      }
+      if (!found) return;
+
+      const amount = Math.floor(2 + Math.random() * 5); // مقدار رندوم بین ۲ تا ۶ سکه
+      const id = `rcoin_${randomCoinSeq++}`;
+
+      const group = new THREE.Group();
+      group.position.set(spotX, 0.36, spotZ);
+
+      const coinMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 0.06, 20),
+        new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0x854d0e,
+          metalness: 0.55,
+          roughness: 0.28
+        })
+      );
+      coinMesh.rotation.z = Math.PI / 2;
+      group.add(coinMesh);
+
+      const ringMesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.32, 0.5, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({
+          color: 0xfde047,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide
+        })
+      );
+      ringMesh.position.y = -0.34;
+      group.add(ringMesh);
+
+      scene.add(group);
+      randomCoinDrops.set(id, {
+        id,
+        x: spotX,
+        z: spotZ,
+        amount,
+        group,
+        coinMesh,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function removeRandomCoin(id) {
+      const drop = randomCoinDrops.get(id);
+      if (!drop) return;
+      scene.remove(drop.group);
+      randomCoinDrops.delete(id);
+    }
+
+    function stepRandomCoins(now, dt) {
+      if (randomCoinDrops.size < 2 && now >= nextRandomCoinAt) {
+        spawnRandomCoinOnGround();
+        nextRandomCoinAt = now + (18000 + Math.random() * 17000); // هر ۱۸ تا ۳۵ ثانیه رندوم
+      }
+
+      for (const [id, drop] of randomCoinDrops.entries()) {
+        drop.phase += dt * 3.2;
+        drop.coinMesh.rotation.y += dt * 2.6;
+        drop.coinMesh.position.y = Math.sin(drop.phase) * 0.08;
+
+        if (me.joined && me.alive) {
+          const d = Math.hypot(me.x - drop.x, me.z - drop.z);
+          if (d <= 1.25) {
+            econ.coins += drop.amount;
+            updateEconomyHud();
+            sfx.coinPickup();
+            msgEl.textContent = `+${drop.amount} سکه رندوم از زمین برداشتی!`;
+            removeRandomCoin(id);
+          }
+        }
+      }
+    }
+
     function spawnExplosionVisual(x, y, z, radius = 4.4) {
+      sfx.bombExplode();
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(1, 20, 20),
         new THREE.MeshBasicMaterial({
@@ -1640,6 +2197,28 @@
         age: 0,
         duration: 0.36
       });
+    }
+
+    function applyLocalBlastDamage(x, y, z, radius = 4.2, damage = 120) {
+      if (!me.joined || !me.alive || !me.id) return;
+      const dist = Math.hypot(me.x - x, me.eyeHeight - y, me.z - z);
+      if (dist <= radius) {
+        const nextHp = Math.max(0, me.hp - damage);
+        me.hp = nextHp;
+        hpEl.textContent = nextHp;
+        me.cameraShakeDuration = 0.34;
+        me.cameraShakeTime = me.cameraShakeDuration;
+        me.hurtVignetteDuration = 0.45;
+        me.hurtVignetteTime = me.hurtVignetteDuration;
+        if (nextHp <= 0) {
+          me.alive = false;
+          triggerHold.active = false;
+          econ.coins = 0;
+          updateEconomyHud();
+          closeShop();
+          msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
+        }
+      }
     }
 
     function stepExplosionEffects(dt) {
@@ -1977,11 +2556,12 @@
 
     function createProjectileVisual(weaponId) {
       const isBomb = weaponId === 'bomb';
+      const isRpg = weaponId === 'rpg';
       const isArrow = weaponId === 'bow';
       const isBullet = weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || isArrow;
       const isHeavy = weaponId === 'heavy_ball';
-      const radius = isBomb ? 0.22 : (isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2));
-      const mat = isBomb
+      const radius = (isBomb || isRpg) ? 0.22 : (isHeavy ? 0.25 : (isBullet ? 0.11 : 0.2));
+      const mat = (isBomb || isRpg)
         ? new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
         : (isHeavy
             ? new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
@@ -2040,6 +2620,17 @@
         b.z += b.vz * dt;
         if (b.y - b.radius <= 0) {
           b.y = b.radius;
+          if (b.weaponId === 'rpg') {
+            spawnExplosionVisual(b.x, b.y, b.z, 4.2);
+            applyLocalBlastDamage(b.x, b.y, b.z, 4.2, 120);
+            scene.remove(b.sphere);
+            scene.remove(b.ring);
+            pendingLocalBalls.splice(i, 1);
+            continue;
+          }
+          if (Math.abs(b.vy) > 2.2 && b.weaponId !== 'pistol' && b.weaponId !== 'm4' && b.weaponId !== 'shotgun') {
+            sfx.ballImpact(Math.abs(b.vy) / 9);
+          }
           b.vy = Math.abs(b.vy) * 0.72;
         }
         b.rotX += b.omegaX * dt;
@@ -2054,6 +2645,20 @@
       }
     }
 
+    function checkBunkerOrWallBounceSound(weaponId, x, y, z) {
+      if (weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun') return;
+      if (Math.abs(x) >= ARENA_LIMIT - 0.3 || Math.abs(z) >= ARENA_LIMIT - 0.3) {
+        sfx.ballImpact(0.75);
+        return;
+      }
+      for (const b of bunkers) {
+        if (y <= BUNKER_WALL_HEIGHT + 0.1 && Math.hypot(x - b.x, z - b.z) <= BUNKER_HALF_SIZE + 0.45) {
+          sfx.ballImpact(0.8);
+          return;
+        }
+      }
+    }
+
     function updateBallMeshes(ballList) {
       const seen = new Set();
       for (const b of ballList) {
@@ -2063,12 +2668,14 @@
           const vis = createProjectileVisual(b.weaponId);
           entry = {
             ...vis,
+            weaponId: b.weaponId,
             targetX: b.x,
             targetY: b.y,
             targetZ: b.z,
             targetRotX: b.rotX || 0,
             targetRotY: b.rotY || 0,
             targetRotZ: b.rotZ || 0,
+            prevVy: b.vy || 0,
             initialized: false
           };
           ballMeshes.set(b.id, entry);
@@ -2084,6 +2691,16 @@
           }
         }
 
+        if (entry.initialized) {
+          const nearMe = Math.hypot(b.x - me.x, b.z - me.z) < 16;
+          if (nearMe && b.y <= visRadiusOrFloor(b.weaponId) + 0.08 && entry.prevVy < -2.2) {
+            sfx.ballImpact(Math.abs(entry.prevVy) / 9);
+          } else if (nearMe) {
+            checkBunkerOrWallBounceSound(b.weaponId, b.x, b.y, b.z);
+          }
+        }
+
+        entry.prevVy = b.vy ?? entry.prevVy;
         entry.targetX = b.x;
         entry.targetY = b.y;
         entry.targetZ = b.z;
@@ -2101,11 +2718,22 @@
 
       for (const [id, entry] of ballMeshes.entries()) {
         if (!seen.has(id)) {
+          if (entry.weaponId === 'rpg') {
+            spawnExplosionVisual(entry.sphere.position.x, entry.sphere.position.y, entry.sphere.position.z, 4.2);
+            applyLocalBlastDamage(entry.sphere.position.x, entry.sphere.position.y, entry.sphere.position.z, 4.2, 120);
+          }
           scene.remove(entry.sphere);
           scene.remove(entry.ring);
           ballMeshes.delete(id);
         }
       }
+    }
+
+    function visRadiusOrFloor(weaponId) {
+      if (weaponId === 'bomb' || weaponId === 'rpg') return 0.22;
+      if (weaponId === 'heavy_ball') return 0.25;
+      if (weaponId === 'pistol' || weaponId === 'm4' || weaponId === 'shotgun' || weaponId === 'bow') return 0.11;
+      return 0.2;
     }
 
     function smoothServerBalls(dt) {
@@ -2187,6 +2815,7 @@
       const ballId = getNearestGroundBallId();
       if (!ballId) return;
       me.lastPickupAt = now;
+      sfx.coinPickup();
       socket.emit('pickupGroundBall', ballId);
     }
 
@@ -2223,6 +2852,8 @@
     }
 
     window.addEventListener('keydown', (e) => {
+      sfx.unlock();
+
       if (shopModal.classList.contains('open')) {
         if (e.code === 'Escape' || e.code === 'KeyB') {
           e.preventDefault();
@@ -2247,6 +2878,17 @@
         return;
       }
 
+      if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        cycleHotbarWeapon(-1);
+        return;
+      }
+      if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        cycleHotbarWeapon(1);
+        return;
+      }
+
       keys.add(e.code);
 
       if (e.code === 'KeyB') {
@@ -2259,13 +2901,8 @@
       } else if (e.code.startsWith('Digit')) {
         const slotNum = Number(e.code.replace('Digit', ''));
         const matched = weaponsCatalog.find((w) => w.slot === slotNum);
-        if (matched) {
-          triggerHold.active = false;
-          if ((matched.kind === 'ball' || matched.kind === 'bomb') && (econ.ballCounts[matched.id] || 0) > 0) {
-            socket.emit('selectWeapon', matched.id);
-          } else if (matched.kind === 'gun' && econ.ownedWeapons[matched.id]) {
-            socket.emit('selectWeapon', matched.id);
-          }
+        if (matched && isWeaponOwnedAndAvailable(matched)) {
+          selectWeaponById(matched.id);
         }
       } else if (e.code === 'KeyC') {
         setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
@@ -2292,9 +2929,9 @@
         triggerHold.active = false;
       }
       if (!locked && me.joined && !isTyping() && !shopModal.classList.contains('open') && !msgEl.textContent.startsWith('حذف شدی!')) {
-        msgEl.textContent = 'ماوس آزاد شد (ESC) • B بازار • E برداشتن • R ریلود • کلیک برای قفل ماوس';
+        msgEl.textContent = 'ماوس آزاد شد (ESC) • ←/→ یا کلیک سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود';
       } else if (locked && me.joined) {
-        msgEl.textContent = 'نگه‌دار: شارژ توپ/تیرکمون یا رگبار • B بازار • E برداشتن • R ریلود • F چراغ';
+        msgEl.textContent = 'نگه‌دار: شارژ توپ/تیرکمون یا رگبار • ←/→ سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود • F چراغ';
       }
     });
 
@@ -2309,12 +2946,12 @@
     function canAttemptFire(w) {
       if (!me.alive || !me.id || isTyping() || shopModal.classList.contains('open')) return false;
       if (!w) {
-        msgEl.textContent = 'از بازار (B) سلاح/توپ بخر یا توپ افتاده را با E بردار!';
+        msgEl.textContent = 'در محوطه بازار (B) سلاح/توپ بخر یا توپ افتاده را با E بردار!';
         return false;
       }
       if (w.kind === 'ball' || w.kind === 'bomb') {
         if ((econ.ballCounts[w.id] || 0) <= 0) {
-          msgEl.textContent = `${w.name} تمام شد! از بازار بخر.`;
+          msgEl.textContent = `${w.name} تمام شد! در محوطه بازار بخر.`;
           return false;
         }
         return true;
@@ -2339,6 +2976,8 @@
       triggerFirstPersonSwing();
 
       const clampedCharge = Math.max(0, Math.min(1, chargeRatio));
+      sfx.shoot(w.id, clampedCharge);
+
       const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')).normalize();
       const baseSpeed = w.speed || 18;
       const topSpeed = w.maxSpeed || baseSpeed;
@@ -2372,6 +3011,7 @@
     }
 
     function handleTriggerDown() {
+      sfx.unlock();
       const w = getWeaponById(econ.activeWeapon);
       if (!canAttemptFire(w)) return;
 
@@ -2400,9 +3040,10 @@
 
     window.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !me.joined || isTyping() || shopModal.classList.contains('open')) return;
-      if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal')) return;
+      if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal, #hotbar')) return;
 
       if (document.pointerLockElement !== renderer.domElement) {
+        sfx.unlock();
         safeRequestPointerLock();
         return;
       }
@@ -2427,6 +3068,7 @@
     const moveVec = { x: 0, z: 0 };
 
     stickEl.addEventListener('touchstart', (e) => {
+      sfx.unlock();
       stickTouchId = e.changedTouches[0].identifier;
     }, { passive: true });
 
@@ -2455,6 +3097,7 @@
     stickEl.addEventListener('touchcancel', resetStick);
 
     lookAreaEl.addEventListener('touchstart', (e) => {
+      sfx.unlock();
       const t = e.changedTouches[0];
       lookTouchId = t.identifier;
       lastLookX = t.clientX;
@@ -2504,7 +3147,7 @@
       e.preventDefault();
       if (getNearestGroundBallId()) {
         requestPickupGroundBall();
-      } else {
+      } else if (isInShopZone()) {
         openShop();
       }
     });
@@ -2515,11 +3158,12 @@
 
     socket.on('bombExplode', ({ x, y, z, radius }) => {
       spawnExplosionVisual(x, y, z, radius);
+      applyLocalBlastDamage(x, y, z, radius || 4.4, 120);
     });
 
     socket.on('economyUpdate', (data) => {
       if (!data) return;
-      econ.coins = data.coins ?? econ.coins;
+      econ.coins = me.alive ? (data.coins ?? econ.coins) : 0;
       econ.activeWeapon = data.activeWeapon ?? null;
       econ.ownedWeapons = data.ownedWeapons || econ.ownedWeapons;
       econ.ammoState = data.ammoState || econ.ammoState;
@@ -2550,11 +3194,15 @@
       }
     });
 
-    socket.on('playerKill', ({ killerId, killerName, victimName }) => {
+    socket.on('playerKill', ({ killerId, killerName, victimId, victimName }) => {
       if (killerId === me.id) {
         state.kills += 1;
         killsEl.textContent = state.kills;
         saveLocal();
+      }
+      if (victimId === me.id) {
+        econ.coins = 0;
+        updateEconomyHud();
       }
       appendChatLine({
         system: true,
@@ -2564,6 +3212,7 @@
 
     nameCard.addEventListener('submit', (e) => {
       e.preventDefault();
+      sfx.unlock();
       const chosen = nameInput.value.trim() || `بازیکن-${Math.floor(100 + Math.random() * 900)}`;
       state.playerName = chosen;
       saveLocal();
@@ -2594,9 +3243,7 @@
         shopZone = data.shopZone;
         buildShopBooth();
       }
-      if (Array.isArray(data.weaponsCatalog)) {
-        weaponsCatalog = data.weaponsCatalog;
-      }
+      mergeWeaponsCatalog(data.weaponsCatalog);
       if (data.economy) {
         econ.coins = data.economy.coins ?? 10;
         econ.activeWeapon = data.economy.activeWeapon ?? null;
@@ -2662,6 +3309,8 @@
         if (hp <= 0) {
           me.alive = false;
           triggerHold.active = false;
+          econ.coins = 0;
+          updateEconomyHud();
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
         }
@@ -2701,6 +3350,7 @@
         me.hurtVignetteTime = 0;
         vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
+        econ.coins = 0;
         syncCrouchHud();
         updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
@@ -2820,8 +3470,10 @@
         me.z = resolvedAll.z;
 
         const nearSwitch = getNearestWallSwitch();
-        const nearShop = Math.hypot(me.x - shopZone.x, me.z - shopZone.z) <= shopZone.radius;
+        const nearShop = isInShopZone();
         const nearGroundBall = Boolean(getNearestGroundBallId());
+
+        shopOpenBtn.disabled = !nearShop;
 
         if (nearGroundBall) {
           msgEl.textContent = 'توپ روی زمین است! E را بزن تا برداری';
@@ -2860,6 +3512,12 @@
             crouchRatio: me.crouchRatio
           });
         }
+      } else {
+        shopOpenBtn.disabled = !isInShopZone();
+      }
+
+      if (shopModal.classList.contains('open') && (!isInShopZone() || !me.alive)) {
+        closeShop();
       }
 
       if (me.hurtVignetteTime > 0) {
@@ -2877,6 +3535,7 @@
         updateEconomyHud();
       }
 
+      stepRandomCoins(now, dt);
       updateBunkerTrimColors();
       updateFirstPersonHand(dt, moveSpeedRatio, me.crouchRatio, me.alive, me.joined);
 
