@@ -19,7 +19,7 @@ const BUNKER_HALF_SIZE = 1.6;
 const BUNKER_WALL_HEIGHT = 1.15;
 const WALL_THICKNESS = 0.25;
 const MAX_BALLS = 80;
-const MAX_GROUND_BALLS = 45;
+const MAX_GROUND_BALLS = 200;
 const SHOP_ZONE = { x: -13.5, z: -13.5, radius: 3.6 };
 
 const WEAPONS_CATALOG = [
@@ -978,7 +978,10 @@ io.on('connection', (socket) => {
     const scale = speedMag > maxAllowedSpeed ? maxAllowedSpeed / speedMag : 1;
 
     while (balls.length >= MAX_BALLS) {
-      balls.shift();
+      const evicted = balls.shift();
+      if (evicted && evicted.kind === 'ball') {
+        spawnGroundBall(evicted.x, evicted.z, evicted.weaponId);
+      }
     }
 
     const isHeavy = w.id === 'heavy_ball';
@@ -1113,7 +1116,7 @@ setInterval(() => {
 
   for (let i = balls.length - 1; i >= 0; i--) {
     const b = balls[i];
-    if (now - b.createdAt > 10000) {
+    if (b.kind !== 'ball' && now - b.createdAt > 10000) {
       balls.splice(i, 1);
       continue;
     }
@@ -1261,24 +1264,28 @@ setInterval(() => {
         now
       });
 
-      balls.splice(i, 1);
+      if (b.kind === 'ball') {
+        const outDirX = horizSpeed > 0.05 ? b.vx / horizSpeed : (b.x - hitPlayer.x) || 1;
+        const outDirZ = horizSpeed > 0.05 ? b.vz / horizSpeed : (b.z - hitPlayer.z) || 0;
+        const reboundSpeed = Math.max(4.5, horizSpeed * 0.55);
+        b.vx = outDirX * reboundSpeed;
+        b.vz = outDirZ * reboundSpeed;
+        b.vy = Math.max(3.2, Math.abs(b.vy) * 0.65 + 2.5);
+        b.bounces += 1;
+      } else {
+        balls.splice(i, 1);
+      }
       continue;
     }
 
-    if (b.kind === 'ball' && b.bounces >= 2 && Math.hypot(b.vx, b.vz) < 2.2) {
+    if (b.kind === 'ball' && b.bounces >= 2 && Math.hypot(b.vx, b.vz) < 2.2 && b.y <= b.radius + 0.06) {
       spawnGroundBall(b.x, b.z, b.weaponId);
       balls.splice(i, 1);
       continue;
     }
 
-    if (b.kind !== 'bomb' && b.bounces >= 6) {
+    if (b.kind !== 'ball' && b.kind !== 'bomb' && b.bounces >= 6) {
       balls.splice(i, 1);
-    }
-  }
-
-  for (let i = groundBalls.length - 1; i >= 0; i--) {
-    if (now - groundBalls[i].createdAt > 45000) {
-      groundBalls.splice(i, 1);
     }
   }
 
