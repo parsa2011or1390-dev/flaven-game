@@ -151,7 +151,7 @@ const WEAPONS = {
     minDamage: 18,
     blastRadius: 4.4,
     fuseMs: 1400,
-    price: 0,
+    price: 25,
     cooldownMs: 550,
     speed: 13.5,
     maxSpeed: 24,
