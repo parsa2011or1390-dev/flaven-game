@@ -746,15 +746,15 @@
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
 
     const CANONICAL_CATALOG = [
-      { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', price: 5, damage: 2, speed: 17, maxSpeed: 26, chargeable: true, cooldownMs: 240, gravity: 16.5 },
-      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 15, damage: 5, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 320, gravity: 17.5 },
-      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 55, damage: 45, splashDamage: 24, blastRadius: 3.6, speed: 14.5, maxSpeed: 23, chargeable: true, cooldownMs: 550, gravity: 16.0 },
-      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 40, packSize: 16, packPrice: 8, damage: 15, speed: 36, cooldownMs: 200, autoFire: true, gravity: 3.5 },
-      { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 75, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
-      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 100, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
-      { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 55, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
-      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 90, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
-      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 250, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
+      { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', price: 0, damage: 2, speed: 17, maxSpeed: 26, chargeable: true, cooldownMs: 240, gravity: 16.5 },
+      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 0, damage: 5, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 320, gravity: 17.5 },
+      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 0, damage: 45, splashDamage: 24, blastRadius: 3.6, speed: 14.5, maxSpeed: 23, chargeable: true, cooldownMs: 550, gravity: 16.0 },
+      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 0, packSize: 16, packPrice: 8, damage: 15, speed: 36, cooldownMs: 200, autoFire: true, gravity: 3.5 },
+      { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 0, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
+      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 0, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
+      { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 0, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
+      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 0, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
+      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 0, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
     ];
 
     let weaponsCatalog = CANONICAL_CATALOG.map((item) => ({ ...item }));
