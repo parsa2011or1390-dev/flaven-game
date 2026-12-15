@@ -823,18 +823,6 @@
       return weaponsCatalog.find((w) => w.id === id) || null;
     }
 
-    function emitPlayerSyncNow() {
-      if (!me.id) return;
-      socket.emit('updateState', {
-        x: me.x,
-        z: me.z,
-        yaw: me.yaw,
-        eyeHeight: me.eyeHeight,
-        crouchRatio: me.crouchRatio,
-        activeWeapon: econ.activeWeapon
-      });
-    }
-
     function getWeaponCount(w) {
       if (!w) return 0;
       if (w.kind === 'ball' || w.kind === 'bomb') return econ.ballCounts[w.id] || 0;
@@ -863,7 +851,6 @@
       econ.activeWeapon = w.id;
       updateEconomyHud();
       socket.emit('selectWeapon', w.id);
-      emitPlayerSyncNow();
       return true;
     }
 
@@ -1895,11 +1882,11 @@
       return { x: bunker.x + (lx * c + lz * s), z: bunker.z + (-lx * s + lz * c) };
     }
 
-    function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ, entityRadius = PLAYER_RADIUS) {
+    function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ) {
       let x = nextX;
       let z = nextZ;
       const half = BUNKER_HALF_SIZE;
-      const minDist = WALL_THICKNESS / 2 + entityRadius;
+      const minDist = WALL_THICKNESS / 2 + PLAYER_RADIUS;
 
       for (const bunker of bunkers) {
         if (Math.hypot(x - bunker.x, z - bunker.z) > half + 2.8) continue;
@@ -1933,14 +1920,13 @@
       syncCrouchHud();
     }
 
-    function resolveOtherPlayerCollisions(x, z, entityRadius = PLAYER_RADIUS) {
+    function resolveOtherPlayerCollisions(x, z) {
       let rx = x;
       let rz = z;
-      const limit = ARENA_LIMIT - entityRadius;
+      const minSep = PLAYER_RADIUS * 2;
 
       for (const [id, target] of otherTargets.entries()) {
         if (!otherMeshes.has(id)) continue;
-        const minSep = entityRadius + PLAYER_RADIUS;
         const dx = rx - target.x;
         const dz = rz - target.z;
         const dist = Math.hypot(dx, dz);
@@ -1954,8 +1940,8 @@
       }
 
       return {
-        x: Math.max(-limit, Math.min(limit, rx)),
-        z: Math.max(-limit, Math.min(limit, rz))
+        x: Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, rx)),
+        z: Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, rz))
       };
     }
 
@@ -3525,8 +3511,8 @@
         const nextX = me.x + (me.vx + me.knockVx) * dt;
         const nextZ = me.z + (me.vz + me.knockVz) * dt;
 
-        const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ, PLAYER_RADIUS);
-        const resolvedAll = resolveOtherPlayerCollisions(resolvedBunker.x, resolvedBunker.z, PLAYER_RADIUS);
+        const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
+        const resolvedAll = resolveOtherPlayerCollisions(resolvedBunker.x, resolvedBunker.z);
         me.x = resolvedAll.x;
         me.z = resolvedAll.z;
 
@@ -3565,7 +3551,14 @@
 
         if (now - lastSend >= 40 && me.id) {
           lastSend = now;
-          emitPlayerSyncNow();
+          socket.emit('updateState', {
+            x: me.x,
+            z: me.z,
+            yaw: me.yaw,
+            eyeHeight: me.eyeHeight,
+            crouchRatio: me.crouchRatio,
+            activeWeapon: econ.activeWeapon
+          });
         }
       } else {
         shopOpenBtn.disabled = !isInShopZone();
