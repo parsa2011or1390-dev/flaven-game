@@ -21,20 +21,6 @@
       -webkit-user-select: text;
       font-family: Tahoma, sans-serif;
     }
-    #damage-vignette {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 8;
-      opacity: 0;
-      background: radial-gradient(
-        circle at center,
-        rgba(220, 38, 38, 0) 46%,
-        rgba(220, 38, 38, 0.24) 76%,
-        rgba(185, 28, 28, 0.56) 100%
-      );
-      transition: opacity 0.08s ease-out;
-    }
     #hud {
       position: fixed;
       inset: 0;
@@ -63,54 +49,8 @@
       left: 14px;
       display: flex;
       gap: 8px;
-      flex-wrap: wrap;
       pointer-events: auto;
     }
-    #match-banner {
-      top: 14px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      min-width: 240px;
-      text-align: center;
-    }
-    .match-mode-badge {
-      font-weight: bold;
-      font-size: 13px;
-      color: #93c5fd;
-    }
-    .match-mode-badge.live { color: #fca5a5; }
-    .match-mode-badge.overtime { color: #fde047; }
-    .match-sub {
-      font-size: 11px;
-      color: #cbd5e1;
-    }
-    #vote-box {
-      position: fixed;
-      top: 86px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(96, 165, 250, 0.45);
-      border-radius: 12px;
-      padding: 10px 16px;
-      z-index: 18;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      pointer-events: auto;
-      text-align: center;
-    }
-    #vote-box.active { display: flex; }
-    .vote-actions { display: flex; gap: 8px; }
-    .btn-accept { background: #16a34a; }
-    .btn-accept:hover { background: #15803d; }
-    .btn-reject { background: #dc2626; }
-    .btn-reject:hover { background: #b91c1c; }
     button {
       background: #2563eb;
       color: #fff;
@@ -432,8 +372,6 @@
   </style>
 </head>
 <body>
-  <div id="damage-vignette"></div>
-
   <div id="name-modal">
     <form id="name-card">
       <h3>اسمت رو وارد کن</h3>
@@ -461,30 +399,13 @@
       <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
       <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
       <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
-      <div>حذف کل: <strong id="kills-val">0</strong></div>
-      <div>حذف راند: <strong id="round-kills-val" style="color:#93c5fd;">0</strong></div>
+      <div>حذف‌ها: <strong id="kills-val">0</strong></div>
       <div>نشستن: <strong id="crouch-val">0%</strong></div>
     </div>
-
-    <div id="match-banner" class="hud-box">
-      <div id="match-mode-label" class="match-mode-badge">حالت آزاد (بدون تایمر)</div>
-      <div id="match-detail-label" class="match-sub">برای شروع مسابقه درخواست بفرست</div>
-    </div>
-
     <div id="controls-top" class="hud-box">
-      <button id="match-req-btn" type="button">درخواست مسابقه</button>
       <button id="shop-open-btn" type="button">بازار (B)</button>
       <button id="reload-btn" type="button">ریلود (R)</button>
       <button id="sens-btn" type="button">حساسیت: نرمال</button>
-    </div>
-  </div>
-
-  <div id="vote-box">
-    <div id="vote-text">درخواست مسابقه ثبت شد</div>
-    <div id="vote-timer" class="match-sub"></div>
-    <div class="vote-actions">
-      <button id="vote-accept-btn" class="btn-accept" type="button">تأیید</button>
-      <button id="vote-reject-btn" class="btn-reject" type="button">رد</button>
     </div>
   </div>
 
@@ -544,33 +465,22 @@
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
-    const vignetteEl = document.getElementById('damage-vignette');
     const hpEl = document.getElementById('hp-val');
     const coinsEl = document.getElementById('coins-val');
     const shopCoinsEl = document.getElementById('shop-coins-val');
     const weaponEl = document.getElementById('weapon-val');
     const ammoEl = document.getElementById('ammo-val');
     const killsEl = document.getElementById('kills-val');
-    const roundKillsEl = document.getElementById('round-kills-val');
     const crouchEl = document.getElementById('crouch-val');
     const powerMeterEl = document.getElementById('power-meter');
     const powerFillEl = document.getElementById('power-fill');
     const msgEl = document.getElementById('msg');
     const sensBtn = document.getElementById('sens-btn');
-    const matchReqBtn = document.getElementById('match-req-btn');
     const shopOpenBtn = document.getElementById('shop-open-btn');
     const reloadBtn = document.getElementById('reload-btn');
     const shopModal = document.getElementById('shop-modal');
     const shopItemsEl = document.getElementById('shop-items');
     const shopCloseBtn = document.getElementById('shop-close-btn');
-
-    const matchModeLabel = document.getElementById('match-mode-label');
-    const matchDetailLabel = document.getElementById('match-detail-label');
-    const voteBox = document.getElementById('vote-box');
-    const voteText = document.getElementById('vote-text');
-    const voteTimer = document.getElementById('vote-timer');
-    const voteAcceptBtn = document.getElementById('vote-accept-btn');
-    const voteRejectBtn = document.getElementById('vote-reject-btn');
 
     const nameModal = document.getElementById('name-modal');
     const nameCard = document.getElementById('name-card');
@@ -585,17 +495,6 @@
     let activeReply = null;
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
     let weaponsCatalog = [];
-    let hasRespondedVote = false;
-
-    const matchUi = {
-      mode: 'free',
-      targetKills: 5,
-      remainingMs: 0,
-      voteRemainingMs: 0,
-      requesterName: '',
-      leaderboard: [],
-      syncedAt: performance.now()
-    };
 
     const econ = {
       coins: 10,
@@ -629,9 +528,7 @@
       knockVz: 0,
       cameraShakeTime: 0,
       cameraShakeDuration: 0.34,
-      cameraRollDir: 1,
-      hurtVignetteTime: 0,
-      hurtVignetteDuration: 0.45
+      cameraRollDir: 1
     };
 
     const keys = new Set();
@@ -640,102 +537,6 @@
     const ballMeshes = new Map();
     const groundBallMeshes = new Map();
     const pendingLocalBalls = [];
-
-    function formatSeconds(ms) {
-      const totalSec = Math.max(0, Math.ceil(ms / 1000));
-      const mins = Math.floor(totalSec / 60);
-      const secs = totalSec % 60;
-      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    }
-
-    function applyMatchStatus(m) {
-      if (!m) return;
-      const prevMode = matchUi.mode;
-      matchUi.mode = m.mode || 'free';
-      matchUi.targetKills = m.targetKills || 5;
-      matchUi.remainingMs = m.remainingMs || 0;
-      matchUi.voteRemainingMs = m.voteRemainingMs || 0;
-      matchUi.requesterName = m.requesterName || '';
-      matchUi.leaderboard = Array.isArray(m.leaderboard) ? m.leaderboard : [];
-      matchUi.syncedAt = performance.now();
-
-      if (matchUi.mode !== 'voting' || prevMode !== 'voting') {
-        hasRespondedVote = false;
-      }
-
-      const myRow = matchUi.leaderboard.find((row) => row.id === me.id);
-      roundKillsEl.textContent = myRow ? myRow.kills : 0;
-
-      matchReqBtn.disabled = matchUi.mode !== 'free';
-      if (matchUi.mode === 'free') {
-        matchReqBtn.textContent = 'درخواست مسابقه';
-      } else if (matchUi.mode === 'voting') {
-        matchReqBtn.textContent = 'در حال رأی‌گیری...';
-      } else {
-        matchReqBtn.textContent = 'مسابقه در جریان';
-      }
-
-      updateMatchHudTexts();
-    }
-
-    function updateMatchHudTexts() {
-      const elapsed = performance.now() - matchUi.syncedAt;
-
-      if (matchUi.mode === 'free') {
-        matchModeLabel.className = 'match-mode-badge';
-        matchModeLabel.textContent = 'حالت آزاد (بدون زمان)';
-        matchDetailLabel.textContent = 'برای شروع مسابقه با بقیه درخواست بده';
-        voteBox.classList.remove('active');
-        return;
-      }
-
-      if (matchUi.mode === 'voting') {
-        const leftVoteMs = Math.max(0, matchUi.voteRemainingMs - elapsed);
-        matchModeLabel.className = 'match-mode-badge';
-        matchModeLabel.textContent = 'در حال رأی‌گیری مسابقه';
-        matchDetailLabel.textContent = `درخواست از: ${matchUi.requesterName || 'بازیکن'}`;
-
-        if (!hasRespondedVote && me.joined) {
-          voteBox.classList.add('active');
-          voteText.textContent = `«${matchUi.requesterName || 'بازیکن'}» درخواست شروع مسابقه داد`;
-          voteTimer.textContent = `زمان باقی‌مانده برای تأیید: ${Math.ceil(leftVoteMs / 1000)} ثانیه`;
-        } else {
-          voteBox.classList.remove('active');
-        }
-        return;
-      }
-
-      voteBox.classList.remove('active');
-      const leftMatchMs = Math.max(0, matchUi.remainingMs - elapsed);
-      const leader = matchUi.leaderboard[0];
-      const leaderText = leader ? `پیشتاز: ${leader.name} (${leader.kills}/${matchUi.targetKills})` : '';
-
-      if (matchUi.mode === 'overtime') {
-        matchModeLabel.className = 'match-mode-badge overtime';
-        matchModeLabel.textContent = `وقت اضافه — ${formatSeconds(leftMatchMs)}`;
-      } else {
-        matchModeLabel.className = 'match-mode-badge live';
-        matchModeLabel.textContent = `مسابقه — ${formatSeconds(leftMatchMs)}`;
-      }
-      matchDetailLabel.textContent = `سقف برد: ${matchUi.targetKills} حذف${leaderText ? ` • ${leaderText}` : ''}`;
-    }
-
-    matchReqBtn.addEventListener('click', () => {
-      if (!me.joined) return;
-      socket.emit('requestMatch');
-    });
-
-    voteAcceptBtn.addEventListener('click', () => {
-      hasRespondedVote = true;
-      voteBox.classList.remove('active');
-      socket.emit('respondMatchRequest', true);
-    });
-
-    voteRejectBtn.addEventListener('click', () => {
-      hasRespondedVote = true;
-      voteBox.classList.remove('active');
-      socket.emit('respondMatchRequest', false);
-    });
 
     function getWeaponById(id) {
       return weaponsCatalog.find((w) => w.id === id) || null;
@@ -982,6 +783,7 @@
     dirLight.position.set(8, 16, 10);
     scene.add(dirLight);
 
+    // دست اول‌شخص باریک‌تر و بالاتر برای دید بازتر و مدل سلاح‌های اختصاصی
     const fpRig = new THREE.Group();
     camera.add(fpRig);
 
@@ -1016,6 +818,7 @@
     fpWeaponRoot.position.set(-0.03, -0.22, -0.18);
     fpArmPivot.add(fpWeaponRoot);
 
+    // ۱. مدل کلت
     const fpPistolGroup = new THREE.Group();
     const pistolSlide = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.2), fpGunDarkMat);
     pistolSlide.position.set(0, 0.02, -0.03);
@@ -1030,6 +833,7 @@
     fpPistolGroup.add(pistolMag);
     fpWeaponRoot.add(fpPistolGroup);
 
+    // ۲. مدل رگباری M4
     const fpM4Group = new THREE.Group();
     const m4Receiver = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.066, 0.24), fpGunDarkMat);
     fpM4Group.add(m4Receiver);
@@ -1052,6 +856,7 @@
     fpM4Group.add(fpM4Mag);
     fpWeaponRoot.add(fpM4Group);
 
+    // ۳. مدل شاتگان
     const fpShotgunGroup = new THREE.Group();
     const sgBody = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.072, 0.26), fpWoodMat);
     fpShotgunGroup.add(sgBody);
@@ -1068,6 +873,7 @@
     fpShotgunGroup.add(sgPump);
     fpWeaponRoot.add(fpShotgunGroup);
 
+    // ۴. مدل تیرکمون
     const fpBowGroup = new THREE.Group();
     fpBowGroup.position.set(-0.02, 0.0, -0.14);
     const bowRiser = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.042), fpWoodMat);
@@ -2529,7 +2335,7 @@
 
     window.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !me.joined || isTyping() || shopModal.classList.contains('open')) return;
-      if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal, #vote-box')) return;
+      if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal')) return;
 
       if (document.pointerLockElement !== renderer.domElement) {
         safeRequestPointerLock();
@@ -2642,16 +2448,6 @@
 
     socket.on('lightsState', (isOn) => applyRoomLights(isOn));
 
-    socket.on('matchStatus', (m) => applyMatchStatus(m));
-
-    socket.on('matchEnded', (payload) => {
-      if (payload?.winner) {
-        msgEl.textContent = `برنده: ${payload.winner.name} (${payload.winner.kills} حذف) — ${payload.reason || ''}`;
-      } else {
-        msgEl.textContent = `مسابقه بدون برنده تمام شد — ${payload?.reason || ''}`;
-      }
-    });
-
     socket.on('economyUpdate', (data) => {
       if (!data) return;
       econ.coins = data.coins ?? econ.coins;
@@ -2706,7 +2502,6 @@
       nameModal.style.display = 'none';
       nameInput.blur();
       socket.emit('setName', chosen);
-      updateMatchHudTexts();
       safeRequestPointerLock();
     });
 
@@ -2761,9 +2556,6 @@
       }
       updateBallMeshes(data.balls || []);
       updateGroundBallMeshes(data.groundBalls || []);
-      if (data.match) {
-        applyMatchStatus(data.match);
-      }
       if (me.joined && state.playerName) {
         socket.emit('setName', state.playerName);
       }
@@ -2794,9 +2586,6 @@
         me.cameraShakeDuration = 0.34;
         me.cameraShakeTime = me.cameraShakeDuration;
         me.cameraRollDir = Math.random() < 0.5 ? -1 : 1;
-
-        me.hurtVignetteDuration = 0.45;
-        me.hurtVignetteTime = me.hurtVignetteDuration;
 
         if (hp <= 0) {
           me.alive = false;
@@ -2837,8 +2626,6 @@
         me.alive = true;
         me.knockVx = 0;
         me.knockVz = 0;
-        me.hurtVignetteTime = 0;
-        vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
         syncCrouchHud();
         updateEconomyHud();
@@ -2858,9 +2645,6 @@
     socket.on('worldSync', (sync) => {
       if (typeof sync.lightsOn === 'boolean' && sync.lightsOn !== lightsOn) {
         applyRoomLights(sync.lightsOn);
-      }
-      if (sync.match) {
-        applyMatchStatus(sync.match);
       }
       updateBallMeshes(sync.balls || []);
       updateGroundBallMeshes(sync.groundBalls || []);
@@ -2906,8 +2690,6 @@
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-
-      updateMatchHudTexts();
 
       let moveSpeedRatio = 0;
 
@@ -3005,17 +2787,6 @@
           });
         }
       }
-
-      if (me.hurtVignetteTime > 0) {
-        me.hurtVignetteTime = Math.max(0, me.hurtVignetteTime - dt);
-      }
-      const hitPulse = me.hurtVignetteTime > 0
-        ? Math.sin((me.hurtVignetteTime / Math.max(0.01, me.hurtVignetteDuration)) * Math.PI) * 0.72
-        : 0;
-      const lowHpGlow = (me.alive && me.joined && me.hp > 0 && me.hp <= 25)
-        ? ((25 - me.hp) / 25) * 0.22
-        : 0;
-      vignetteEl.style.opacity = Math.min(0.85, Math.max(hitPulse, lowHpGlow)).toFixed(3);
 
       if (econ.reloadingUntil > 0 && Date.now() >= econ.reloadingUntil) {
         updateEconomyHud();
