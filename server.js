@@ -156,7 +156,9 @@ const WEAPONS_CATALOG = [
 const WEAPON_MAP = new Map(WEAPONS_CATALOG.map((w) => [w.id, w]));
 
 function yawFacingCenter(x, z) {
-  return Math.atan2(x, z);
+  const toCenterX = -x;
+  const toCenterZ = -z;
+  return Math.atan2(-toCenterX, -toCenterZ);
 }
 
 const BUNKERS = [
@@ -288,7 +290,7 @@ function clampPlayerPosition(x, z, prevX = 0, prevZ = 0) {
   let rx = Number.isFinite(x) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x)) : prevX;
   let rz = Number.isFinite(z) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z)) : prevZ;
 
-  const maxStep = 1.35;
+  const maxStep = 1.45;
   const dx = rx - prevX;
   const dz = rz - prevZ;
   const dist = Math.hypot(dx, dz);
@@ -325,13 +327,13 @@ function clampPlayerPosition(x, z, prevX = 0, prevZ = 0) {
 }
 
 function isSegmentBlockedByBunkerWall(x1, z1, x2, z2) {
-  const steps = 10;
+  const steps = 12;
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const px = x1 + (x2 - x1) * t;
     const pz = z1 + (z2 - z1) * t;
     for (const b of BUNKERS) {
-      if (Math.abs(px - b.x) > BUNKER_HALF_SIZE + 0.3 || Math.abs(pz - b.z) > BUNKER_HALF_SIZE + 0.3) {
+      if (Math.abs(px - b.x) > BUNKER_HALF_SIZE + 0.35 || Math.abs(pz - b.z) > BUNKER_HALF_SIZE + 0.35) {
         continue;
       }
       const { lx, lz } = toLocalBunker(px, pz, b);
@@ -908,7 +910,7 @@ io.on('connection', (socket) => {
     if (idx === -1) return;
     const gb = groundBalls[idx];
     const dist = Math.hypot(gb.x - player.x, gb.z - player.z);
-    if (dist > 3.3) return;
+    if (dist > 3.5) return;
 
     groundBalls.splice(idx, 1);
     const wId = gb.weaponId === 'heavy_ball' ? 'heavy_ball' : 'std_ball';
@@ -929,7 +931,7 @@ io.on('connection', (socket) => {
     if (!w) return;
 
     const cd = w.cooldownMs || 180;
-    if (now - (econ.lastShotAt || 0) < cd * 0.85) return;
+    if (now - (econ.lastShotAt || 0) < cd * 0.8) return;
 
     if (w.kind === 'ball' || w.kind === 'bomb') {
       if ((econ.ballCounts[w.id] || 0) <= 0) return;
@@ -1097,6 +1099,169 @@ io.on('connection', (socket) => {
   });
 });
 
+function stepSingleBallSubstep(b, subDt, now, prevX, prevZ) {
+  b.vy -= b.gravity * subDt;
+  b.x += b.vx * subDt;
+  b.y += b.vy * subDt;
+  b.z += b.vz * subDt;
+
+  b.rotX += (b.vz / Math.max(0.08, b.radius)) * subDt;
+  b.rotZ -= (b.vx / Math.max(0.08, b.radius)) * subDt;
+
+  if (b.x - b.radius < -ARENA_LIMIT) {
+    b.x = -ARENA_LIMIT + b.radius;
+    b.vx = Math.abs(b.vx) * 0.72;
+    b.bounces += 1;
+  } else if (b.x + b.radius > ARENA_LIMIT) {
+    b.x = ARENA_LIMIT - b.radius;
+    b.vx = -Math.abs(b.vx) * 0.72;
+    b.bounces += 1;
+  }
+
+  if (b.z - b.radius < -ARENA_LIMIT) {
+    b.z = -ARENA_LIMIT + b.radius;
+    b.vz = Math.abs(b.vz) * 0.72;
+    b.bounces += 1;
+  } else if (b.z + b.radius > ARENA_LIMIT) {
+    b.z = ARENA_LIMIT - b.radius;
+    b.vz = -Math.abs(b.vz) * 0.72;
+    b.bounces += 1;
+  }
+
+  for (const bunker of BUNKERS) {
+    if (b.y - b.radius > BUNKER_WALL_HEIGHT) continue;
+    if (
+      Math.abs(b.x - bunker.x) > BUNKER_HALF_SIZE + 0.8 ||
+      Math.abs(b.z - bunker.z) > BUNKER_HALF_SIZE + 0.8
+    ) {
+      continue;
+    }
+    const { lx, lz } = toLocalBunker(b.x, b.z, bunker);
+    const half = BUNKER_HALF_SIZE;
+    const wt = WALL_THICKNESS * 0.5 + b.radius;
+
+    let hitAxis = null;
+    let nLx = lx;
+    let nLz = lz;
+
+    if (Math.abs(lx) <= half + wt && Math.abs(lz - (-half)) < wt) {
+      nLz = lz <= -half ? -half - wt : -half + wt;
+      hitAxis = 'z';
+    } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - (-half)) < wt) {
+      nLx = lx <= -half ? -half - wt : -half + wt;
+      hitAxis = 'x';
+    } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - half) < wt) {
+      nLx = lx >= half ? half + wt : half - wt;
+      hitAxis = 'x';
+    }
+
+    if (hitAxis) {
+      const worldPos = toWorldBunker(nLx, nLz, bunker);
+      b.x = worldPos.x;
+      b.z = worldPos.z;
+      const bounceRestitution = b.kind === 'gun' ? -0.45 : -0.68;
+      if (hitAxis === 'x') {
+        b.vx *= bounceRestitution;
+        b.vz *= 0.88;
+      } else {
+        b.vz *= bounceRestitution;
+        b.vx *= 0.88;
+      }
+      b.bounces += 1;
+    }
+  }
+
+  if (b.y - b.radius <= 0) {
+    b.y = b.radius;
+    if (b.kind === 'bomb') {
+      b.vy = Math.abs(b.vy) < 0.7 ? 0 : Math.abs(b.vy) * 0.35;
+      b.vx *= 0.65;
+      b.vz *= 0.65;
+    } else if (b.kind === 'gun') {
+      if (b.bounces >= 2 || Math.hypot(b.vx, b.vz) < 8) {
+        return { action: 'remove' };
+      }
+      b.vy = Math.abs(b.vy) * 0.45;
+      b.vx *= 0.65;
+      b.vz *= 0.65;
+      b.bounces += 1;
+    } else {
+      b.vy = Math.abs(b.vy) < 0.85 ? 0 : Math.abs(b.vy) * 0.72;
+      const groundFriction = Math.pow(0.985, subDt / 0.05);
+      b.vx *= groundFriction;
+      b.vz *= groundFriction;
+      b.bounces += 1;
+    }
+  }
+
+  let hitPlayer = null;
+  let isHeadshot = false;
+  for (const p of players.values()) {
+    if (!p.alive || p.hp <= 0) continue;
+    if (p.id === b.ownerId && now - b.createdAt < 140) continue;
+
+    const bodyHeight = 1.88 * (1 - (p.crouchRatio || 0) * 0.42);
+    const headMinY = bodyHeight * 0.74;
+    const horizDist = Math.hypot(b.x - p.x, b.z - p.z);
+    if (horizDist <= PLAYER_RADIUS + b.radius + 0.08 && b.y <= bodyHeight + b.radius) {
+      hitPlayer = p;
+      isHeadshot = b.kind === 'gun' && b.y >= headMinY;
+      break;
+    }
+  }
+
+  if (hitPlayer) {
+    if (b.kind === 'bomb') {
+      detonateBomb(b, now);
+      return { action: 'remove' };
+    }
+
+    const horizSpeed = Math.hypot(b.vx, b.vz);
+    const dirX = horizSpeed > 0.01 ? b.vx / horizSpeed : (b.x - hitPlayer.x) || 0;
+    const dirZ = horizSpeed > 0.01 ? b.vz / horizSpeed : (b.z - hitPlayer.z) || 1;
+
+    let finalDamage = b.damage;
+    if (b.weaponId === 'shotgun') {
+      const distTraveled = Math.hypot(b.x - prevX, b.z - prevZ) + (now - b.createdAt) * 0.025;
+      const falloff = Math.max(0.45, Math.min(1, 1.15 - distTraveled * 0.045));
+      finalDamage = Math.max(14, Math.round(b.damage * falloff));
+    }
+    if (isHeadshot) {
+      finalDamage = Math.round(finalDamage * (b.headshotMult || 1.5));
+    }
+
+    const attacker = players.get(b.ownerId);
+    const kbFactor = b.weaponId === 'heavy_ball' ? 1.45 : b.kind === 'gun' ? 0.55 : 1.0;
+
+    applyDamageToPlayer({
+      victim: hitPlayer,
+      attacker,
+      rawDamage: finalDamage,
+      dirX,
+      dirZ,
+      kbFactor,
+      isHeadshot,
+      weaponName: b.weaponName,
+      now
+    });
+
+    if (b.kind === 'ball') {
+      const outDirX = horizSpeed > 0.05 ? b.vx / horizSpeed : (b.x - hitPlayer.x) || 1;
+      const outDirZ = horizSpeed > 0.05 ? b.vz / horizSpeed : (b.z - hitPlayer.z) || 0;
+      const reboundSpeed = horizSpeed * 0.55 + 1.2;
+      b.vx = outDirX * reboundSpeed;
+      b.vz = outDirZ * reboundSpeed;
+      b.vy = Math.abs(b.vy) * 0.65 + 1.1;
+      b.bounces += 1;
+      return { action: 'continue' };
+    }
+
+    return { action: 'remove' };
+  }
+
+  return { action: 'continue' };
+}
+
 setInterval(() => {
   const now = Date.now();
   const dt = TICK_MS / 1000;
@@ -1129,162 +1294,36 @@ setInterval(() => {
 
     const prevX = b.x;
     const prevZ = b.z;
+    const speedMag = Math.hypot(b.vx, b.vy, b.vz);
+    const substeps = speedMag > 28 ? 4 : speedMag > 14 ? 2 : 1;
+    const subDt = dt / substeps;
 
-    b.vy -= b.gravity * dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.z += b.vz * dt;
-
-    b.rotX += (b.vz / Math.max(0.08, b.radius)) * dt;
-    b.rotZ -= (b.vx / Math.max(0.08, b.radius)) * dt;
-
-    if (b.x - b.radius < -ARENA_LIMIT) {
-      b.x = -ARENA_LIMIT + b.radius;
-      b.vx = Math.abs(b.vx) * 0.72;
-      b.bounces += 1;
-    } else if (b.x + b.radius > ARENA_LIMIT) {
-      b.x = ARENA_LIMIT - b.radius;
-      b.vx = -Math.abs(b.vx) * 0.72;
-      b.bounces += 1;
-    }
-
-    if (b.z - b.radius < -ARENA_LIMIT) {
-      b.z = -ARENA_LIMIT + b.radius;
-      b.vz = Math.abs(b.vz) * 0.72;
-      b.bounces += 1;
-    } else if (b.z + b.radius > ARENA_LIMIT) {
-      b.z = ARENA_LIMIT - b.radius;
-      b.vz = -Math.abs(b.vz) * 0.72;
-      b.bounces += 1;
-    }
-
-    for (const bunker of BUNKERS) {
-      if (b.y - b.radius > BUNKER_WALL_HEIGHT) continue;
-      if (
-        Math.abs(b.x - bunker.x) > BUNKER_HALF_SIZE + 0.6 ||
-        Math.abs(b.z - bunker.z) > BUNKER_HALF_SIZE + 0.6
-      ) {
-        continue;
-      }
-      const { lx, lz } = toLocalBunker(b.x, b.z, bunker);
-      const half = BUNKER_HALF_SIZE;
-      const wt = WALL_THICKNESS * 0.5 + b.radius;
-
-      let hitWall = false;
-      let nLx = lx;
-      let nLz = lz;
-
-      if (Math.abs(lx) <= half + wt && Math.abs(lz - (-half)) < wt) {
-        nLz = lz <= -half ? -half - wt : -half + wt;
-        hitWall = true;
-      } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - (-half)) < wt) {
-        nLx = lx <= -half ? -half - wt : -half + wt;
-        hitWall = true;
-      } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - half) < wt) {
-        nLx = lx >= half ? half + wt : half - wt;
-        hitWall = true;
-      }
-
-      if (hitWall) {
-        const worldPos = toWorldBunker(nLx, nLz, bunker);
-        b.x = worldPos.x;
-        b.z = worldPos.z;
-        b.vx *= -0.65;
-        b.vz *= -0.65;
-        b.bounces += 1;
-      }
-    }
-
-    if (b.y - b.radius <= 0) {
-      b.y = b.radius;
-      if (b.kind === 'bomb') {
-        b.vy = Math.abs(b.vy) * 0.35;
-        b.vx *= 0.65;
-        b.vz *= 0.65;
-      } else if (b.kind === 'gun') {
-        balls.splice(i, 1);
-        continue;
-      } else {
-        b.vy = Math.abs(b.vy) < 0.85 ? 0 : Math.abs(b.vy) * 0.72;
-        b.vx *= 0.985;
-        b.vz *= 0.985;
-        b.bounces += 1;
-      }
-    }
-
-    let hitPlayer = null;
-    let isHeadshot = false;
-    for (const p of players.values()) {
-      if (!p.alive || p.hp <= 0) continue;
-      if (p.id === b.ownerId && now - b.createdAt < 140) continue;
-
-      const bodyHeight = 1.88 * (1 - (p.crouchRatio || 0) * 0.42);
-      const headMinY = bodyHeight * 0.74;
-      const horizDist = Math.hypot(b.x - p.x, b.z - p.z);
-      if (horizDist <= PLAYER_RADIUS + b.radius + 0.08 && b.y <= bodyHeight + b.radius) {
-        hitPlayer = p;
-        isHeadshot = b.kind === 'gun' && b.y >= headMinY;
+    let shouldRemove = false;
+    for (let s = 0; s < substeps; s++) {
+      const res = stepSingleBallSubstep(b, subDt, now, prevX, prevZ);
+      if (res.action === 'remove') {
+        shouldRemove = true;
         break;
       }
     }
 
-    if (hitPlayer) {
-      if (b.kind === 'bomb') {
-        detonateBomb(b, now);
-        balls.splice(i, 1);
-        continue;
-      }
-
-      const horizSpeed = Math.hypot(b.vx, b.vz);
-      const dirX = horizSpeed > 0.01 ? b.vx / horizSpeed : 0;
-      const dirZ = horizSpeed > 0.01 ? b.vz / horizSpeed : 1;
-
-      let finalDamage = b.damage;
-      if (b.weaponId === 'shotgun') {
-        const distTraveled = Math.hypot(b.x - prevX, b.z - prevZ) + (now - b.createdAt) * 0.025;
-        const falloff = Math.max(0.45, Math.min(1, 1.15 - distTraveled * 0.045));
-        finalDamage = Math.max(14, Math.round(b.damage * falloff));
-      }
-      if (isHeadshot) {
-        finalDamage = Math.round(finalDamage * (b.headshotMult || 1.5));
-      }
-
-      const attacker = players.get(b.ownerId);
-      const kbFactor = b.weaponId === 'heavy_ball' ? 1.45 : b.kind === 'gun' ? 0.55 : 1.0;
-
-      applyDamageToPlayer({
-        victim: hitPlayer,
-        attacker,
-        rawDamage: finalDamage,
-        dirX,
-        dirZ,
-        kbFactor,
-        isHeadshot,
-        weaponName: b.weaponName,
-        now
-      });
-
-      if (b.kind === 'ball') {
-        const outDirX = horizSpeed > 0.05 ? b.vx / horizSpeed : (b.x - hitPlayer.x) || 1;
-        const outDirZ = horizSpeed > 0.05 ? b.vz / horizSpeed : (b.z - hitPlayer.z) || 0;
-        const reboundSpeed = horizSpeed * 0.55 + 1.2;
-        b.vx = outDirX * reboundSpeed;
-        b.vz = outDirZ * reboundSpeed;
-        b.vy = Math.abs(b.vy) * 0.65 + 1.1;
-        b.bounces += 1;
-      } else {
-        balls.splice(i, 1);
-      }
+    if (shouldRemove) {
+      balls.splice(i, 1);
       continue;
     }
 
-    if (b.kind === 'ball' && Math.hypot(b.vx, b.vz) < 0.35 && b.y <= b.radius + 0.03) {
+    if (
+      b.kind === 'ball' &&
+      Math.hypot(b.vx, b.vz) < 0.28 &&
+      Math.abs(b.vy) < 0.15 &&
+      b.y <= b.radius + 0.03
+    ) {
       spawnGroundBall(b.x, b.z, b.weaponId);
       balls.splice(i, 1);
       continue;
     }
 
-    if (b.kind !== 'ball' && b.kind !== 'bomb' && b.bounces >= 6) {
+    if (b.kind !== 'ball' && b.kind !== 'bomb' && b.bounces >= 4) {
       balls.splice(i, 1);
     }
   }
