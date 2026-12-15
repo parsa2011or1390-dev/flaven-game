@@ -578,7 +578,7 @@
     const BUNKER_HALF_SIZE = 1.6;
     const WALL_THICKNESS = 0.25;
     const PLAYER_RADIUS = 0.42;
-    const TANK_RADIUS = 0.85;
+    const TANK_RADIUS = 1.15;
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
@@ -586,7 +586,6 @@
     const TANK_DURATION_MS = 60000;
     const TANK_SPEED_FACTOR = 0.70;
 
-    // سیستم صدای افکت (SFX) با Web Audio API
     const sfx = (() => {
       let ctx = null;
       let noiseBuffer = null;
@@ -749,13 +748,13 @@
     const CANONICAL_CATALOG = [
       { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', price: 5, damage: 2, speed: 17, maxSpeed: 26, chargeable: true, cooldownMs: 240, gravity: 16.5 },
       { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 15, damage: 5, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 320, gravity: 17.5 },
-      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 0, damage: 45, splashDamage: 24, blastRadius: 3.6, speed: 14.5, maxSpeed: 23, chargeable: true, cooldownMs: 550, gravity: 16.0 },
-      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 0, packSize: 16, packPrice: 8, damage: 15, speed: 36, cooldownMs: 200, autoFire: true, gravity: 3.5 },
-      { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 0, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
-      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 0, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
-      { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 0, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
-      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 0, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
-      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 0, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
+      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 55, damage: 45, splashDamage: 24, blastRadius: 3.6, speed: 14.5, maxSpeed: 23, chargeable: true, cooldownMs: 550, gravity: 16.0 },
+      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 40, packSize: 16, packPrice: 8, damage: 15, speed: 36, cooldownMs: 200, autoFire: true, gravity: 3.5 },
+      { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 75, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
+      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 100, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
+      { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 55, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
+      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 90, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
+      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 250, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
     ];
 
     let weaponsCatalog = CANONICAL_CATALOG.map((item) => ({ ...item }));
@@ -1336,71 +1335,73 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    function createTankVehicleModel() {
+    // مدل تانک بزرگ و واضح برای خود بازیکن و سایر بازیکنان
+    function createTankVehicleModel(scaleFactor = 1.35) {
       const root = new THREE.Group();
+      root.scale.setScalar(scaleFactor);
 
-      const treadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.82, metalness: 0.45 });
-      const hullMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.52, metalness: 0.35 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.65, metalness: 0.3 });
-      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.7 });
+      const treadMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.78, metalness: 0.5 });
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.45, metalness: 0.35 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6, metalness: 0.35 });
+      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.75 });
 
       const hullGroup = new THREE.Group();
       root.add(hullGroup);
 
-      const treadGeo = new THREE.BoxGeometry(0.32, 0.42, 2.05);
+      const treadGeo = new THREE.BoxGeometry(0.38, 0.46, 2.25);
       const leftTread = new THREE.Mesh(treadGeo, treadMat);
-      leftTread.position.set(-0.68, 0.21, 0);
+      leftTread.position.set(-0.78, 0.23, 0);
       hullGroup.add(leftTread);
 
       const rightTread = new THREE.Mesh(treadGeo, treadMat);
-      rightTread.position.set(0.68, 0.21, 0);
+      rightTread.position.set(0.78, 0.23, 0);
       hullGroup.add(rightTread);
 
-      const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.34, 1.88), trimMat);
-      lowerHull.position.set(0, 0.34, 0);
+      const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.36, 2.02), trimMat);
+      lowerHull.position.set(0, 0.36, 0);
       hullGroup.add(lowerHull);
 
-      const upperHull = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.34, 1.98), hullMat);
-      upperHull.position.set(0, 0.62, 0);
+      const upperHull = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.38, 2.14), hullMat);
+      upperHull.position.set(0, 0.68, 0);
       hullGroup.add(upperHull);
 
-      const frontSlope = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.28, 0.32), hullMat);
-      frontSlope.position.set(0, 0.56, -1.02);
+      const frontSlope = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.3, 0.36), hullMat);
+      frontSlope.position.set(0, 0.62, -1.1);
       frontSlope.rotation.x = 0.35;
       hullGroup.add(frontSlope);
 
       const turretGroup = new THREE.Group();
-      turretGroup.position.set(0, 0.88, -0.05);
+      turretGroup.position.set(0, 0.98, -0.05);
       root.add(turretGroup);
 
-      const turretBody = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.42, 1.12), hullMat);
-      turretBody.position.set(0, 0.16, 0);
+      const turretBody = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.48, 1.26), hullMat);
+      turretBody.position.set(0, 0.18, 0);
       turretGroup.add(turretBody);
 
-      const hatchMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 14), trimMat);
-      hatchMesh.position.set(0.22, 0.4, 0.14);
+      const hatchMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 14), trimMat);
+      hatchMesh.position.set(0.26, 0.46, 0.16);
       turretGroup.add(hatchMesh);
 
       const cannonGroup = new THREE.Group();
-      cannonGroup.position.set(0, 0.18, -0.56);
+      cannonGroup.position.set(0, 0.2, -0.64);
       turretGroup.add(cannonGroup);
 
-      const mantlet = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.24), trimMat);
+      const mantlet = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.28), trimMat);
       cannonGroup.add(mantlet);
 
-      const barrelMain = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 1.38, 14), barrelMat);
+      const barrelMain = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 1.62, 14), barrelMat);
       barrelMain.rotation.x = Math.PI / 2;
-      barrelMain.position.set(0, 0, -0.74);
+      barrelMain.position.set(0, 0, -0.86);
       cannonGroup.add(barrelMain);
 
-      const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.15, 0.18), treadMat);
-      muzzleBrake.position.set(0, 0, -1.45);
+      const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.22), treadMat);
+      muzzleBrake.position.set(0, 0, -1.7);
       cannonGroup.add(muzzleBrake);
 
       return { root, hullGroup, turretGroup, cannonGroup };
     }
 
-    const myTankVehicle = createTankVehicleModel();
+    const myTankVehicle = createTankVehicleModel(1.35);
     myTankVehicle.root.visible = false;
     scene.add(myTankVehicle.root);
 
@@ -1469,7 +1470,7 @@
     const fpMagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
     const fpWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
     const fpRpgMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.5, metalness: 0.35 });
-    const fpTankHullMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55, metalness: 0.4 });
+    const fpTankHullMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5, metalness: 0.4 });
 
     const fpUpperArm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.24, 0.058), fpSleeveMat);
     fpUpperArm.position.set(0, -0.02, 0.04);
@@ -2552,148 +2553,154 @@
       return { mesh, redraw };
     }
 
-    // مدل‌های سه‌بعدی متمایز هر سلاح/آیتم در دست سایر بازیکنان
+    // مدل‌های سلاح در دست سایر بازیکنان: بزرگ‌تر، رو به جلو و کاملاً قابل تشخیص از هم
     function buildOtherPlayerWeaponModels(mount) {
-      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.65 });
-      const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.72 });
-      const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
-      const rpgMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.5, metalness: 0.35 });
-      const magMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.7 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.8 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55 });
+      const rpgMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.45, metalness: 0.4 });
+      const magMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
 
-      // ۱. کلت (کوتاه و باریک با قبضه زاویه‌دار)
+      // ۱. کلت: کوتاه، جمع‌وجور و با دسته زرد مشخص
       const pistol = new THREE.Group();
-      const pSlide = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.068, 0.26), darkMat);
-      pSlide.position.set(0, 0.03, -0.04);
+      const pSlide = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.09, 0.34), steelMat);
+      pSlide.position.set(0, 0.04, -0.18);
       pistol.add(pSlide);
-      const pBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.08, 10), steelMat);
+      const pBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.1, 10), darkMat);
       pBarrel.rotation.x = Math.PI / 2;
-      pBarrel.position.set(0, 0.03, -0.2);
+      pBarrel.position.set(0, 0.04, -0.38);
       pistol.add(pBarrel);
-      const pGrip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.13, 0.072), magMat);
-      pGrip.position.set(0, -0.05, 0.04);
+      const pGrip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.17, 0.095), magMat);
+      pGrip.position.set(0, -0.06, -0.06);
       pGrip.rotation.x = 0.24;
       pistol.add(pGrip);
       mount.add(pistol);
 
-      // ۲. M4 (بلند با لوله، قنداق، خشاب خمیده و نشونه‌گیر)
+      // ۲. M4: بلند، مشکی و نقره‌ای با خشاب زرد عمودی و لوله بلند
       const m4 = new THREE.Group();
-      const mBody = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.086, 0.32), darkMat);
+      const mBody = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.11, 0.42), darkMat);
+      mBody.position.set(0, 0.03, -0.2);
       m4.add(mBody);
-      const mHandguard = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.072, 0.24), steelMat);
-      mHandguard.position.set(0, 0.006, -0.26);
+      const mHandguard = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.095, 0.34), steelMat);
+      mHandguard.position.set(0, 0.035, -0.54);
       m4.add(mHandguard);
-      const mBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 10), darkMat);
+      const mBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.24, 10), darkMat);
       mBarrel.rotation.x = Math.PI / 2;
-      mBarrel.position.set(0, 0.01, -0.44);
+      mBarrel.position.set(0, 0.04, -0.8);
       m4.add(mBarrel);
-      const mStock = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.1, 0.18), darkMat);
-      mStock.position.set(0, -0.015, 0.24);
+      const mStock = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.13, 0.24), darkMat);
+      mStock.position.set(0, 0.015, 0.12);
       m4.add(mStock);
-      const mSight = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.035, 0.08), steelMat);
-      mSight.position.set(0, 0.058, -0.04);
+      const mSight = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.05, 0.11), magMat);
+      mSight.position.set(0, 0.11, -0.22);
       m4.add(mSight);
-      const mMag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.15, 0.072), magMat);
-      mMag.position.set(0, -0.1, -0.05);
+      const mMag = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.2, 0.095), magMat);
+      mMag.position.set(0, -0.1, -0.26);
       mMag.rotation.x = -0.18;
       m4.add(mMag);
       mount.add(m4);
 
-      // ۳. شاتگان (لوله ضخیم دوتایی/پمپ‌اکشن با بدنه و پمپ چوبی)
+      // ۳. شاتگان: بدنه و پمپ قهوه‌ای روشن + لوله ضخیم بلند
       const shotgun = new THREE.Group();
-      const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.095, 0.32), woodMat);
+      const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.42), woodMat);
+      sBody.position.set(0, 0.03, -0.16);
       shotgun.add(sBody);
-      const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.48, 12), darkMat);
+      const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.62, 12), darkMat);
       sBarrel.rotation.x = Math.PI / 2;
-      sBarrel.position.set(0, 0.024, -0.36);
+      sBarrel.position.set(0, 0.055, -0.62);
       shotgun.add(sBarrel);
-      const sTube = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.44, 10), steelMat);
+      const sTube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.56, 10), steelMat);
       sTube.rotation.x = Math.PI / 2;
-      sTube.position.set(0, -0.006, -0.34);
+      sTube.position.set(0, 0.015, -0.58);
       shotgun.add(sTube);
-      const sPump = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.068, 0.18), woodMat);
-      sPump.position.set(0, -0.012, -0.32);
+      const sPump = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.24), woodMat);
+      sPump.position.set(0, 0.015, -0.52);
       shotgun.add(sPump);
       mount.add(shotgun);
 
-      // ۴. تیرکمون (کمان خمیده چوبی با زه و پیکان درخشان)
+      // ۴. تیرکمون: کمان بزرگ عمودی با پیکان زرد درخشان
       const bow = new THREE.Group();
-      const bRiser = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.34, 0.055), woodMat);
+      bow.position.set(0, 0.05, -0.35);
+      const bRiser = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.075), woodMat);
       bow.add(bRiser);
-      const bUpper = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.32, 0.038), woodMat);
-      bUpper.position.set(0, 0.28, -0.06);
+      const bUpper = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.42, 0.052), woodMat);
+      bUpper.position.set(0, 0.36, -0.08);
       bUpper.rotation.x = 0.38;
       bow.add(bUpper);
-      const bLower = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.32, 0.038), woodMat);
-      bLower.position.set(0, -0.28, -0.06);
+      const bLower = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.42, 0.052), woodMat);
+      bLower.position.set(0, -0.36, -0.08);
       bLower.rotation.x = -0.38;
       bow.add(bLower);
       const bArrow = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.012, 0.012, 0.54, 8),
-        new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.4 })
+        new THREE.CylinderGeometry(0.018, 0.018, 0.72, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0x854d0e, roughness: 0.35 })
       );
       bArrow.rotation.x = Math.PI / 2;
-      bArrow.position.set(0, 0, -0.2);
+      bArrow.position.set(0, 0, -0.22);
       bow.add(bArrow);
       const bTip = new THREE.Mesh(
-        new THREE.ConeGeometry(0.028, 0.08, 8),
+        new THREE.ConeGeometry(0.04, 0.11, 8),
         steelMat
       );
       bTip.rotation.x = -Math.PI / 2;
-      bTip.position.set(0, 0, -0.5);
+      bTip.position.set(0, 0, -0.62);
       bow.add(bTip);
       mount.add(bow);
 
-      // ۵. RPG (لوله راکت‌انداز سبز زیتونی با سرجنگی قرمز بزرگ)
+      // ۵. RPG: لوله راکت‌انداز سبز زیتونی بزرگ با سرجنگی قرمز روشن
       const rpg = new THREE.Group();
-      const rTube = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.72, 14), rpgMat);
+      const rTube = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.92, 14), rpgMat);
       rTube.rotation.x = Math.PI / 2;
-      rTube.position.set(0, 0.03, -0.18);
+      rTube.position.set(0, 0.08, -0.34);
       rpg.add(rTube);
-      const rFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.068, 0.1, 14), darkMat);
+      const rFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.095, 0.14, 14), darkMat);
       rFlare.rotation.x = Math.PI / 2;
-      rFlare.position.set(0, 0.03, 0.2);
+      rFlare.position.set(0, 0.08, 0.14);
       rpg.add(rFlare);
       const rHead = new THREE.Mesh(
-        new THREE.ConeGeometry(0.088, 0.24, 14),
-        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+        new THREE.ConeGeometry(0.125, 0.32, 14),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, roughness: 0.35 })
       );
       rHead.rotation.x = -Math.PI / 2;
-      rHead.position.set(0, 0.03, -0.65);
+      rHead.position.set(0, 0.08, -0.92);
       rpg.add(rHead);
       mount.add(rpg);
 
-      // ۶. توپ استاندارد (زرد با خطوط راهبندان)
+      // ۶. توپ استاندارد (زرد با خطوط)
       const stdBall = new THREE.Mesh(
-        new THREE.SphereGeometry(0.135, 16, 16),
+        new THREE.SphereGeometry(0.19, 16, 16),
         new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 })
       );
+      stdBall.position.set(0, -0.02, -0.22);
       mount.add(stdBall);
 
-      // ۷. توپ سنگین (نارنجی بزرگ‌تر و سنگین‌تر)
+      // ۷. توپ سنگین (نارنجی بزرگ‌تر)
       const heavyBall = new THREE.Mesh(
-        new THREE.SphereGeometry(0.175, 16, 16),
+        new THREE.SphereGeometry(0.24, 16, 16),
         new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
       );
+      heavyBall.position.set(0, -0.02, -0.24);
       mount.add(heavyBall);
 
       // ۸. بمب (تیره با فیتیله و سر قرمز انفجاری)
       const bombGroup = new THREE.Group();
+      bombGroup.position.set(0, -0.02, -0.22);
       const bombBody = new THREE.Mesh(
-        new THREE.SphereGeometry(0.155, 16, 16),
+        new THREE.SphereGeometry(0.21, 16, 16),
         new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
       );
       bombGroup.add(bombBody);
       const bombFuse = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.015, 0.015, 0.1, 8),
+        new THREE.CylinderGeometry(0.022, 0.022, 0.14, 8),
         new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
       );
-      bombFuse.position.set(0, 0.17, 0);
+      bombFuse.position.set(0, 0.24, 0);
       bombGroup.add(bombFuse);
       const bombSpark = new THREE.Mesh(
-        new THREE.SphereGeometry(0.038, 10, 10),
+        new THREE.SphereGeometry(0.055, 10, 10),
         new THREE.MeshBasicMaterial({ color: 0xef4444 })
       );
-      bombSpark.position.set(0, 0.23, 0);
+      bombSpark.position.set(0, 0.32, 0);
       bombGroup.add(bombSpark);
       mount.add(bombGroup);
 
@@ -2762,7 +2769,7 @@
       rightArmMesh.position.y = -0.25;
 
       const heldItemMount = new THREE.Group();
-      heldItemMount.position.set(0, -0.52, -0.14);
+      heldItemMount.position.set(0, -0.5, -0.18);
       rightArmPivot.add(heldItemMount);
 
       const weaponModels = buildOtherPlayerWeaponModels(heldItemMount);
@@ -2770,7 +2777,7 @@
       rightArmPivot.add(rightArmMesh);
       bodyRoot.add(rightArmPivot);
 
-      const otherTankModel = createTankVehicleModel();
+      const otherTankModel = createTankVehicleModel(1.45);
       otherTankModel.root.visible = false;
       group.add(otherTankModel.root);
 
@@ -2880,7 +2887,7 @@
       ud.crouchRatio = nextCrouch;
       const bodyScaleY = 1 - nextCrouch * 0.42;
       ud.bodyRoot.scale.set(1, bodyScaleY, 1);
-      ud.namePlate.mesh.position.y = (isTank ? 1.65 : 1.98 * bodyScaleY) + 0.12;
+      ud.namePlate.mesh.position.y = (isTank ? 2.15 : 1.98 * bodyScaleY) + 0.12;
       ud.namePlate.mesh.quaternion.copy(camera.quaternion);
 
       if (moveFactor > 0.04) {
@@ -2914,16 +2921,25 @@
         }
       }
 
+      const wId = target.activeWeapon;
+      const hasGunAimPose = !isTank && (wId === 'pistol' || wId === 'm4' || wId === 'shotgun' || wId === 'bow' || wId === 'rpg');
+
       const swingAngle = Math.sin(ud.walkPhase) * 0.75 * moveFactor;
       ud.leftLegPivot.rotation.x = swingAngle;
       ud.rightLegPivot.rotation.x = -swingAngle;
       ud.leftArmPivot.rotation.x = -swingAngle * 0.85 + nextCrouch * 0.25 + reloadArmX * 0.5;
-      ud.rightArmPivot.rotation.x = swingAngle * 0.85 + nextCrouch * 0.25 + armThrowRotX + reloadArmX;
-      ud.rightArmPivot.rotation.y = armThrowRotY;
-      ud.rightArmPivot.rotation.z = armThrowRotZ;
+
+      if (hasGunAimPose) {
+        ud.rightArmPivot.rotation.x = 0.85 + nextCrouch * 0.2 + armThrowRotX * 0.45 + reloadArmX;
+        ud.rightArmPivot.rotation.y = armThrowRotY * 0.4;
+        ud.rightArmPivot.rotation.z = armThrowRotZ * 0.3;
+      } else {
+        ud.rightArmPivot.rotation.x = swingAngle * 0.85 + nextCrouch * 0.25 + armThrowRotX + reloadArmX;
+        ud.rightArmPivot.rotation.y = armThrowRotY;
+        ud.rightArmPivot.rotation.z = armThrowRotZ;
+      }
       ud.headPivot.rotation.x = -nextCrouch * 0.15;
 
-      const wId = target.activeWeapon;
       const hasItem = target.hasItemInHand !== false;
       const wm = ud.weaponModels;
       if (wm) {
@@ -3400,7 +3416,7 @@
       const speed = w.chargeable ? baseSpeed + (topSpeed - baseSpeed) * clampedCharge : baseSpeed;
       const vyBoost = (w.kind === 'ball' || w.kind === 'bomb') ? (1.8 + clampedCharge * 2.2) : (w.id === 'bow' ? 0.6 : 0.35);
 
-      const muzzleOffset = isDrivingTankNow() ? 1.85 : 0.65;
+      const muzzleOffset = isDrivingTankNow() ? 2.2 : 0.65;
       const startX = me.x + dir.x * muzzleOffset;
       const startY = Math.max(0.35, Math.min(5.7, me.eyeHeight + dir.y * 0.35));
       const startZ = me.z + dir.z * muzzleOffset;
@@ -3936,7 +3952,7 @@
           me.z = resolvedAll.z;
 
           moveSpeedRatio = Math.hypot(me.vx, me.vz) / 6.2;
-          me.eyeHeight = 1.48;
+          me.eyeHeight = 1.65;
         } else {
           const crouchFactor = 1 - me.crouchRatio * 0.35;
           const speed = 6.2 * crouchFactor * sprintMultiplier;
