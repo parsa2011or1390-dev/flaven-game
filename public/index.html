@@ -574,6 +574,7 @@
     const BUNKER_HALF_SIZE = 1.6;
     const WALL_THICKNESS = 0.25;
     const PLAYER_RADIUS = 0.42;
+    const TREE_TRUNK_RADIUS = 0.48;
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
@@ -796,6 +797,7 @@
       hurtVignetteTime: 0,
       hurtVignetteDuration: 0.45
     };
+    let lastPositionSeq = 0;
 
     const keys = new Set();
     const otherMeshes = new Map();
@@ -2034,6 +2036,46 @@
       const c = Math.cos(bunker.rotY);
       const s = Math.sin(bunker.rotY);
       return { x: bunker.x + (lx * c + lz * s), z: bunker.z + (-lx * s + lz * c) };
+    }
+
+    function resolveTreeCollision(prevX, prevZ, nextX, nextZ) {
+      const collisionRadius = TREE_TRUNK_RADIUS + PLAYER_RADIUS;
+      const dx = nextX - prevX;
+      const dz = nextZ - prevZ;
+      const startDist = Math.hypot(prevX, prevZ);
+
+      if (startDist < collisionRadius) {
+        const moveDist = Math.hypot(dx, dz);
+        const nx = startDist > 0.0001 ? prevX / startDist : (moveDist > 0.0001 ? -dx / moveDist : 1);
+        const nz = startDist > 0.0001 ? prevZ / startDist : (moveDist > 0.0001 ? -dz / moveDist : 0);
+        return {
+          x: nx * (collisionRadius + 0.005),
+          z: nz * (collisionRadius + 0.005)
+        };
+      }
+
+      const segmentLengthSq = dx * dx + dz * dz;
+      if (segmentLengthSq === 0) return { x: nextX, z: nextZ };
+
+      const closestT = Math.max(0, Math.min(1, -(prevX * dx + prevZ * dz) / segmentLengthSq));
+      const closestX = prevX + dx * closestT;
+      const closestZ = prevZ + dz * closestT;
+      if (Math.hypot(closestX, closestZ) >= collisionRadius) return { x: nextX, z: nextZ };
+
+      const b = 2 * (prevX * dx + prevZ * dz);
+      const c = prevX * prevX + prevZ * prevZ - collisionRadius * collisionRadius;
+      const discriminant = b * b - 4 * segmentLengthSq * c;
+      if (discriminant < 0) return { x: nextX, z: nextZ };
+
+      const hitT = Math.max(0, Math.min(1, (-b - Math.sqrt(discriminant)) / (2 * segmentLengthSq)));
+      const hitX = prevX + dx * hitT;
+      const hitZ = prevZ + dz * hitT;
+      const hitDist = Math.hypot(hitX, hitZ) || 1;
+      const safeRadius = collisionRadius + 0.005;
+      return {
+        x: hitX / hitDist * safeRadius,
+        z: hitZ / hitDist * safeRadius
+      };
     }
 
     function resolveBunkerCollisions(prevX, prevZ, nextX, nextZ) {
@@ -3367,6 +3409,12 @@
 
     socket.on('chatMessage', (data) => appendChatLine(data));
 
+    socket.on('positionCorrection', ({ x, z, seq }) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || seq !== lastPositionSeq) return;
+      me.x = x;
+      me.z = z;
+    });
+
     socket.on('initState', (data) => {
       me.id = data.id;
       if (typeof data.lightsOn === 'boolean') applyRoomLights(data.lightsOn);
@@ -3597,7 +3645,8 @@
         const nextX = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, me.x + vx * dt));
         const nextZ = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, me.z + vz * dt));
 
-        const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, nextX, nextZ);
+        const resolvedTree = resolveTreeCollision(prevX, prevZ, nextX, nextZ);
+        const resolvedBunker = resolveBunkerCollisions(prevX, prevZ, resolvedTree.x, resolvedTree.z);
         const resolvedAll = resolveOtherPlayerCollisions(resolvedBunker.x, resolvedBunker.z);
         me.x = resolvedAll.x;
         me.z = resolvedAll.z;
@@ -3642,7 +3691,8 @@
             z: me.z,
             yaw: me.yaw,
             eyeHeight: me.eyeHeight,
-            crouchRatio: me.crouchRatio
+            crouchRatio: me.crouchRatio,
+            seq: ++lastPositionSeq
           });
         }
       } else {
