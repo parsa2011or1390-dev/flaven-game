@@ -16,6 +16,9 @@ const BUNKER_WALL_HEIGHT = 1.15;
 const BUNKER_HALF_SIZE = 1.6;
 const WALL_THICKNESS = 0.25;
 const PLAYER_RADIUS = 0.42;
+const TREE_TRUNK_HEIGHT = 3.25;
+const TREE_TRUNK_BASE_RADIUS = 0.48;
+const TREE_TRUNK_TOP_RADIUS = 0.34;
 const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 const PICKUP_MAX_DIST = 2.4;
 
@@ -333,6 +336,46 @@ function computeShotgunDamage(weapon, proj) {
   return Math.max(minDmg, Math.round(baseDmg + (minDmg - baseDmg) * t));
 }
 
+function resolveTreePlayerCollision(prevX, prevZ, nextX, nextZ) {
+  const collisionRadius = TREE_TRUNK_BASE_RADIUS + PLAYER_RADIUS;
+  const dx = nextX - prevX;
+  const dz = nextZ - prevZ;
+  const startDist = Math.hypot(prevX, prevZ);
+
+  if (startDist < collisionRadius) {
+    const moveDist = Math.hypot(dx, dz);
+    const nx = startDist > 0.0001 ? prevX / startDist : (moveDist > 0.0001 ? -dx / moveDist : 1);
+    const nz = startDist > 0.0001 ? prevZ / startDist : (moveDist > 0.0001 ? -dz / moveDist : 0);
+    return {
+      x: nx * (collisionRadius + 0.005),
+      z: nz * (collisionRadius + 0.005)
+    };
+  }
+
+  const segmentLengthSq = dx * dx + dz * dz;
+  if (segmentLengthSq === 0) return { x: nextX, z: nextZ };
+
+  const closestT = Math.max(0, Math.min(1, -(prevX * dx + prevZ * dz) / segmentLengthSq));
+  const closestX = prevX + dx * closestT;
+  const closestZ = prevZ + dz * closestT;
+  if (Math.hypot(closestX, closestZ) >= collisionRadius) return { x: nextX, z: nextZ };
+
+  const b = 2 * (prevX * dx + prevZ * dz);
+  const c = prevX * prevX + prevZ * prevZ - collisionRadius * collisionRadius;
+  const discriminant = b * b - 4 * segmentLengthSq * c;
+  if (discriminant < 0) return { x: nextX, z: nextZ };
+
+  const hitT = Math.max(0, Math.min(1, (-b - Math.sqrt(discriminant)) / (2 * segmentLengthSq)));
+  const hitX = prevX + dx * hitT;
+  const hitZ = prevZ + dz * hitT;
+  const hitDist = Math.hypot(hitX, hitZ) || 1;
+  const safeRadius = collisionRadius + 0.005;
+  return {
+    x: hitX / hitDist * safeRadius,
+    z: hitZ / hitDist * safeRadius
+  };
+}
+
 function detectWallCollision(x, y, z, radius) {
   const roomInner = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5;
   const roomLimit = roomInner - radius;
@@ -347,6 +390,26 @@ function detectWallCollision(x, y, z, radius) {
   }
   if (z <= -roomLimit) {
     return { nx: 0, ny: 0, nz: 1, pushX: 0, pushZ: -roomLimit - z };
+  }
+
+  if (y + radius > 0 && y - radius < TREE_TRUNK_HEIGHT) {
+    const lowestOverlapY = Math.max(0, y - radius);
+    const trunkRadiusAtOverlap = TREE_TRUNK_BASE_RADIUS
+      + (TREE_TRUNK_TOP_RADIUS - TREE_TRUNK_BASE_RADIUS) * (lowestOverlapY / TREE_TRUNK_HEIGHT);
+    const collisionRadius = trunkRadiusAtOverlap + radius;
+    const dist = Math.hypot(x, z);
+    if (dist < collisionRadius) {
+      const nx = dist > 0.0001 ? x / dist : 1;
+      const nz = dist > 0.0001 ? z / dist : 0;
+      const push = collisionRadius - dist + 0.005;
+      return {
+        nx,
+        ny: 0,
+        nz,
+        pushX: nx * push,
+        pushZ: nz * push
+      };
+    }
   }
 
   if (y + radius < 0 || y - radius > BUNKER_WALL_HEIGHT) return null;
@@ -658,8 +721,18 @@ io.on('connection', (socket) => {
     const eyeHeight = Number(data.eyeHeight);
     const crouchRatio = Number(data.crouchRatio);
 
-    if (Number.isFinite(x)) player.x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x));
-    if (Number.isFinite(z)) player.z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z));
+    const nextX = Number.isFinite(x) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x)) : player.x;
+    const nextZ = Number.isFinite(z) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z)) : player.z;
+    const resolved = resolveTreePlayerCollision(player.x, player.z, nextX, nextZ);
+    player.x = resolved.x;
+    player.z = resolved.z;
+    if (Math.hypot(resolved.x - nextX, resolved.z - nextZ) > 0.001) {
+      socket.emit('positionCorrection', {
+        x: resolved.x,
+        z: resolved.z,
+        seq: Number.isSafeInteger(data.seq) ? data.seq : null
+      });
+    }
     if (Number.isFinite(yaw)) player.yaw = yaw;
     if (Number.isFinite(eyeHeight)) player.eyeHeight = Math.max(0.45, Math.min(1.8, eyeHeight));
     if (Number.isFinite(crouchRatio)) player.crouchRatio = Math.max(0, Math.min(1, crouchRatio));
