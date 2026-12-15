@@ -578,7 +578,7 @@
     const BUNKER_HALF_SIZE = 1.6;
     const WALL_THICKNESS = 0.25;
     const PLAYER_RADIUS = 0.42;
-    const TANK_RADIUS = 1.15;
+    const TANK_RADIUS = 1.25;
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
@@ -657,9 +657,7 @@
       }
 
       return {
-        unlock() {
-          ensureCtx();
-        },
+        unlock() { ensureCtx(); },
         shoot(weaponId, chargeRatio = 0) {
           if (weaponId === 'pistol') {
             playTone(340, 85, 0.11, 'sawtooth', 0.2);
@@ -817,87 +815,25 @@
     function getWeaponSvgIcon(weaponId) {
       switch (weaponId) {
         case 'std_ball':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <circle cx="32" cy="21" r="13" fill="#facc15" stroke="#ca8a04" stroke-width="2.5" />
-              <line x1="19" y1="21" x2="45" y2="21" stroke="#a16207" stroke-width="2" />
-              <line x1="32" y1="8" x2="32" y2="34" stroke="#a16207" stroke-width="2" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="32" cy="21" r="13" fill="#facc15" stroke="#ca8a04" stroke-width="2.5" /><line x1="19" y1="21" x2="45" y2="21" stroke="#a16207" stroke-width="2" /><line x1="32" y1="8" x2="32" y2="34" stroke="#a16207" stroke-width="2" /></svg>`;
         case 'heavy_ball':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <circle cx="32" cy="21" r="15.5" fill="#f97316" stroke="#9a3412" stroke-width="2.5" />
-              <line x1="17" y1="21" x2="47" y2="21" stroke="#7c2d12" stroke-width="2.2" />
-              <circle cx="27" cy="16" r="3" fill="#fed7aa" opacity="0.7" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="32" cy="21" r="15.5" fill="#f97316" stroke="#9a3412" stroke-width="2.5" /><line x1="17" y1="21" x2="47" y2="21" stroke="#7c2d12" stroke-width="2.2" /><circle cx="27" cy="16" r="3" fill="#fed7aa" opacity="0.7" /></svg>`;
         case 'bomb':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <path d="M40 12 Q45 5 51 8" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" />
-              <circle cx="52" cy="8" r="3" fill="#ef4444" />
-              <circle cx="31" cy="23" r="12.5" fill="#1f2937" stroke="#94a3b8" stroke-width="2" />
-              <circle cx="27" cy="19" r="3" fill="#ef4444" opacity="0.85" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M40 12 Q45 5 51 8" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" /><circle cx="52" cy="8" r="3" fill="#ef4444" /><circle cx="31" cy="23" r="12.5" fill="#1f2937" stroke="#94a3b8" stroke-width="2" /><circle cx="27" cy="19" r="3" fill="#ef4444" opacity="0.85" /></svg>`;
         case 'pistol':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <rect x="15" y="12" width="32" height="8" rx="2" fill="#475569" stroke="#cbd5e1" stroke-width="1.5" />
-              <rect x="20" y="20" width="9" height="12" rx="1.5" transform="rotate(12 24 26)" fill="#f59e0b" stroke="#b45309" stroke-width="1.5" />
-              <path d="M29 20 L35 20 L35 26 L29 26" fill="none" stroke="#94a3b8" stroke-width="1.8" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="15" y="12" width="32" height="8" rx="2" fill="#475569" stroke="#cbd5e1" stroke-width="1.5" /><rect x="20" y="20" width="9" height="12" rx="1.5" transform="rotate(12 24 26)" fill="#f59e0b" stroke="#b45309" stroke-width="1.5" /><path d="M29 20 L35 20 L35 26 L29 26" fill="none" stroke="#94a3b8" stroke-width="1.8" /></svg>`;
         case 'm4':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <rect x="8" y="16" width="10" height="7" rx="1.5" fill="#334155" stroke="#94a3b8" stroke-width="1.5" />
-              <rect x="18" y="15" width="22" height="8" rx="1.5" fill="#1e293b" stroke="#e2e8f0" stroke-width="1.5" />
-              <rect x="40" y="17" width="16" height="4" rx="1" fill="#64748b" />
-              <rect x="28" y="23" width="6" height="10" rx="1" transform="rotate(-10 31 28)" fill="#f59e0b" />
-              <rect x="22" y="12" width="8" height="3" rx="1" fill="#94a3b8" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="8" y="16" width="10" height="7" rx="1.5" fill="#334155" stroke="#94a3b8" stroke-width="1.5" /><rect x="18" y="15" width="22" height="8" rx="1.5" fill="#1e293b" stroke="#e2e8f0" stroke-width="1.5" /><rect x="40" y="17" width="16" height="4" rx="1" fill="#64748b" /><rect x="28" y="23" width="6" height="10" rx="1" transform="rotate(-10 31 28)" fill="#f59e0b" /><rect x="22" y="12" width="8" height="3" rx="1" fill="#94a3b8" /></svg>`;
         case 'shotgun':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <path d="M8 18 L22 18 L24 25 L8 26 Z" fill="#92400e" stroke="#f59e0b" stroke-width="1.4" />
-              <rect x="22" y="16" width="34" height="4.5" rx="1" fill="#334155" stroke="#cbd5e1" stroke-width="1.3" />
-              <rect x="26" y="21" width="22" height="4" rx="1" fill="#b45309" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M8 18 L22 18 L24 25 L8 26 Z" fill="#92400e" stroke="#f59e0b" stroke-width="1.4" /><rect x="22" y="16" width="34" height="4.5" rx="1" fill="#334155" stroke="#cbd5e1" stroke-width="1.3" /><rect x="26" y="21" width="22" height="4" rx="1" fill="#b45309" /></svg>`;
         case 'bow':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <path d="M24 6 Q44 20 24 34" fill="none" stroke="#d97706" stroke-width="3.2" stroke-linecap="round" />
-              <line x1="24" y1="6" x2="24" y2="34" stroke="#e2e8f0" stroke-width="1.5" />
-              <line x1="12" y1="20" x2="48" y2="20" stroke="#fde047" stroke-width="2" />
-              <polygon points="48,17 55,20 48,23" fill="#94a3b8" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><path d="M24 6 Q44 20 24 34" fill="none" stroke="#d97706" stroke-width="3.2" stroke-linecap="round" /><line x1="24" y1="6" x2="24" y2="34" stroke="#e2e8f0" stroke-width="1.5" /><line x1="12" y1="20" x2="48" y2="20" stroke="#fde047" stroke-width="2" /><polygon points="48,17 55,20 48,23" fill="#94a3b8" /></svg>`;
         case 'rpg':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <rect x="10" y="16" width="34" height="8" rx="2" fill="#3f6212" stroke="#a3e635" stroke-width="1.5" />
-              <polygon points="44,14 58,20 44,26" fill="#dc2626" stroke="#fca5a5" stroke-width="1.3" />
-              <rect x="20" y="24" width="6" height="8" rx="1" fill="#475569" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="10" y="16" width="34" height="8" rx="2" fill="#3f6212" stroke="#a3e635" stroke-width="1.5" /><polygon points="44,14 58,20 44,26" fill="#dc2626" stroke="#fca5a5" stroke-width="1.3" /><rect x="20" y="24" width="6" height="8" rx="1" fill="#475569" /></svg>`;
         case 'tank':
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <rect x="12" y="23" width="36" height="9" rx="4" fill="#334155" stroke="#94a3b8" stroke-width="1.5" />
-              <rect x="18" y="14" width="22" height="9" rx="2.5" fill="#15803d" stroke="#86efac" stroke-width="1.5" />
-              <rect x="40" y="17" width="16" height="3.5" rx="1" fill="#cbd5e1" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="12" y="23" width="36" height="9" rx="4" fill="#334155" stroke="#94a3b8" stroke-width="1.5" /><rect x="18" y="14" width="22" height="9" rx="2.5" fill="#15803d" stroke="#86efac" stroke-width="1.5" /><rect x="40" y="17" width="16" height="3.5" rx="1" fill="#cbd5e1" /></svg>`;
         default:
-          return `
-            <svg viewBox="0 0 64 40" aria-hidden="true">
-              <circle cx="32" cy="20" r="11" fill="#3b82f6" />
-            </svg>
-          `;
+          return `<svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="32" cy="20" r="11" fill="#3b82f6" /></svg>`;
       }
     }
 
@@ -932,12 +868,7 @@
       });
     }
 
-    function expireTankIfNeeded(reasonText = 'مدت ۶۰ ثانیه‌ای تانک به پایان رسید!') {
-      if (!econ.tankActive) return false;
-      const expiredByTime = econ.tankExpiresAt > 0 && Date.now() >= econ.tankExpiresAt;
-      const depletedByHp = econ.tankArmor <= 0;
-      if (!expiredByTime && !depletedByHp) return false;
-
+    function clearLocalTankState() {
       econ.tankActive = false;
       econ.tankArmor = 0;
       econ.tankExpiresAt = 0;
@@ -946,6 +877,15 @@
       if (econ.activeWeapon === 'tank') {
         econ.activeWeapon = null;
       }
+    }
+
+    function expireTankIfNeeded(reasonText = 'مدت ۶۰ ثانیه‌ای تانک به پایان رسید!') {
+      if (!econ.tankActive) return false;
+      const expiredByTime = econ.tankExpiresAt > 0 && Date.now() >= econ.tankExpiresAt;
+      const depletedByHp = econ.tankArmor <= 0;
+      if (!expiredByTime && !depletedByHp) return false;
+
+      clearLocalTankState();
       updateEconomyHud();
       emitPlayerSyncNow();
       msgEl.textContent = reasonText;
@@ -1026,9 +966,7 @@
           <span class="hotbar-count">${countText}</span>
         `;
 
-        btn.addEventListener('mousedown', (ev) => {
-          ev.stopPropagation();
-        });
+        btn.addEventListener('mousedown', (ev) => ev.stopPropagation());
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           selectWeaponById(w.id);
@@ -1066,62 +1004,13 @@
         } else {
           const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
           const isReloading = econ.reloadingUntil > Date.now();
-          ammoEl.textContent = isReloading
-            ? 'در حال ریلود...'
-            : `${st.mag} / ${st.reserve}`;
+          ammoEl.textContent = isReloading ? 'در حال ریلود...' : `${st.mag} / ${st.reserve}`;
         }
       }
 
       renderHotbar();
-
       if (shopModal.classList.contains('open')) {
         renderShopItems();
-      }
-    }
-
-    function handleLocalBuyFallback(type, weaponId) {
-      const w = getWeaponById(weaponId);
-      if (!w) return;
-      if (type === 'weapon') {
-        if (econ.coins < w.price) return;
-        econ.coins -= w.price;
-        if (w.kind === 'ball' || w.kind === 'bomb') {
-          econ.ballCounts[w.id] = (econ.ballCounts[w.id] || 0) + 1;
-          econ.activeWeapon = w.id;
-        } else if (w.kind === 'tank') {
-          econ.tankActive = true;
-          econ.tankArmor = w.armor || TANK_MAX_HP;
-          econ.tankExpiresAt = Date.now() + (w.durationMs || TANK_DURATION_MS);
-          econ.ammoState[w.id] = { mag: w.packSize || 12, reserve: 0 };
-          econ.activeWeapon = w.id;
-          me.hullYaw = me.yaw;
-        } else {
-          econ.ownedWeapons[w.id] = true;
-          econ.ammoState[w.id] = { mag: w.packSize || 10, reserve: (w.packSize || 10) * 2 };
-          econ.activeWeapon = w.id;
-        }
-        updateEconomyHud();
-        socket.emit('selectWeapon', econ.activeWeapon);
-        emitPlayerSyncNow();
-        msgEl.textContent = `${w.name} خریداری شد!`;
-      } else if (type === 'ammo') {
-        if (econ.coins < w.packPrice) return;
-        econ.coins -= w.packPrice;
-        if (w.kind === 'tank') {
-          if (!econ.tankActive || econ.tankArmor <= 0 || getRemainingTankSec() <= 0) {
-            econ.coins += w.packPrice;
-            msgEl.textContent = 'تانک فعال نیست یا قابلیت ترمیم ندارد!';
-            return;
-          }
-          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
-          econ.ammoState[w.id] = { mag: st.mag + (w.packSize || 12), reserve: st.reserve };
-          econ.activeWeapon = w.id;
-        } else {
-          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
-          econ.ammoState[w.id] = { mag: st.mag, reserve: st.reserve + (w.packSize || 6) };
-        }
-        updateEconomyHud();
-        msgEl.textContent = `مهمات ${w.name} شارژ شد!`;
       }
     }
 
@@ -1160,9 +1049,9 @@
         } else if (w.id === 'pistol') {
           hitNote = 'نیمه‌خودکار/خودکار متعادل برای میانه بازی';
         } else if (w.id === 'rpg') {
-          hitNote = `دمیج مستقیم ${w.damage} و انفجار ${w.splashDamage || 32} (آسیب به خود در فاصله خیلی نزدیک) • بسته ${w.packSize}تایی = ${w.packPrice} سکه`;
+          hitNote = `دمیج مستقیم ${w.damage} و انفجار ${w.splashDamage || 32} • بسته ${w.packSize}تایی = ${w.packPrice} سکه`;
         } else if (isTank) {
-          hitNote = `رانندگی کامل با تانک • HP تانک ${w.armor || TANK_MAX_HP} • مدت ۶۰ ثانیه • سرعت ۷۰٪ • دمیج ${w.damage} • بدون ترمیم`;
+          hitNote = `رانندگی کامل با تانک • HP تانک ${w.armor || TANK_MAX_HP} • مدت ۶۰ ثانیه • سرعت ۷۰٪ • دمیج ${w.damage}`;
         }
 
         info.innerHTML = `
@@ -1181,10 +1070,7 @@
           buyOneBtn.className = 'btn-buy';
           buyOneBtn.textContent = `خرید ۱ دونه (${w.price})`;
           buyOneBtn.disabled = econ.coins < w.price;
-          buyOneBtn.addEventListener('click', () => {
-            socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
-            handleLocalBuyFallback('weapon', w.id);
-          });
+          buyOneBtn.addEventListener('click', () => socket.emit('buyItem', { type: 'weapon', weaponId: w.id }));
           actions.appendChild(buyOneBtn);
 
           if (ballCnt > 0 && !equipped) {
@@ -1192,9 +1078,7 @@
             eqBtn.type = 'button';
             eqBtn.className = 'btn-equip';
             eqBtn.textContent = 'انتخاب';
-            eqBtn.addEventListener('click', () => {
-              selectWeaponById(w.id);
-            });
+            eqBtn.addEventListener('click', () => selectWeaponById(w.id));
             actions.appendChild(eqBtn);
           } else if (equipped && ballCnt > 0) {
             const badge = document.createElement('span');
@@ -1209,10 +1093,7 @@
           buyTankBtn.className = 'btn-buy';
           buyTankBtn.textContent = owned ? 'سوار تانک هستی' : `خرید و سوار شدن (${w.price})`;
           buyTankBtn.disabled = owned || econ.coins < w.price;
-          buyTankBtn.addEventListener('click', () => {
-            socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
-            handleLocalBuyFallback('weapon', w.id);
-          });
+          buyTankBtn.addEventListener('click', () => socket.emit('buyItem', { type: 'weapon', weaponId: w.id }));
           actions.appendChild(buyTankBtn);
 
           if (owned && !equipped) {
@@ -1220,9 +1101,7 @@
             eqBtn.type = 'button';
             eqBtn.className = 'btn-equip';
             eqBtn.textContent = 'سوار شدن';
-            eqBtn.addEventListener('click', () => {
-              selectWeaponById(w.id);
-            });
+            eqBtn.addEventListener('click', () => selectWeaponById(w.id));
             actions.appendChild(eqBtn);
           }
 
@@ -1231,10 +1110,7 @@
           shellBtn.className = 'btn-ammo';
           shellBtn.textContent = `+${w.packSize} گلوله (${w.packPrice})`;
           shellBtn.disabled = !owned || econ.coins < w.packPrice;
-          shellBtn.addEventListener('click', () => {
-            socket.emit('buyItem', { type: 'ammo', weaponId: w.id });
-            handleLocalBuyFallback('ammo', w.id);
-          });
+          shellBtn.addEventListener('click', () => socket.emit('buyItem', { type: 'ammo', weaponId: w.id }));
           actions.appendChild(shellBtn);
         } else {
           if (!owned) {
@@ -1243,19 +1119,14 @@
             buyBtn.className = 'btn-buy';
             buyBtn.textContent = `خرید (${w.price})`;
             buyBtn.disabled = econ.coins < w.price;
-            buyBtn.addEventListener('click', () => {
-              socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
-              handleLocalBuyFallback('weapon', w.id);
-            });
+            buyBtn.addEventListener('click', () => socket.emit('buyItem', { type: 'weapon', weaponId: w.id }));
             actions.appendChild(buyBtn);
           } else if (!equipped) {
             const eqBtn = document.createElement('button');
             eqBtn.type = 'button';
             eqBtn.className = 'btn-equip';
             eqBtn.textContent = 'انتخاب';
-            eqBtn.addEventListener('click', () => {
-              selectWeaponById(w.id);
-            });
+            eqBtn.addEventListener('click', () => selectWeaponById(w.id));
             actions.appendChild(eqBtn);
           } else {
             const badge = document.createElement('span');
@@ -1270,10 +1141,7 @@
           ammoBtn.className = 'btn-ammo';
           ammoBtn.textContent = `+${w.packSize} تیر (${w.packPrice})`;
           ammoBtn.disabled = !owned || econ.coins < w.packPrice;
-          ammoBtn.addEventListener('click', () => {
-            socket.emit('buyItem', { type: 'ammo', weaponId: w.id });
-            handleLocalBuyFallback('ammo', w.id);
-          });
+          ammoBtn.addEventListener('click', () => socket.emit('buyItem', { type: 'ammo', weaponId: w.id }));
           actions.appendChild(ammoBtn);
         }
 
@@ -1335,8 +1203,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    // مدل تانک بزرگ و واضح برای خود بازیکن و سایر بازیکنان
-    function createTankVehicleModel(scaleFactor = 1.35) {
+    function createTankVehicleModel(scaleFactor = 1.45) {
       const root = new THREE.Group();
       root.scale.setScalar(scaleFactor);
 
@@ -2424,9 +2291,7 @@
           if (me.hp <= 0) {
             me.alive = false;
             econ.coins = 0;
-            econ.tankActive = false;
-            econ.tankArmor = 0;
-            econ.tankExpiresAt = 0;
+            clearLocalTankState();
             updateEconomyHud();
             msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
           }
@@ -2553,7 +2418,6 @@
       return { mesh, redraw };
     }
 
-    // مدل‌های سلاح در دست سایر بازیکنان: بزرگ‌تر، رو به جلو و کاملاً قابل تشخیص از هم
     function buildOtherPlayerWeaponModels(mount) {
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.7 });
       const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.8 });
@@ -2561,7 +2425,6 @@
       const rpgMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.45, metalness: 0.4 });
       const magMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
 
-      // ۱. کلت: کوتاه، جمع‌وجور و با دسته زرد مشخص
       const pistol = new THREE.Group();
       const pSlide = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.09, 0.34), steelMat);
       pSlide.position.set(0, 0.04, -0.18);
@@ -2576,7 +2439,6 @@
       pistol.add(pGrip);
       mount.add(pistol);
 
-      // ۲. M4: بلند، مشکی و نقره‌ای با خشاب زرد عمودی و لوله بلند
       const m4 = new THREE.Group();
       const mBody = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.11, 0.42), darkMat);
       mBody.position.set(0, 0.03, -0.2);
@@ -2600,7 +2462,6 @@
       m4.add(mMag);
       mount.add(m4);
 
-      // ۳. شاتگان: بدنه و پمپ قهوه‌ای روشن + لوله ضخیم بلند
       const shotgun = new THREE.Group();
       const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.42), woodMat);
       sBody.position.set(0, 0.03, -0.16);
@@ -2618,7 +2479,6 @@
       shotgun.add(sPump);
       mount.add(shotgun);
 
-      // ۴. تیرکمون: کمان بزرگ عمودی با پیکان زرد درخشان
       const bow = new THREE.Group();
       bow.position.set(0, 0.05, -0.35);
       const bRiser = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.075), woodMat);
@@ -2647,7 +2507,6 @@
       bow.add(bTip);
       mount.add(bow);
 
-      // ۵. RPG: لوله راکت‌انداز سبز زیتونی بزرگ با سرجنگی قرمز روشن
       const rpg = new THREE.Group();
       const rTube = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.92, 14), rpgMat);
       rTube.rotation.x = Math.PI / 2;
@@ -2666,7 +2525,6 @@
       rpg.add(rHead);
       mount.add(rpg);
 
-      // ۶. توپ استاندارد (زرد با خطوط)
       const stdBall = new THREE.Mesh(
         new THREE.SphereGeometry(0.19, 16, 16),
         new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 })
@@ -2674,7 +2532,6 @@
       stdBall.position.set(0, -0.02, -0.22);
       mount.add(stdBall);
 
-      // ۷. توپ سنگین (نارنجی بزرگ‌تر)
       const heavyBall = new THREE.Mesh(
         new THREE.SphereGeometry(0.24, 16, 16),
         new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
@@ -2682,7 +2539,6 @@
       heavyBall.position.set(0, -0.02, -0.24);
       mount.add(heavyBall);
 
-      // ۸. بمب (تیره با فیتیله و سر قرمز انفجاری)
       const bombGroup = new THREE.Group();
       bombGroup.position.set(0, -0.02, -0.22);
       const bombBody = new THREE.Mesh(
@@ -2887,7 +2743,7 @@
       ud.crouchRatio = nextCrouch;
       const bodyScaleY = 1 - nextCrouch * 0.42;
       ud.bodyRoot.scale.set(1, bodyScaleY, 1);
-      ud.namePlate.mesh.position.y = (isTank ? 2.15 : 1.98 * bodyScaleY) + 0.12;
+      ud.namePlate.mesh.position.y = (isTank ? 2.25 : 1.98 * bodyScaleY) + 0.12;
       ud.namePlate.mesh.quaternion.copy(camera.quaternion);
 
       if (moveFactor > 0.04) {
@@ -2975,10 +2831,7 @@
                         : (isBullet
                             ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 })
                             : new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 }))))));
-      const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(radius, 16, 16),
-        mat
-      );
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 16), mat);
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.position.y = 0.02;
       scene.add(sphere);
@@ -3599,15 +3452,28 @@
       if (!data) return;
       const prevTankActive = econ.tankActive;
       econ.coins = me.alive ? (data.coins ?? econ.coins) : 0;
-      econ.activeWeapon = data.activeWeapon ?? econ.activeWeapon;
+      econ.activeWeapon = data.activeWeapon ?? null;
       econ.ownedWeapons = data.ownedWeapons || econ.ownedWeapons;
       econ.ammoState = data.ammoState || econ.ammoState;
       econ.ballCounts = data.ballCounts || econ.ballCounts;
       if (typeof data.tankActive === 'boolean') econ.tankActive = data.tankActive;
       if (typeof data.tankArmor === 'number') econ.tankArmor = data.tankArmor;
-      if (typeof data.tankExpiresAt === 'number') econ.tankExpiresAt = data.tankExpiresAt;
+      if (typeof data.tankExpiresAt === 'number') {
+        econ.tankExpiresAt = data.tankExpiresAt > 0
+          ? data.tankExpiresAt
+          : (typeof data.tankRemainingMs === 'number' && data.tankRemainingMs > 0
+              ? Date.now() + data.tankRemainingMs
+              : 0);
+      } else if (typeof data.tankRemainingMs === 'number') {
+        econ.tankExpiresAt = data.tankRemainingMs > 0 ? Date.now() + data.tankRemainingMs : 0;
+      }
+
       if (!prevTankActive && econ.tankActive) {
         me.hullYaw = me.yaw;
+      }
+      if (!econ.tankActive) {
+        econ.tankArmor = 0;
+        econ.tankExpiresAt = 0;
       }
       econ.reloadingUntil = data.reloadingUntil || 0;
       updateEconomyHud();
@@ -3643,9 +3509,7 @@
       }
       if (victimId === me.id) {
         econ.coins = 0;
-        econ.tankActive = false;
-        econ.tankArmor = 0;
-        econ.tankExpiresAt = 0;
+        clearLocalTankState();
         updateEconomyHud();
       }
       appendChatLine({
@@ -3695,6 +3559,9 @@
         econ.ownedWeapons = data.economy.ownedWeapons || {};
         econ.ammoState = data.economy.ammoState || {};
         econ.ballCounts = data.economy.ballCounts || { std_ball: 0, heavy_ball: 0, bomb: 0 };
+        econ.tankActive = Boolean(data.economy.tankActive);
+        econ.tankArmor = Number(data.economy.tankArmor) || 0;
+        econ.tankExpiresAt = data.economy.tankRemainingMs > 0 ? Date.now() + data.economy.tankRemainingMs : 0;
         econ.reloadingUntil = data.economy.reloadingUntil || 0;
         updateEconomyHud();
       }
@@ -3766,9 +3633,7 @@
           me.alive = false;
           triggerHold.active = false;
           econ.coins = 0;
-          econ.tankActive = false;
-          econ.tankArmor = 0;
-          econ.tankExpiresAt = 0;
+          clearLocalTankState();
           updateEconomyHud();
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
@@ -3813,9 +3678,7 @@
         vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
         econ.coins = 0;
-        econ.tankActive = false;
-        econ.tankArmor = 0;
-        econ.tankExpiresAt = 0;
+        clearLocalTankState();
         syncCrouchHud();
         updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
@@ -3848,7 +3711,7 @@
           otherMeshes.set(p.id, mesh);
         }
         const prevTarget = otherTargets.get(p.id);
-        const isTankFromServer = Boolean(p.tankActive || p.activeWeapon === 'tank');
+        const isTankFromServer = Boolean(p.tankActive);
         otherTargets.set(p.id, {
           name: p.name,
           hp: p.hp ?? 100,
