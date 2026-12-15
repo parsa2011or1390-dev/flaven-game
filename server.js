@@ -17,6 +17,9 @@ const BUNKER_HALF_SIZE = 1.6;
 const BUNKER_WALL_HEIGHT = 1.15;
 const WALL_THICKNESS = 0.25;
 const PLAYER_RADIUS = 0.42;
+const TANK_MAX_HP = 400;
+const TANK_DURATION_MS = 60000;
+const TANK_SPEED_FACTOR = 0.70;
 const SHOP_ZONE = { x: -13.5, z: -13.5, radius: 3.6 };
 
 const WEAPONS = {
@@ -27,7 +30,8 @@ const WEAPONS = {
   m4: { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 75, packSize: 30, packPrice: 12, damage: 12, knockback: 0.25, gravity: 3.0, radius: 0.11, restitution: 0.2 },
   shotgun: { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 100, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, knockback: 0.9, gravity: 5.5, radius: 0.12, restitution: 0.2 },
   bow: { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 55, packSize: 12, packPrice: 9, damage: 22, knockback: 0.5, gravity: 6.5, radius: 0.11, restitution: 0.15 },
-  rpg: { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 90, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, knockback: 1.25, gravity: 4.8, radius: 0.24, restitution: 0.1 }
+  rpg: { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 90, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, knockback: 1.25, gravity: 4.8, radius: 0.24, restitution: 0.1 },
+  tank: { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 250, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, knockback: 1.15, gravity: 5.2, radius: 0.24, restitution: 0.1 }
 };
 
 function createInitialBunkers() {
@@ -70,28 +74,61 @@ function createEconomyState(coins = 10) {
     ownedWeapons: {},
     ammoState: {},
     ballCounts: { std_ball: 0, heavy_ball: 0, bomb: 0 },
+    tankActive: false,
+    tankArmor: 0,
+    tankExpiresAt: 0,
     reloadingUntil: 0
   };
 }
 
-function isWeaponAvailable(econ, weaponId) {
+function getTankRemainingMs(econ, now = Date.now()) {
+  if (!econ || !econ.tankActive || econ.tankArmor <= 0 || !econ.tankExpiresAt) return 0;
+  return Math.max(0, econ.tankExpiresAt - now);
+}
+
+function syncTankState(p, now = Date.now()) {
+  if (!p || !p.economy) return false;
+  const econ = p.economy;
+  if (!econ.tankActive) return false;
+  const rem = getTankRemainingMs(econ, now);
+  if (!p.alive || econ.tankArmor <= 0 || rem <= 0) {
+    econ.tankActive = false;
+    econ.tankArmor = 0;
+    econ.tankExpiresAt = 0;
+    if (econ.activeWeapon === 'tank') {
+      econ.activeWeapon = null;
+    }
+    p.activeWeapon = econ.activeWeapon;
+    p.tankActive = false;
+    return true;
+  }
+  p.tankActive = true;
+  p.activeWeapon = econ.activeWeapon;
+  return false;
+}
+
+function isWeaponAvailable(econ, weaponId, now = Date.now()) {
   const w = WEAPONS[weaponId];
   if (!w) return false;
   if (w.kind === 'ball' || w.kind === 'bomb') {
     return (econ.ballCounts[w.id] || 0) > 0;
   }
+  if (w.kind === 'tank') {
+    return Boolean(econ.tankActive && econ.tankArmor > 0 && getTankRemainingMs(econ, now) > 0);
+  }
   return Boolean(econ.ownedWeapons[w.id]);
 }
 
-function pickNextAvailableWeapon(econ) {
+function pickNextAvailableWeapon(econ, now = Date.now()) {
   const ordered = Object.values(WEAPONS).sort((a, b) => a.slot - b.slot);
   for (const w of ordered) {
-    if (isWeaponAvailable(econ, w.id)) return w.id;
+    if (isWeaponAvailable(econ, w.id, now)) return w.id;
   }
   return null;
 }
 
-function serializeEconomy(p) {
+function serializeEconomy(p, now = Date.now()) {
+  syncTankState(p, now);
   const econ = p.economy;
   return {
     coins: econ.coins,
@@ -99,6 +136,10 @@ function serializeEconomy(p) {
     ownedWeapons: econ.ownedWeapons,
     ammoState: econ.ammoState,
     ballCounts: econ.ballCounts,
+    tankActive: Boolean(econ.tankActive && econ.tankArmor > 0 && getTankRemainingMs(econ, now) > 0),
+    tankArmor: econ.tankArmor,
+    tankExpiresAt: econ.tankExpiresAt,
+    tankRemainingMs: getTankRemainingMs(econ, now),
     reloadingUntil: econ.reloadingUntil
   };
 }
@@ -214,6 +255,32 @@ function applyDamageToPlayer(target, rawDmg, attacker, srcX, srcZ, kbForce = 0.6
   const len = Math.hypot(dx, dz) || 1;
   const kb = { x: (dx / len) * kbForce, z: (dz / len) * kbForce };
 
+  syncTankState(target);
+  if (target.economy.tankActive && target.economy.tankArmor > 0) {
+    target.economy.tankArmor = Math.max(0, target.economy.tankArmor - dmg);
+    target.hurtFlash = true;
+    if (target.economy.tankArmor <= 0) {
+      target.economy.tankActive = false;
+      target.economy.tankArmor = 0;
+      target.economy.tankExpiresAt = 0;
+      if (target.economy.activeWeapon === 'tank') {
+        target.economy.activeWeapon = pickNextAvailableWeapon(target.economy);
+      }
+      target.activeWeapon = target.economy.activeWeapon;
+      target.tankActive = false;
+      io.to(target.id).emit('shopResult', { ok: true, message: 'HP تانک تمام شد و از حالت تانک خارج شدی!' });
+    }
+    emitEconomyToPlayer(target);
+    io.emit('playerHit', {
+      targetId: target.id,
+      hp: target.hp,
+      damage: dmg,
+      tankArmor: target.economy.tankArmor,
+      knockback: kb
+    });
+    return;
+  }
+
   target.hp = Math.max(0, target.hp - dmg);
   target.hurtFlash = true;
 
@@ -227,6 +294,14 @@ function applyDamageToPlayer(target, rawDmg, attacker, srcX, srcZ, kbForce = 0.6
   if (target.hp <= 0) {
     target.alive = false;
     target.economy.coins = 0;
+    target.economy.tankActive = false;
+    target.economy.tankArmor = 0;
+    target.economy.tankExpiresAt = 0;
+    if (target.economy.activeWeapon === 'tank') {
+      target.economy.activeWeapon = null;
+    }
+    target.activeWeapon = target.economy.activeWeapon;
+    target.tankActive = false;
     emitEconomyToPlayer(target);
 
     let killerName = 'محیط';
@@ -258,6 +333,7 @@ function applyDamageToPlayer(target, rawDmg, attacker, srcX, srcZ, kbForce = 0.6
       current.hurtFlash = false;
       current.economy = createEconomyState(0);
       current.activeWeapon = null;
+      current.tankActive = false;
       emitEconomyToPlayer(current);
       io.emit('playerRespawn', {
         id: current.id,
@@ -280,6 +356,7 @@ io.on('connection', (socket) => {
     x: sp.x,
     z: sp.z,
     yaw: 0,
+    hullYaw: 0,
     eyeHeight: 1.55,
     crouchRatio: 0,
     hp: 100,
@@ -288,6 +365,7 @@ io.on('connection', (socket) => {
     hurtFlash: false,
     reloading: false,
     activeWeapon: null,
+    tankActive: false,
     economy: createEconomyState(10)
   };
   players.set(socket.id, player);
@@ -328,15 +406,20 @@ io.on('connection', (socket) => {
 
   socket.on('selectWeapon', (weaponId) => {
     if (!player.alive) return;
-    if (isWeaponAvailable(player.economy, weaponId)) {
+    const now = Date.now();
+    syncTankState(player, now);
+    if (isWeaponAvailable(player.economy, weaponId, now)) {
       player.economy.activeWeapon = weaponId;
       player.activeWeapon = weaponId;
+      player.tankActive = Boolean(player.economy.tankActive && player.economy.tankArmor > 0 && getTankRemainingMs(player.economy, now) > 0);
       emitEconomyToPlayer(player);
     }
   });
 
   socket.on('buyItem', (payload) => {
     if (!player.alive) return;
+    const now = Date.now();
+    syncTankState(player, now);
     const econ = player.economy;
 
     if (Math.hypot(player.x - SHOP_ZONE.x, player.z - SHOP_ZONE.z) > SHOP_ZONE.radius + 1.0) {
@@ -367,6 +450,29 @@ io.on('connection', (socket) => {
         return;
       }
 
+      if (w.kind === 'tank') {
+        if (econ.tankActive && econ.tankArmor > 0 && getTankRemainingMs(econ, now) > 0) {
+          socket.emit('shopResult', { ok: false, message: 'هم‌اکنون سوار تانک هستی!' });
+          return;
+        }
+        if (econ.coins < w.price) {
+          socket.emit('shopResult', { ok: false, message: 'سکه کافی نداری!' });
+          return;
+        }
+        econ.coins -= w.price;
+        econ.tankActive = true;
+        econ.tankArmor = w.armor || TANK_MAX_HP;
+        econ.tankExpiresAt = now + (w.durationMs || TANK_DURATION_MS);
+        econ.ammoState[w.id] = { mag: w.packSize || 12, reserve: 0 };
+        econ.activeWeapon = w.id;
+        player.activeWeapon = w.id;
+        player.tankActive = true;
+        player.hullYaw = player.yaw;
+        emitEconomyToPlayer(player);
+        socket.emit('shopResult', { ok: true, message: 'تانک خریداری شد و سوار تانک شدی (۶۰ ثانیه)!' });
+        return;
+      }
+
       if (econ.ownedWeapons[w.id]) {
         econ.activeWeapon = w.id;
         player.activeWeapon = w.id;
@@ -392,6 +498,28 @@ io.on('connection', (socket) => {
     }
 
     if (type === 'ammo') {
+      if (w.kind === 'tank') {
+        if (!econ.tankActive || econ.tankArmor <= 0 || getTankRemainingMs(econ, now) <= 0) {
+          socket.emit('shopResult', { ok: false, message: 'ابتدا تانک بخر یا تانک فعال نیست!' });
+          return;
+        }
+        if (econ.coins < w.packPrice) {
+          socket.emit('shopResult', { ok: false, message: 'سکه کافی نداری!' });
+          return;
+        }
+        econ.coins -= w.packPrice;
+        const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+        econ.ammoState[w.id] = {
+          mag: st.mag + (w.packSize || 12),
+          reserve: st.reserve
+        };
+        econ.activeWeapon = w.id;
+        player.activeWeapon = w.id;
+        emitEconomyToPlayer(player);
+        socket.emit('shopResult', { ok: true, message: `+${w.packSize} گلوله تانک اضافه شد!` });
+        return;
+      }
+
       if (w.kind !== 'gun' || !econ.ownedWeapons[w.id]) {
         socket.emit('shopResult', { ok: false, message: 'ابتدا خود سلاح را بخر!' });
         return;
@@ -462,23 +590,32 @@ io.on('connection', (socket) => {
 
   socket.on('updateState', (data) => {
     if (!data || !player.alive) return;
+    const now = Date.now();
+    syncTankState(player, now);
 
     const limit = ARENA_LIMIT - PLAYER_RADIUS;
     player.x = Math.max(-limit, Math.min(limit, Number(data.x) || 0));
     player.z = Math.max(-limit, Math.min(limit, Number(data.z) || 0));
     player.yaw = Number(data.yaw) || 0;
+    player.hullYaw = typeof data.hullYaw === 'number' ? data.hullYaw : player.yaw;
     player.crouchRatio = Math.max(0, Math.min(1, Number(data.crouchRatio) || 0));
     player.eyeHeight = Math.max(0.4, Math.min(2.2, Number(data.eyeHeight) || 1.55));
 
-    if (typeof data.activeWeapon === 'string' && isWeaponAvailable(player.economy, data.activeWeapon)) {
+    if (typeof data.activeWeapon === 'string' && isWeaponAvailable(player.economy, data.activeWeapon, now)) {
       player.economy.activeWeapon = data.activeWeapon;
       player.activeWeapon = data.activeWeapon;
     }
+    player.tankActive = Boolean(
+      player.economy.tankActive &&
+      player.economy.tankArmor > 0 &&
+      getTankRemainingMs(player.economy, now) > 0
+    );
   });
 
   socket.on('throwBall', (data) => {
     if (!player.alive || !data) return;
     const now = Date.now();
+    syncTankState(player, now);
     const econ = player.economy;
     const w = WEAPONS[econ.activeWeapon];
     if (!w) return;
@@ -490,9 +627,16 @@ io.on('connection', (socket) => {
       if ((econ.ballCounts[w.id] || 0) <= 0) return;
       econ.ballCounts[w.id] -= 1;
       if (econ.ballCounts[w.id] <= 0 && econ.activeWeapon === w.id) {
-        econ.activeWeapon = pickNextAvailableWeapon(econ);
+        econ.activeWeapon = pickNextAvailableWeapon(econ, now);
         player.activeWeapon = econ.activeWeapon;
       }
+      emitEconomyToPlayer(player);
+    } else if (w.kind === 'tank') {
+      if (!econ.tankActive || econ.tankArmor <= 0 || getTankRemainingMs(econ, now) <= 0) return;
+      const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+      if (st.mag <= 0) return;
+      st.mag -= 1;
+      econ.ammoState[w.id] = st;
       emitEconomyToPlayer(player);
     } else if (w.kind === 'gun') {
       if (econ.reloadingUntil > now) return;
@@ -587,6 +731,12 @@ setInterval(() => {
   const now = Date.now();
   const dt = 0.033;
 
+  for (const p of players.values()) {
+    if (syncTankState(p, now)) {
+      emitEconomyToPlayer(p);
+    }
+  }
+
   for (const [id, b] of balls.entries()) {
     if (now - b.createdAt > 9000) {
       balls.delete(id);
@@ -637,7 +787,7 @@ setInterval(() => {
       continue;
     }
 
-    if (b.weaponId === 'rpg' && hitFloor) {
+    if ((b.weaponId === 'rpg' || b.weaponId === 'tank') && hitFloor) {
       triggerBombOrSplash(
         b,
         b.x,
@@ -647,7 +797,7 @@ setInterval(() => {
         b.splashDamage || 24,
         null,
         0,
-        true,
+        b.weaponId === 'rpg',
         b.selfDamageFactor || 0.35
       );
       balls.delete(id);
@@ -666,8 +816,8 @@ setInterval(() => {
       if (pid === b.ownerId || !target.alive) continue;
       if (b.hitPlayers.has(pid)) continue;
 
-      const bodyHeight = 1.75 - (target.crouchRatio || 0) * 0.65;
-      const hitRadius = 0.62 + b.radius;
+      const bodyHeight = target.tankActive ? 1.85 : (1.75 - (target.crouchRatio || 0) * 0.65);
+      const hitRadius = (target.tankActive ? 1.25 : 0.62) + b.radius;
       const dx = b.x - target.x;
       const dz = b.z - target.z;
       const horizDist = Math.hypot(dx, dz);
@@ -685,7 +835,7 @@ setInterval(() => {
           }
         }
 
-        if (b.kind === 'bomb' || b.weaponId === 'rpg') {
+        if (b.kind === 'bomb' || b.weaponId === 'rpg' || b.weaponId === 'tank') {
           triggerBombOrSplash(
             b,
             b.x,
@@ -724,20 +874,25 @@ setInterval(() => {
     }
   }
 
-  const syncedPlayers = Array.from(players.values()).map((p) => ({
-    id: p.id,
-    name: p.name,
-    color: p.color,
-    x: p.x,
-    z: p.z,
-    yaw: p.yaw,
-    crouchRatio: p.crouchRatio,
-    hp: p.hp,
-    activeWeapon: p.economy.activeWeapon,
-    hasItemInHand: true,
-    reloading: p.reloading,
-    hurtFlash: p.hurtFlash
-  }));
+  const syncedPlayers = Array.from(players.values()).map((p) => {
+    const tankNow = Boolean(p.economy.tankActive && p.economy.tankArmor > 0 && getTankRemainingMs(p.economy, now) > 0);
+    return {
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      x: p.x,
+      z: p.z,
+      yaw: p.yaw,
+      hullYaw: p.hullYaw,
+      crouchRatio: p.crouchRatio,
+      hp: p.hp,
+      activeWeapon: p.economy.activeWeapon,
+      tankActive: tankNow,
+      hasItemInHand: true,
+      reloading: p.reloading,
+      hurtFlash: p.hurtFlash
+    };
+  });
 
   for (const p of players.values()) {
     p.threw = false;
