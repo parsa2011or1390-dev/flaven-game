@@ -462,6 +462,7 @@ io.on('connection', (socket) => {
 
   socket.on('updateState', (data) => {
     if (!data || !player.alive) return;
+
     const limit = ARENA_LIMIT - PLAYER_RADIUS;
     player.x = Math.max(-limit, Math.min(limit, Number(data.x) || 0));
     player.z = Math.max(-limit, Math.min(limit, Number(data.z) || 0));
