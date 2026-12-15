@@ -802,6 +802,7 @@
     const otherTargets = new Map();
     const ballMeshes = new Map();
     const groundBallMeshes = new Map();
+    const appleMeshes = new Map();
     const pendingLocalBalls = [];
     const explosionEffects = [];
 
@@ -1689,6 +1690,64 @@
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
+
+    function buildAppleTree() {
+      const tree = new THREE.Group();
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c4524, roughness: 0.9 });
+      const barkLightMat = new THREE.MeshStandardMaterial({ color: 0x986039, roughness: 0.88 });
+      const leafMats = [
+        new THREE.MeshStandardMaterial({ color: 0x2f7d32, roughness: 0.82 }),
+        new THREE.MeshStandardMaterial({ color: 0x388e3c, roughness: 0.82 }),
+        new THREE.MeshStandardMaterial({ color: 0x256d2b, roughness: 0.82 })
+      ];
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.48, 3.25, 10), trunkMat);
+      trunk.position.y = 1.625;
+      tree.add(trunk);
+      const branchGeo = new THREE.CylinderGeometry(0.12, 0.18, 1.55, 8);
+      for (const branchSpec of [
+        { x: -0.48, y: 2.25, z: 0.05, rz: -0.72, rx: 0.18 },
+        { x: 0.48, y: 2.45, z: -0.08, rz: 0.72, rx: -0.16 },
+        { x: 0.08, y: 2.55, z: 0.42, rz: 0.2, rx: 0.72 }
+      ]) {
+        const branch = new THREE.Mesh(branchGeo, barkLightMat);
+        branch.position.set(branchSpec.x, branchSpec.y, branchSpec.z);
+        branch.rotation.set(branchSpec.rx, 0, branchSpec.rz);
+        tree.add(branch);
+      }
+      const crownSpecs = [
+        { x: 0, y: 3.35, z: 0, s: 1.38, m: 0 },
+        { x: -1.02, y: 3.15, z: 0.05, s: 0.98, m: 1 },
+        { x: 0.98, y: 3.2, z: -0.08, s: 1.02, m: 2 },
+        { x: 0.05, y: 4.12, z: -0.05, s: 0.98, m: 1 },
+        { x: 0.05, y: 3.45, z: 0.92, s: 0.88, m: 0 },
+        { x: -0.12, y: 3.42, z: -0.9, s: 0.9, m: 2 }
+      ];
+      for (const spec of crownSpecs) {
+        const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(spec.s, 1), leafMats[spec.m]);
+        crown.position.set(spec.x, spec.y, spec.z);
+        crown.scale.y = 0.88;
+        tree.add(crown);
+      }
+      const fruitMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48 });
+      const fruitLeafMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.72 });
+      const fruitPositions = [
+        [-0.88, 3.58, 0.62], [0.82, 3.62, 0.52], [0.25, 4.35, 0.42],
+        [-0.48, 3.05, -0.78], [0.82, 3.1, -0.58], [0.04, 4.0, -0.95]
+      ];
+      for (const [x, y, z] of fruitPositions) {
+        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), fruitMat);
+        fruit.position.set(x, y, z);
+        tree.add(fruit);
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), fruitLeafMat);
+        leaf.scale.set(1.5, 0.45, 0.8);
+        leaf.position.set(x + 0.06, y + 0.12, z);
+        tree.add(leaf);
+      }
+      tree.position.set(0, 0, 0);
+      tree.name = 'flaven-central-apple-tree';
+      scene.add(tree);
+    }
+    buildAppleTree();
 
     const shopVisualGroup = new THREE.Group();
     function buildShopBooth() {
@@ -2753,6 +2812,61 @@
       }
     }
 
+    function removeAppleMesh(id) {
+      const entry = appleMeshes.get(id);
+      if (!entry) return;
+      scene.remove(entry.group);
+      appleMeshes.delete(id);
+    }
+
+    function updateAppleMeshes(list) {
+      const seen = new Set();
+      for (const appleData of list || []) {
+        if (!appleData || !appleData.id) continue;
+        seen.add(appleData.id);
+        let entry = appleMeshes.get(appleData.id);
+        if (!entry) {
+          const group = new THREE.Group();
+          const appleMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42, metalness: 0.02 });
+          const stemMat = new THREE.MeshStandardMaterial({ color: 0x654321, roughness: 0.9 });
+          const leafMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.72 });
+          const apple = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), appleMat);
+          apple.scale.set(1, 1.08, 0.94);
+          group.add(apple);
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.11, 6), stemMat);
+          stem.position.y = 0.23;
+          stem.rotation.z = -0.18;
+          group.add(stem);
+          const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), leafMat);
+          leaf.scale.set(1.7, 0.45, 0.75);
+          leaf.position.set(0.09, 0.27, 0.015);
+          leaf.rotation.z = -0.45;
+          group.add(leaf);
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.34, 0.52, 24).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: 0x86efac, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+          );
+          ring.position.y = 0.025;
+          group.add(ring);
+          scene.add(group);
+          entry = { group, apple, ring, phase: Math.random() * Math.PI * 2 };
+          appleMeshes.set(appleData.id, entry);
+        }
+        entry.group.position.set(appleData.x, 0.34, appleData.z);
+      }
+      for (const id of appleMeshes.keys()) {
+        if (!seen.has(id)) removeAppleMesh(id);
+      }
+    }
+
+    function stepAppleMeshes(dt) {
+      for (const entry of appleMeshes.values()) {
+        entry.phase += dt * 2.8;
+        entry.group.rotation.y += dt * 0.9;
+        entry.apple.position.y = Math.sin(entry.phase) * 0.045;
+      }
+    }
+
     function updateGroundBallMeshes(list) {
       const seen = new Set();
       for (const gb of list || []) {
@@ -3161,6 +3275,23 @@
       applyLocalBlastDamage(x, y, z, radius || 4.4, 120);
     });
 
+    socket.on('applePicked', ({ appleId, playerId, hp, healed }) => {
+      if (appleId) removeAppleMesh(appleId);
+      if (playerId === me.id) {
+        me.hp = hp;
+        hpEl.textContent = hp;
+        msgEl.textContent = `سیب خوردی! +${healed} جان`;
+      } else {
+        const target = otherTargets.get(playerId);
+        if (target) target.hp = hp;
+        const mesh = otherMeshes.get(playerId);
+        if (mesh?.userData?.namePlate) {
+          mesh.userData.lastHp = hp;
+          mesh.userData.namePlate.redraw(mesh.userData.lastName, hp);
+        }
+      }
+    });
+
     socket.on('economyUpdate', (data) => {
       if (!data) return;
       econ.coins = me.alive ? (data.coins ?? econ.coins) : 0;
@@ -3272,6 +3403,7 @@
       }
       updateBallMeshes(data.balls || []);
       updateGroundBallMeshes(data.groundBalls || []);
+      updateAppleMeshes(data.appleDrops || []);
       if (me.joined && state.playerName) {
         socket.emit('setName', state.playerName);
       }
@@ -3372,6 +3504,7 @@
       }
       updateBallMeshes(sync.balls || []);
       updateGroundBallMeshes(sync.groundBalls || []);
+      updateAppleMeshes(sync.appleDrops || []);
       const activeIds = new Set();
 
       for (const p of sync.players || []) {
@@ -3536,6 +3669,7 @@
       }
 
       stepRandomCoins(now, dt);
+      stepAppleMeshes(dt);
       updateBunkerTrimColors();
       updateFirstPersonHand(dt, moveSpeedRatio, me.crouchRatio, me.alive, me.joined);
 
