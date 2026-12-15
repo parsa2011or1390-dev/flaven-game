@@ -13,7 +13,7 @@ const PLAYER_RADIUS = 0.55;
 const BUNKER_HALF_SIZE = 2.1;
 const BUNKER_WALL_HEIGHT = 2.4;
 const WALL_THICKNESS = 0.35;
-const MAX_GROUND_BALLS = 200;
+const MAX_GROUND_BALLS = 250;
 
 const WEAPONS = {
   std_ball: {
@@ -94,16 +94,12 @@ function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function clampPlayerPosition(x, z, vx = 0, vz = 0) {
-  let nx = clamp(x, -ARENA_LIMIT + PLAYER_RADIUS, ARENA_LIMIT - PLAYER_RADIUS);
-  let nz = clamp(z, -ARENA_LIMIT + PLAYER_RADIUS, ARENA_LIMIT - PLAYER_RADIUS);
-  let nvx = vx;
-  let nvz = vz;
-
-  if (nx !== x) nvx = 0;
-  if (nz !== z) nvz = 0;
-
-  return { x: nx, z: nz, vx: nvx, vz: nvz };
+function clampPosition(x, z, margin = PLAYER_RADIUS) {
+  const limit = ARENA_LIMIT - margin;
+  return {
+    x: clamp(x, -limit, limit),
+    z: clamp(z, -limit, limit)
+  };
 }
 
 function toLocalBunker(wx, wz, bunker) {
@@ -128,7 +124,7 @@ function toWorldBunker(lx, lz, bunker) {
 
 function spawnGroundBall(x, z, weaponId = 'std_ball') {
   const safeWeaponId = weaponId === 'heavy_ball' ? 'heavy_ball' : 'std_ball';
-  const clamped = clampPlayerPosition(x, z, 0, 0);
+  const clamped = clampPosition(x, z, 0.3);
 
   if (groundBalls.length >= MAX_GROUND_BALLS) {
     groundBalls = groundBalls.slice(-(MAX_GROUND_BALLS - 1));
@@ -161,7 +157,7 @@ function createPlayer(name = 'Player') {
   const id = `p_${nextPlayerId++}`;
   const angle = Math.random() * Math.PI * 2;
   const radius = 10 + Math.random() * 6;
-  const pos = clampPlayerPosition(Math.cos(angle) * radius, Math.sin(angle) * radius, 0, 0);
+  const pos = clampPosition(Math.cos(angle) * radius, Math.sin(angle) * radius);
 
   return {
     id,
@@ -172,6 +168,8 @@ function createPlayer(name = 'Player') {
     vx: 0,
     vy: 0,
     vz: 0,
+    kbVx: 0,
+    kbVz: 0,
     yaw: Math.atan2(-pos.x, -pos.z),
     pitch: 0,
     hp: 100,
@@ -186,18 +184,25 @@ function createPlayer(name = 'Player') {
   };
 }
 
-function applyDamageToPlayer({ victim, attacker, rawDamage, dirX, dirZ, kbFactor = 1, isHeadshot = false, weaponName = '', now = Date.now() }) {
+function applyDamageToPlayer({
+  victim,
+  attacker,
+  rawDamage,
+  dirX,
+  dirZ,
+  kbFactor = 1,
+  isHeadshot = false,
+  now = Date.now()
+}) {
   if (!victim || !victim.alive || victim.hp <= 0) return;
 
   victim.hp = Math.max(0, victim.hp - rawDamage);
 
   const len = Math.hypot(dirX, dirZ) || 1;
-  const kx = (dirX / len) * 6.5 * kbFactor;
-  const kz = (dirZ / len) * 6.5 * kbFactor;
-  victim.vx += kx;
-  victim.vz += kz;
+  victim.kbVx += (dirX / len) * 5.5 * kbFactor;
+  victim.kbVz += (dirZ / len) * 5.5 * kbFactor;
   if (victim.y <= 0.01) {
-    victim.vy = Math.max(victim.vy, 3.2 * Math.min(1.4, kbFactor));
+    victim.vy = Math.max(victim.vy, 2.5 * Math.min(1.3, kbFactor));
   }
 
   if (victim.hp <= 0) {
@@ -226,7 +231,7 @@ function detonateBomb(bomb, now = Date.now()) {
         rawDamage: dmg,
         dirX: dx / len,
         dirZ: dz / len,
-        kbFactor: 1.8 * falloff,
+        kbFactor: 1.6 * falloff,
         weaponName: bomb.weaponName,
         now
       });
@@ -236,15 +241,22 @@ function detonateBomb(bomb, now = Date.now()) {
 
 function throwOrFire(player, payload = {}) {
   const now = Date.now();
-  const weaponId = WEAPONS[payload.weaponId] ? payload.weaponId : (WEAPONS[player.weaponId] ? player.weaponId : 'std_ball');
+  const weaponId = WEAPONS[payload.weaponId]
+    ? payload.weaponId
+    : WEAPONS[player.weaponId]
+    ? player.weaponId
+    : 'std_ball';
   const w = WEAPONS[weaponId];
 
-  const cooldown = w.kind === 'gun' ? 240 : 380;
+  const cooldown = w.kind === 'gun' ? 220 : 340;
   if (now - player.lastShotAt < cooldown) return;
   player.lastShotAt = now;
 
   const yaw = typeof payload.yaw === 'number' && Number.isFinite(payload.yaw) ? payload.yaw : player.yaw;
-  const pitch = typeof payload.pitch === 'number' && Number.isFinite(payload.pitch) ? clamp(payload.pitch, -1.2, 1.2) : player.pitch;
+  const pitch =
+    typeof payload.pitch === 'number' && Number.isFinite(payload.pitch)
+      ? clamp(payload.pitch, -1.2, 1.2)
+      : player.pitch;
   player.yaw = yaw;
   player.pitch = pitch;
 
@@ -253,9 +265,9 @@ function throwOrFire(player, payload = {}) {
   const forwardZ = -Math.cos(yaw) * Math.cos(pitch);
 
   const eyeHeight = 1.65 * (1 - (player.crouchRatio || 0) * 0.42);
-  const startX = player.x + (-Math.sin(yaw)) * 0.65;
-  const startY = Math.max(0.4, eyeHeight + forwardY * 0.45);
-  const startZ = player.z + (-Math.cos(yaw)) * 0.65;
+  const startX = player.x + -Math.sin(yaw) * 0.7;
+  const startY = Math.max(0.45, eyeHeight + forwardY * 0.45);
+  const startZ = player.z + -Math.cos(yaw) * 0.7;
 
   balls.push({
     id: `b_${nextBallId++}`,
@@ -266,9 +278,9 @@ function throwOrFire(player, payload = {}) {
     x: startX,
     y: startY,
     z: startZ,
-    vx: forwardX * w.speed + player.vx * 0.35,
+    vx: forwardX * w.speed + player.vx * 0.25,
     vy: forwardY * w.speed + w.upwardVy,
-    vz: forwardZ * w.speed + player.vz * 0.35,
+    vz: forwardZ * w.speed + player.vz * 0.25,
     gravity: w.gravity,
     radius: w.radius,
     damage: w.damage,
@@ -278,6 +290,7 @@ function throwOrFire(player, payload = {}) {
     rotX: 0,
     rotZ: 0,
     bounces: 0,
+    groundedTime: 0,
     lastHitPlayerId: null,
     lastHitAt: 0,
     createdAt: now
@@ -297,13 +310,15 @@ function stepPhysics(dt = DT) {
       if (p.respawnAt && now >= p.respawnAt) {
         const angle = Math.random() * Math.PI * 2;
         const radius = 10 + Math.random() * 6;
-        const pos = clampPlayerPosition(Math.cos(angle) * radius, Math.sin(angle) * radius, 0, 0);
+        const pos = clampPosition(Math.cos(angle) * radius, Math.sin(angle) * radius);
         p.x = pos.x;
         p.y = 0;
         p.z = pos.z;
         p.vx = 0;
         p.vy = 0;
         p.vz = 0;
+        p.kbVx = 0;
+        p.kbVz = 0;
         p.hp = p.maxHp;
         p.alive = true;
         p.respawnAt = 0;
@@ -311,24 +326,24 @@ function stepPhysics(dt = DT) {
       continue;
     }
 
-    p.vx *= Math.pow(0.08, dt);
-    p.vz *= Math.pow(0.08, dt);
+    p.kbVx *= Math.pow(0.02, dt);
+    p.kbVz *= Math.pow(0.02, dt);
+    if (Math.abs(p.kbVx) < 0.05) p.kbVx = 0;
+    if (Math.abs(p.kbVz) < 0.05) p.kbVz = 0;
+
+    p.x += p.kbVx * dt;
+    p.z += p.kbVz * dt;
+
     p.vy -= 22 * dt;
-
-    p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.z += p.vz * dt;
-
     if (p.y <= 0) {
       p.y = 0;
       p.vy = 0;
     }
 
-    const clamped = clampPlayerPosition(p.x, p.z, p.vx, p.vz);
+    const clamped = clampPosition(p.x, p.z);
     p.x = clamped.x;
     p.z = clamped.z;
-    p.vx = clamped.vx;
-    p.vz = clamped.vz;
   }
 
   for (let i = balls.length - 1; i >= 0; i--) {
@@ -354,21 +369,17 @@ function stepPhysics(dt = DT) {
     if (b.x - b.radius < -ARENA_LIMIT) {
       b.x = -ARENA_LIMIT + b.radius;
       b.vx = Math.abs(b.vx) * 0.72;
-      b.bounces += 1;
     } else if (b.x + b.radius > ARENA_LIMIT) {
       b.x = ARENA_LIMIT - b.radius;
       b.vx = -Math.abs(b.vx) * 0.72;
-      b.bounces += 1;
     }
 
     if (b.z - b.radius < -ARENA_LIMIT) {
       b.z = -ARENA_LIMIT + b.radius;
       b.vz = Math.abs(b.vz) * 0.72;
-      b.bounces += 1;
     } else if (b.z + b.radius > ARENA_LIMIT) {
       b.z = ARENA_LIMIT - b.radius;
       b.vz = -Math.abs(b.vz) * 0.72;
-      b.bounces += 1;
     }
 
     for (const bunker of BUNKERS) {
@@ -387,10 +398,10 @@ function stepPhysics(dt = DT) {
       let nLx = lx;
       let nLz = lz;
 
-      if (Math.abs(lx) <= half + wt && Math.abs(lz - (-half)) < wt) {
+      if (Math.abs(lx) <= half + wt && Math.abs(lz - -half) < wt) {
         nLz = lz <= -half ? -half - wt : -half + wt;
         hitWall = true;
-      } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - (-half)) < wt) {
+      } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - -half) < wt) {
         nLx = lx <= -half ? -half - wt : -half + wt;
         hitWall = true;
       } else if (lz >= -half - wt && lz <= half + wt && Math.abs(lx - half) < wt) {
@@ -404,12 +415,14 @@ function stepPhysics(dt = DT) {
         b.z = worldPos.z;
         b.vx *= -0.65;
         b.vz *= -0.65;
-        b.bounces += 1;
       }
     }
 
+    let hitGround = false;
     if (b.y - b.radius <= 0) {
       b.y = b.radius;
+      hitGround = true;
+
       if (b.kind === 'bomb') {
         b.vy = Math.abs(b.vy) * 0.35;
         b.vx *= 0.65;
@@ -418,10 +431,12 @@ function stepPhysics(dt = DT) {
         balls.splice(i, 1);
         continue;
       } else {
-        b.vy = Math.abs(b.vy) * 0.72;
-        b.vx *= 0.84;
-        b.vz *= 0.84;
-        b.bounces += 1;
+        b.vy = Math.abs(b.vy) * 0.68;
+        b.vx *= 0.82;
+        b.vz *= 0.82;
+        if (b.vy < 1.1) {
+          b.vy = 0;
+        }
       }
     }
 
@@ -429,8 +444,8 @@ function stepPhysics(dt = DT) {
     let isHeadshot = false;
     for (const p of players.values()) {
       if (!p.alive || p.hp <= 0) continue;
-      if (p.id === b.ownerId && now - b.createdAt < 140) continue;
-      if (b.kind === 'ball' && b.lastHitPlayerId === p.id && now - (b.lastHitAt || 0) < 350) continue;
+      if (p.id === b.ownerId && now - b.createdAt < 150) continue;
+      if (b.kind === 'ball' && b.lastHitPlayerId === p.id && now - (b.lastHitAt || 0) < 450) continue;
 
       const bodyHeight = 1.88 * (1 - (p.crouchRatio || 0) * 0.42);
       const headMinY = bodyHeight * 0.74;
@@ -464,7 +479,7 @@ function stepPhysics(dt = DT) {
       }
 
       const attacker = players.get(b.ownerId);
-      const kbFactor = b.weaponId === 'heavy_ball' ? 1.45 : b.kind === 'gun' ? 0.55 : 1.0;
+      const kbFactor = b.weaponId === 'heavy_ball' ? 1.35 : b.kind === 'gun' ? 0.5 : 0.9;
 
       applyDamageToPlayer({
         victim: hitPlayer,
@@ -484,13 +499,18 @@ function stepPhysics(dt = DT) {
         const outX = b.x - hitPlayer.x;
         const outZ = b.z - hitPlayer.z;
         const outLen = Math.hypot(outX, outZ) || 1;
-        const bounceSpeed = Math.max(3.5, Math.hypot(b.vx, b.vz) * 0.55);
+        const bounceSpeed = Math.max(3.0, Math.min(14, Math.hypot(b.vx, b.vz) * 0.55));
         b.vx = (outX / outLen) * bounceSpeed;
         b.vz = (outZ / outLen) * bounceSpeed;
-        b.vy = Math.max(1.5, Math.abs(b.vy) * 0.55);
-        b.x = hitPlayer.x + (outX / outLen) * (PLAYER_RADIUS + b.radius + 0.12);
-        b.z = hitPlayer.z + (outZ / outLen) * (PLAYER_RADIUS + b.radius + 0.12);
-        b.bounces += 1;
+        b.vy = Math.max(1.8, Math.abs(b.vy) * 0.55);
+        const clampedOut = clampPosition(
+          hitPlayer.x + (outX / outLen) * (PLAYER_RADIUS + b.radius + 0.1),
+          hitPlayer.z + (outZ / outLen) * (PLAYER_RADIUS + b.radius + 0.1),
+          b.radius
+        );
+        b.x = clampedOut.x;
+        b.z = clampedOut.z;
+        b.groundedTime = 0;
         continue;
       }
 
@@ -500,15 +520,16 @@ function stepPhysics(dt = DT) {
 
     if (b.kind === 'ball') {
       const horizSpeed = Math.hypot(b.vx, b.vz);
-      if (b.y - b.radius <= 0.02 && Math.abs(b.vy) < 1.2 && horizSpeed < 1.6) {
+      if (hitGround && Math.abs(b.vy) < 1.2 && horizSpeed < 2.2) {
+        b.groundedTime += dt;
+      } else {
+        b.groundedTime = 0;
+      }
+
+      if (b.groundedTime >= 0.35) {
         spawnGroundBall(b.x, b.z, b.weaponId);
         balls.splice(i, 1);
       }
-      continue;
-    }
-
-    if (b.kind !== 'bomb' && b.bounces >= 6) {
-      balls.splice(i, 1);
     }
   }
 }
@@ -596,9 +617,12 @@ const server = http.createServer(async (req, res) => {
       player.lastSeen = Date.now();
       if (player.alive) {
         if (typeof body.x === 'number' && typeof body.z === 'number') {
-          const clamped = clampPlayerPosition(body.x, body.z, player.vx, player.vz);
-          player.x = clamped.x;
-          player.z = clamped.z;
+          const clamped = clampPosition(body.x, body.z);
+          player.x = clamped.x + player.kbVx * DT;
+          player.z = clamped.z + player.kbVz * DT;
+          const finalPos = clampPosition(player.x, player.z);
+          player.x = finalPos.x;
+          player.z = finalPos.z;
         }
         if (typeof body.vx === 'number') player.vx = clamp(body.vx, -20, 20);
         if (typeof body.vz === 'number') player.vz = clamp(body.vz, -20, 20);
