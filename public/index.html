@@ -124,9 +124,70 @@
       background: linear-gradient(90deg, #22c55e, #eab308, #ef4444);
       transition: width 0.03s linear;
     }
+    #hotbar {
+      position: fixed;
+      bottom: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      padding: 6px 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(226, 232, 240, 0.2);
+      border-radius: 12px;
+      backdrop-filter: blur(4px);
+      z-index: 16;
+      pointer-events: auto;
+      max-width: 94vw;
+      overflow-x: auto;
+    }
+    #hotbar:empty { display: none; }
+    .hotbar-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 78px;
+      padding: 6px 9px;
+      border-radius: 9px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      color: #e2e8f0;
+      font-size: 11px;
+      cursor: pointer;
+      transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .hotbar-item:hover {
+      border-color: rgba(96, 165, 250, 0.75);
+      background: rgba(37, 52, 75, 0.95);
+    }
+    .hotbar-item.active {
+      border-color: #38bdf8;
+      background: rgba(37, 99, 235, 0.34);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+      transform: translateY(-2px);
+    }
+    .hotbar-slot {
+      position: absolute;
+      top: 3px;
+      right: 5px;
+      font-size: 9px;
+      color: #94a3b8;
+    }
+    .hotbar-name {
+      font-weight: bold;
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .hotbar-count {
+      font-size: 10px;
+      color: #fde047;
+      margin-top: 2px;
+    }
     #msg {
       position: fixed;
-      bottom: 24px;
+      bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
       background: rgba(17, 24, 39, 0.88);
@@ -234,7 +295,7 @@
 
     #chat-box {
       position: fixed;
-      bottom: 68px;
+      bottom: 130px;
       right: 14px;
       width: 280px;
       z-index: 15;
@@ -439,7 +500,8 @@
 
   <div id="crosshair"></div>
   <div id="power-meter"><div id="power-fill"></div></div>
-  <div id="msg">نگه‌دار: شارژ توپ/تیرکمون یا رگبار • B بازار • E برداشتن • R ریلود • F چراغ</div>
+  <div id="hotbar" aria-label="آیتم‌های خریده شده"></div>
+  <div id="msg">نگه‌دار: شارژ توپ/تیرکمون یا رگبار • ←/→ یا کلیک سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود • F چراغ</div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -491,6 +553,7 @@
     const crouchEl = document.getElementById('crouch-val');
     const powerMeterEl = document.getElementById('power-meter');
     const powerFillEl = document.getElementById('power-fill');
+    const hotbarEl = document.getElementById('hotbar');
     const msgEl = document.getElementById('msg');
     const sensBtn = document.getElementById('sens-btn');
     const shopOpenBtn = document.getElementById('shop-open-btn');
@@ -558,6 +621,10 @@
     const pendingLocalBalls = [];
     const explosionEffects = [];
 
+    function isInShopZone() {
+      return Math.hypot(me.x - shopZone.x, me.z - shopZone.z) <= shopZone.radius;
+    }
+
     function getWeaponById(id) {
       return weaponsCatalog.find((w) => w.id === id) || null;
     }
@@ -567,6 +634,80 @@
       if (w.kind === 'ball' || w.kind === 'bomb') return econ.ballCounts[w.id] || 0;
       const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
       return st.mag + st.reserve;
+    }
+
+    function isWeaponOwnedAndAvailable(w) {
+      if (!w) return false;
+      if (w.kind === 'ball' || w.kind === 'bomb') {
+        return (econ.ballCounts[w.id] || 0) > 0;
+      }
+      return Boolean(econ.ownedWeapons[w.id]);
+    }
+
+    function getOwnedHotbarWeapons() {
+      return weaponsCatalog
+        .filter((w) => isWeaponOwnedAndAvailable(w))
+        .sort((a, b) => a.slot - b.slot);
+    }
+
+    function selectWeaponById(weaponId) {
+      const w = getWeaponById(weaponId);
+      if (!w || !isWeaponOwnedAndAvailable(w) || !me.alive || !me.id) return false;
+      triggerHold.active = false;
+      econ.activeWeapon = w.id;
+      updateEconomyHud();
+      socket.emit('selectWeapon', w.id);
+      return true;
+    }
+
+    function cycleHotbarWeapon(delta) {
+      const ownedList = getOwnedHotbarWeapons();
+      if (ownedList.length === 0) return;
+      const currentIdx = ownedList.findIndex((w) => w.id === econ.activeWeapon);
+      let nextIdx;
+      if (currentIdx === -1) {
+        nextIdx = delta >= 0 ? 0 : ownedList.length - 1;
+      } else {
+        nextIdx = (currentIdx + delta + ownedList.length) % ownedList.length;
+      }
+      const nextWeapon = ownedList[nextIdx];
+      if (nextWeapon && nextWeapon.id !== econ.activeWeapon) {
+        selectWeaponById(nextWeapon.id);
+      }
+    }
+
+    function renderHotbar() {
+      const ownedList = getOwnedHotbarWeapons();
+      hotbarEl.innerHTML = '';
+      for (const w of ownedList) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hotbar-item' + (econ.activeWeapon === w.id ? ' active' : '');
+
+        let countText = '';
+        if (w.kind === 'ball' || w.kind === 'bomb') {
+          countText = `${econ.ballCounts[w.id] || 0} دونه`;
+        } else {
+          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
+          countText = `${st.mag}/${st.reserve}`;
+        }
+
+        btn.innerHTML = `
+          <span class="hotbar-slot">[${w.slot}]</span>
+          <span class="hotbar-name">${w.name}</span>
+          <span class="hotbar-count">${countText}</span>
+        `;
+
+        btn.addEventListener('mousedown', (ev) => {
+          ev.stopPropagation();
+        });
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          selectWeaponById(w.id);
+        });
+
+        hotbarEl.appendChild(btn);
+      }
     }
 
     function getCurrentChargeRatio(w) {
@@ -596,6 +737,8 @@
             : `${st.mag} / ${st.reserve}`;
         }
       }
+
+      renderHotbar();
 
       if (shopModal.classList.contains('open')) {
         renderShopItems();
@@ -775,6 +918,10 @@
 
     function openShop() {
       if (!me.joined || !me.alive) return;
+      if (!isInShopZone()) {
+        msgEl.textContent = 'فقط داخل محوطه بازار کوچک می‌توانی بازار را باز کنی!';
+        return;
+      }
       triggerHold.active = false;
       keys.clear();
       if (document.pointerLockElement === renderer.domElement) {
@@ -2247,6 +2394,17 @@
         return;
       }
 
+      if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        cycleHotbarWeapon(-1);
+        return;
+      }
+      if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        cycleHotbarWeapon(1);
+        return;
+      }
+
       keys.add(e.code);
 
       if (e.code === 'KeyB') {
@@ -2259,13 +2417,8 @@
       } else if (e.code.startsWith('Digit')) {
         const slotNum = Number(e.code.replace('Digit', ''));
         const matched = weaponsCatalog.find((w) => w.slot === slotNum);
-        if (matched) {
-          triggerHold.active = false;
-          if ((matched.kind === 'ball' || matched.kind === 'bomb') && (econ.ballCounts[matched.id] || 0) > 0) {
-            socket.emit('selectWeapon', matched.id);
-          } else if (matched.kind === 'gun' && econ.ownedWeapons[matched.id]) {
-            socket.emit('selectWeapon', matched.id);
-          }
+        if (matched && isWeaponOwnedAndAvailable(matched)) {
+          selectWeaponById(matched.id);
         }
       } else if (e.code === 'KeyC') {
         setCrouchRatio(me.targetCrouchRatio >= 0.5 ? 0 : 1);
@@ -2292,9 +2445,9 @@
         triggerHold.active = false;
       }
       if (!locked && me.joined && !isTyping() && !shopModal.classList.contains('open') && !msgEl.textContent.startsWith('حذف شدی!')) {
-        msgEl.textContent = 'ماوس آزاد شد (ESC) • B بازار • E برداشتن • R ریلود • کلیک برای قفل ماوس';
+        msgEl.textContent = 'ماوس آزاد شد (ESC) • ←/→ یا کلیک سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود';
       } else if (locked && me.joined) {
-        msgEl.textContent = 'نگه‌دار: شارژ توپ/تیرکمون یا رگبار • B بازار • E برداشتن • R ریلود • F چراغ';
+        msgEl.textContent = 'نگه‌دار: شارژ توپ/تیرکمون یا رگبار • ←/→ سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود • F چراغ';
       }
     });
 
@@ -2309,12 +2462,12 @@
     function canAttemptFire(w) {
       if (!me.alive || !me.id || isTyping() || shopModal.classList.contains('open')) return false;
       if (!w) {
-        msgEl.textContent = 'از بازار (B) سلاح/توپ بخر یا توپ افتاده را با E بردار!';
+        msgEl.textContent = 'در محوطه بازار (B) سلاح/توپ بخر یا توپ افتاده را با E بردار!';
         return false;
       }
       if (w.kind === 'ball' || w.kind === 'bomb') {
         if ((econ.ballCounts[w.id] || 0) <= 0) {
-          msgEl.textContent = `${w.name} تمام شد! از بازار بخر.`;
+          msgEl.textContent = `${w.name} تمام شد! در محوطه بازار بخر.`;
           return false;
         }
         return true;
@@ -2400,7 +2553,7 @@
 
     window.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !me.joined || isTyping() || shopModal.classList.contains('open')) return;
-      if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal')) return;
+      if (e.target.closest('button, input, form, #name-modal, #chat-box, #shop-modal, #hotbar')) return;
 
       if (document.pointerLockElement !== renderer.domElement) {
         safeRequestPointerLock();
@@ -2504,7 +2657,7 @@
       e.preventDefault();
       if (getNearestGroundBallId()) {
         requestPickupGroundBall();
-      } else {
+      } else if (isInShopZone()) {
         openShop();
       }
     });
@@ -2820,8 +2973,10 @@
         me.z = resolvedAll.z;
 
         const nearSwitch = getNearestWallSwitch();
-        const nearShop = Math.hypot(me.x - shopZone.x, me.z - shopZone.z) <= shopZone.radius;
+        const nearShop = isInShopZone();
         const nearGroundBall = Boolean(getNearestGroundBallId());
+
+        shopOpenBtn.disabled = !nearShop;
 
         if (nearGroundBall) {
           msgEl.textContent = 'توپ روی زمین است! E را بزن تا برداری';
@@ -2860,6 +3015,12 @@
             crouchRatio: me.crouchRatio
           });
         }
+      } else {
+        shopOpenBtn.disabled = !isInShopZone();
+      }
+
+      if (shopModal.classList.contains('open') && (!isInShopZone() || !me.alive)) {
+        closeShop();
       }
 
       if (me.hurtVignetteTime > 0) {
