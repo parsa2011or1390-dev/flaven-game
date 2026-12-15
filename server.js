@@ -1205,9 +1205,9 @@ setInterval(() => {
         balls.splice(i, 1);
         continue;
       } else {
-        b.vy = Math.abs(b.vy) * 0.72;
-        b.vx *= 0.84;
-        b.vz *= 0.84;
+        b.vy = Math.abs(b.vy) < 0.85 ? 0 : Math.abs(b.vy) * 0.72;
+        b.vx *= 0.985;
+        b.vz *= 0.985;
         b.bounces += 1;
       }
     }
@@ -1267,10 +1267,10 @@ setInterval(() => {
       if (b.kind === 'ball') {
         const outDirX = horizSpeed > 0.05 ? b.vx / horizSpeed : (b.x - hitPlayer.x) || 1;
         const outDirZ = horizSpeed > 0.05 ? b.vz / horizSpeed : (b.z - hitPlayer.z) || 0;
-        const reboundSpeed = Math.max(4.5, horizSpeed * 0.55);
+        const reboundSpeed = horizSpeed * 0.55 + 1.2;
         b.vx = outDirX * reboundSpeed;
         b.vz = outDirZ * reboundSpeed;
-        b.vy = Math.max(3.2, Math.abs(b.vy) * 0.65 + 2.5);
+        b.vy = Math.abs(b.vy) * 0.65 + 1.1;
         b.bounces += 1;
       } else {
         balls.splice(i, 1);
@@ -1278,7 +1278,7 @@ setInterval(() => {
       continue;
     }
 
-    if (b.kind === 'ball' && b.bounces >= 2 && Math.hypot(b.vx, b.vz) < 2.2 && b.y <= b.radius + 0.06) {
+    if (b.kind === 'ball' && Math.hypot(b.vx, b.vz) < 0.35 && b.y <= b.radius + 0.03) {
       spawnGroundBall(b.x, b.z, b.weaponId);
       balls.splice(i, 1);
       continue;
