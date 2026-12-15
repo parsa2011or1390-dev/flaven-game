@@ -667,7 +667,6 @@
             playTone(220 * pitchBoost, 540 * pitchBoost, 0.13, 'triangle', 0.16);
             playNoiseBurst(0.06, 2600, 'bandpass', 0.08);
           } else {
-            // پرتاب توپ یا بمب
             playTone(190 + chargeRatio * 90, 95, 0.12, 'sine', 0.15);
           }
         },
@@ -775,9 +774,9 @@
     const pendingLocalBalls = [];
     const explosionEffects = [];
 
-    // سکه‌های رندوم ظاهرشده روی زمین
+    // سکه‌های رندوم ظاهرشده روی زمین (دیرتر و متعادل‌تر)
     const randomCoinDrops = new Map();
-    let nextRandomCoinAt = performance.now() + 5500;
+    let nextRandomCoinAt = performance.now() + (18000 + Math.random() * 17000);
     let randomCoinSeq = 1;
 
     function getWeaponSvgIcon(weaponId) {
@@ -2013,14 +2012,14 @@
     const heavyBallTex = createBallTexture('#f97316', '#9a3412');
     const bombTex = createBallTexture('#1f2937', '#ef4444');
 
-    // ساخت و مدیریت سکه‌های رندوم روی زمین
+    // ساخت و مدیریت سکه‌های رندوم روی زمین (دیرتر ظاهر شدن و سقف ۲تایی)
     function isValidRandomCoinSpot(x, z) {
       if (Math.hypot(x - shopZone.x, z - shopZone.z) < shopZone.radius + 1.0) return false;
       for (const b of bunkers) {
         if (Math.hypot(x - b.x, z - b.z) < BUNKER_HALF_SIZE + 1.2) return false;
       }
       for (const drop of randomCoinDrops.values()) {
-        if (Math.hypot(x - drop.x, z - drop.z) < 1.8) return false;
+        if (Math.hypot(x - drop.x, z - drop.z) < 2.2) return false;
       }
       return true;
     }
@@ -2043,7 +2042,7 @@
       }
       if (!found) return;
 
-      const amount = Math.floor(2 + Math.random() * 9); // مقدار رندوم بین ۲ تا ۱۰ سکه
+      const amount = Math.floor(2 + Math.random() * 5); // مقدار رندوم بین ۲ تا ۶ سکه
       const id = `rcoin_${randomCoinSeq++}`;
 
       const group = new THREE.Group();
@@ -2093,9 +2092,9 @@
     }
 
     function stepRandomCoins(now, dt) {
-      if (randomCoinDrops.size < 4 && now >= nextRandomCoinAt) {
+      if (randomCoinDrops.size < 2 && now >= nextRandomCoinAt) {
         spawnRandomCoinOnGround();
-        nextRandomCoinAt = now + (6000 + Math.random() * 8000); // هر ۶ تا ۱۴ ثانیه رندوم
+        nextRandomCoinAt = now + (18000 + Math.random() * 17000); // هر ۱۸ تا ۳۵ ثانیه رندوم
       }
 
       for (const [id, drop] of randomCoinDrops.entries()) {
@@ -3065,7 +3064,7 @@
 
     socket.on('economyUpdate', (data) => {
       if (!data) return;
-      econ.coins = data.coins ?? econ.coins;
+      econ.coins = me.alive ? (data.coins ?? econ.coins) : 0;
       econ.activeWeapon = data.activeWeapon ?? null;
       econ.ownedWeapons = data.ownedWeapons || econ.ownedWeapons;
       econ.ammoState = data.ammoState || econ.ammoState;
@@ -3096,11 +3095,15 @@
       }
     });
 
-    socket.on('playerKill', ({ killerId, killerName, victimName }) => {
+    socket.on('playerKill', ({ killerId, killerName, victimId, victimName }) => {
       if (killerId === me.id) {
         state.kills += 1;
         killsEl.textContent = state.kills;
         saveLocal();
+      }
+      if (victimId === me.id) {
+        econ.coins = 0;
+        updateEconomyHud();
       }
       appendChatLine({
         system: true,
@@ -3209,6 +3212,8 @@
         if (hp <= 0) {
           me.alive = false;
           triggerHold.active = false;
+          econ.coins = 0;
+          updateEconomyHud();
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
         }
@@ -3248,6 +3253,7 @@
         me.hurtVignetteTime = 0;
         vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
+        econ.coins = 0;
         syncCrouchHud();
         updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
