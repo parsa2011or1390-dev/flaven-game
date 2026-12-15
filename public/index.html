@@ -754,8 +754,8 @@
       { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 75, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
       { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 100, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
       { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 55, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
-      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 0, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
-      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 0, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
+      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 90, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
+      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 250, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
     ];
 
     let weaponsCatalog = CANONICAL_CATALOG.map((item) => ({ ...item }));
@@ -811,7 +811,6 @@
     const pendingLocalBalls = [];
     const explosionEffects = [];
 
-    // سکه‌های رندوم ظاهرشده روی زمین
     const randomCoinDrops = new Map();
     let nextRandomCoinAt = performance.now() + (18000 + Math.random() * 17000);
     let randomCoinSeq = 1;
@@ -920,6 +919,20 @@
       return Boolean(me.alive && me.joined && econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0);
     }
 
+    function emitPlayerSyncNow() {
+      if (!me.id) return;
+      socket.emit('updateState', {
+        x: me.x,
+        z: me.z,
+        yaw: me.yaw,
+        hullYaw: me.hullYaw,
+        eyeHeight: me.eyeHeight,
+        crouchRatio: me.crouchRatio,
+        activeWeapon: econ.activeWeapon,
+        tankActive: isDrivingTankNow()
+      });
+    }
+
     function expireTankIfNeeded(reasonText = 'مدت ۶۰ ثانیه‌ای تانک به پایان رسید!') {
       if (!econ.tankActive) return false;
       const expiredByTime = econ.tankExpiresAt > 0 && Date.now() >= econ.tankExpiresAt;
@@ -935,6 +948,7 @@
         econ.activeWeapon = null;
       }
       updateEconomyHud();
+      emitPlayerSyncNow();
       msgEl.textContent = reasonText;
       return true;
     }
@@ -970,16 +984,7 @@
       econ.activeWeapon = w.id;
       updateEconomyHud();
       socket.emit('selectWeapon', w.id);
-      socket.emit('updateState', {
-        x: me.x,
-        z: me.z,
-        yaw: me.yaw,
-        hullYaw: me.hullYaw,
-        eyeHeight: me.eyeHeight,
-        crouchRatio: me.crouchRatio,
-        activeWeapon: econ.activeWeapon,
-        tankActive: isDrivingTankNow()
-      });
+      emitPlayerSyncNow();
       return true;
     }
 
@@ -1098,6 +1103,7 @@
         }
         updateEconomyHud();
         socket.emit('selectWeapon', econ.activeWeapon);
+        emitPlayerSyncNow();
         msgEl.textContent = `${w.name} خریداری شد!`;
       } else if (type === 'ammo') {
         if (econ.coins < w.packPrice) return;
@@ -1330,7 +1336,6 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     document.body.appendChild(renderer.domElement);
 
-    // ساخت مدل کامل تانک رانندگی (شاسی، زنجیرها، بدنه، برجک و لوله توپ)
     function createTankVehicleModel() {
       const root = new THREE.Group();
 
@@ -1364,7 +1369,6 @@
       frontSlope.rotation.x = 0.35;
       hullGroup.add(frontSlope);
 
-      // برجک چرخان تانک که به سمت نگاه بازیکن می‌چرخد
       const turretGroup = new THREE.Group();
       turretGroup.position.set(0, 0.88, -0.05);
       root.add(turretGroup);
@@ -1396,7 +1400,6 @@
       return { root, hullGroup, turretGroup, cannonGroup };
     }
 
-    // مدل تانک خود بازیکن در صحنه
     const myTankVehicle = createTankVehicleModel();
     myTankVehicle.root.visible = false;
     scene.add(myTankVehicle.root);
@@ -2549,7 +2552,7 @@
       return { mesh, redraw };
     }
 
-    // ساخت مدل سه‌بعدی متمایز برای هر سلاح در دست سایر بازیکنان
+    // مدل‌های سه‌بعدی متمایز هر سلاح/آیتم در دست سایر بازیکنان
     function buildOtherPlayerWeaponModels(mount) {
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.65 });
       const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.72 });
@@ -2557,91 +2560,144 @@
       const rpgMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.5, metalness: 0.35 });
       const magMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
 
-      // کلت
+      // ۱. کلت (کوتاه و باریک با قبضه زاویه‌دار)
       const pistol = new THREE.Group();
-      const pSlide = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.07, 0.28), darkMat);
-      pSlide.position.set(0, 0.03, -0.05);
+      const pSlide = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.068, 0.26), darkMat);
+      pSlide.position.set(0, 0.03, -0.04);
       pistol.add(pSlide);
-      const pGrip = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.13, 0.075), magMat);
+      const pBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.08, 10), steelMat);
+      pBarrel.rotation.x = Math.PI / 2;
+      pBarrel.position.set(0, 0.03, -0.2);
+      pistol.add(pBarrel);
+      const pGrip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.13, 0.072), magMat);
       pGrip.position.set(0, -0.05, 0.04);
-      pGrip.rotation.x = 0.22;
+      pGrip.rotation.x = 0.24;
       pistol.add(pGrip);
       mount.add(pistol);
 
-      // M4
+      // ۲. M4 (بلند با لوله، قنداق، خشاب خمیده و نشونه‌گیر)
       const m4 = new THREE.Group();
-      const mBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.34), darkMat);
+      const mBody = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.086, 0.32), darkMat);
       m4.add(mBody);
-      const mBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 10), steelMat);
+      const mHandguard = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.072, 0.24), steelMat);
+      mHandguard.position.set(0, 0.006, -0.26);
+      m4.add(mHandguard);
+      const mBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 10), darkMat);
       mBarrel.rotation.x = Math.PI / 2;
-      mBarrel.position.set(0, 0.01, -0.32);
+      mBarrel.position.set(0, 0.01, -0.44);
       m4.add(mBarrel);
-      const mStock = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.1, 0.18), darkMat);
+      const mStock = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.1, 0.18), darkMat);
       mStock.position.set(0, -0.015, 0.24);
       m4.add(mStock);
-      const mMag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.075), magMat);
+      const mSight = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.035, 0.08), steelMat);
+      mSight.position.set(0, 0.058, -0.04);
+      m4.add(mSight);
+      const mMag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.15, 0.072), magMat);
       mMag.position.set(0, -0.1, -0.05);
       mMag.rotation.x = -0.18;
       m4.add(mMag);
       mount.add(m4);
 
-      // شاتگان
+      // ۳. شاتگان (لوله ضخیم دوتایی/پمپ‌اکشن با بدنه و پمپ چوبی)
       const shotgun = new THREE.Group();
-      const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.095, 0.34), woodMat);
+      const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.095, 0.32), woodMat);
       shotgun.add(sBody);
       const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.48, 12), darkMat);
       sBarrel.rotation.x = Math.PI / 2;
-      sBarrel.position.set(0, 0.02, -0.38);
+      sBarrel.position.set(0, 0.024, -0.36);
       shotgun.add(sBarrel);
-      const sPump = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.18), woodMat);
-      sPump.position.set(0, -0.015, -0.32);
+      const sTube = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.44, 10), steelMat);
+      sTube.rotation.x = Math.PI / 2;
+      sTube.position.set(0, -0.006, -0.34);
+      shotgun.add(sTube);
+      const sPump = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.068, 0.18), woodMat);
+      sPump.position.set(0, -0.012, -0.32);
       shotgun.add(sPump);
       mount.add(shotgun);
 
-      // تیرکمون
+      // ۴. تیرکمون (کمان خمیده چوبی با زه و پیکان درخشان)
       const bow = new THREE.Group();
-      const bRiser = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.34, 0.055), woodMat);
+      const bRiser = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.34, 0.055), woodMat);
       bow.add(bRiser);
-      const bUpper = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.32, 0.038), woodMat);
+      const bUpper = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.32, 0.038), woodMat);
       bUpper.position.set(0, 0.28, -0.06);
       bUpper.rotation.x = 0.38;
       bow.add(bUpper);
-      const bLower = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.32, 0.038), woodMat);
+      const bLower = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.32, 0.038), woodMat);
       bLower.position.set(0, -0.28, -0.06);
       bLower.rotation.x = -0.38;
       bow.add(bLower);
       const bArrow = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.012, 0.012, 0.52, 8),
+        new THREE.CylinderGeometry(0.012, 0.012, 0.54, 8),
         new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.4 })
       );
       bArrow.rotation.x = Math.PI / 2;
       bArrow.position.set(0, 0, -0.2);
       bow.add(bArrow);
+      const bTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.028, 0.08, 8),
+        steelMat
+      );
+      bTip.rotation.x = -Math.PI / 2;
+      bTip.position.set(0, 0, -0.5);
+      bow.add(bTip);
       mount.add(bow);
 
-      // RPG
+      // ۵. RPG (لوله راکت‌انداز سبز زیتونی با سرجنگی قرمز بزرگ)
       const rpg = new THREE.Group();
-      const rTube = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.72, 14), rpgMat);
+      const rTube = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.72, 14), rpgMat);
       rTube.rotation.x = Math.PI / 2;
       rTube.position.set(0, 0.03, -0.18);
       rpg.add(rTube);
+      const rFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.068, 0.1, 14), darkMat);
+      rFlare.rotation.x = Math.PI / 2;
+      rFlare.position.set(0, 0.03, 0.2);
+      rpg.add(rFlare);
       const rHead = new THREE.Mesh(
-        new THREE.ConeGeometry(0.078, 0.2, 14),
+        new THREE.ConeGeometry(0.088, 0.24, 14),
         new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
       );
       rHead.rotation.x = -Math.PI / 2;
-      rHead.position.set(0, 0.03, -0.62);
+      rHead.position.set(0, 0.03, -0.65);
       rpg.add(rHead);
       mount.add(rpg);
 
-      // توپ / بمب
-      const ball = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 14, 14),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+      // ۶. توپ استاندارد (زرد با خطوط راهبندان)
+      const stdBall = new THREE.Mesh(
+        new THREE.SphereGeometry(0.135, 16, 16),
+        new THREE.MeshStandardMaterial({ map: stdBallTex, roughness: 0.32 })
       );
-      mount.add(ball);
+      mount.add(stdBall);
 
-      return { pistol, m4, shotgun, bow, rpg, ball };
+      // ۷. توپ سنگین (نارنجی بزرگ‌تر و سنگین‌تر)
+      const heavyBall = new THREE.Mesh(
+        new THREE.SphereGeometry(0.175, 16, 16),
+        new THREE.MeshStandardMaterial({ map: heavyBallTex, roughness: 0.32 })
+      );
+      mount.add(heavyBall);
+
+      // ۸. بمب (تیره با فیتیله و سر قرمز انفجاری)
+      const bombGroup = new THREE.Group();
+      const bombBody = new THREE.Mesh(
+        new THREE.SphereGeometry(0.155, 16, 16),
+        new THREE.MeshStandardMaterial({ map: bombTex, roughness: 0.35 })
+      );
+      bombGroup.add(bombBody);
+      const bombFuse = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.1, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
+      );
+      bombFuse.position.set(0, 0.17, 0);
+      bombGroup.add(bombFuse);
+      const bombSpark = new THREE.Mesh(
+        new THREE.SphereGeometry(0.038, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      bombSpark.position.set(0, 0.23, 0);
+      bombGroup.add(bombSpark);
+      mount.add(bombGroup);
+
+      return { pistol, m4, shotgun, bow, rpg, stdBall, heavyBall, bombGroup };
     }
 
     function createOtherPlayerMesh(colorStr, nameStr, hpVal) {
@@ -2714,7 +2770,6 @@
       rightArmPivot.add(rightArmMesh);
       bodyRoot.add(rightArmPivot);
 
-      // بدنه کامل تانک روی بازیکن دیگر وقتی سوار تانک است
       const otherTankModel = createTankVehicleModel();
       otherTankModel.root.visible = false;
       group.add(otherTankModel.root);
@@ -2808,7 +2863,7 @@
       mesh.position.x += dx * lerpRate;
       mesh.position.z += dz * lerpRate;
 
-      const isTank = Boolean(target.tankActive);
+      const isTank = Boolean(target.tankActive || target.activeWeapon === 'tank');
       if (ud.otherTankModel) {
         ud.otherTankModel.root.visible = isTank;
         if (isTank) {
@@ -2818,7 +2873,6 @@
         }
       }
 
-      // وقتی بازیکن داخل تانک است، بدنه سرباز را درون کابین مخفی می‌کنیم تا تداخل نکند
       ud.bodyRoot.visible = !isTank;
       mesh.rotation.y = isTank ? 0 : (target.yaw || 0);
 
@@ -2869,29 +2923,18 @@
       ud.rightArmPivot.rotation.z = armThrowRotZ;
       ud.headPivot.rotation.x = -nextCrouch * 0.15;
 
-      const w = getWeaponById(target.activeWeapon);
+      const wId = target.activeWeapon;
       const hasItem = target.hasItemInHand !== false;
       const wm = ud.weaponModels;
       if (wm) {
-        wm.pistol.visible = Boolean(!isTank && w?.id === 'pistol');
-        wm.m4.visible = Boolean(!isTank && w?.id === 'm4');
-        wm.shotgun.visible = Boolean(!isTank && w?.id === 'shotgun');
-        wm.bow.visible = Boolean(!isTank && w?.id === 'bow');
-        wm.rpg.visible = Boolean(!isTank && w?.id === 'rpg');
-        wm.ball.visible = Boolean(!isTank && (w?.kind === 'ball' || w?.kind === 'bomb') && hasItem);
-
-        if (wm.ball.visible) {
-          if (w.kind === 'bomb') {
-            wm.ball.material.color.setHex(0x1f2937);
-            wm.ball.scale.setScalar(1.25);
-          } else if (w.id === 'heavy_ball') {
-            wm.ball.material.color.setHex(0xf97316);
-            wm.ball.scale.setScalar(1.25);
-          } else {
-            wm.ball.material.color.setHex(0xfacc15);
-            wm.ball.scale.setScalar(1.0);
-          }
-        }
+        wm.pistol.visible = Boolean(!isTank && wId === 'pistol');
+        wm.m4.visible = Boolean(!isTank && wId === 'm4');
+        wm.shotgun.visible = Boolean(!isTank && wId === 'shotgun');
+        wm.bow.visible = Boolean(!isTank && wId === 'bow');
+        wm.rpg.visible = Boolean(!isTank && wId === 'rpg');
+        wm.stdBall.visible = Boolean(!isTank && wId === 'std_ball' && hasItem);
+        wm.heavyBall.visible = Boolean(!isTank && wId === 'heavy_ball' && hasItem);
+        wm.bombGroup.visible = Boolean(!isTank && wId === 'bomb' && hasItem);
       }
     }
 
@@ -3789,6 +3832,7 @@
           otherMeshes.set(p.id, mesh);
         }
         const prevTarget = otherTargets.get(p.id);
+        const isTankFromServer = Boolean(p.tankActive || p.activeWeapon === 'tank');
         otherTargets.set(p.id, {
           name: p.name,
           hp: p.hp ?? 100,
@@ -3798,7 +3842,7 @@
           hullYaw: typeof p.hullYaw === 'number' ? p.hullYaw : (p.yaw || 0),
           crouchRatio: typeof p.crouchRatio === 'number' ? p.crouchRatio : 0,
           activeWeapon: p.activeWeapon || null,
-          tankActive: Boolean(p.tankActive),
+          tankActive: isTankFromServer,
           hasItemInHand: p.hasItemInHand !== false,
           reloading: Boolean(p.reloading),
           hurtFlash: Boolean(p.hurtFlash) || Boolean(prevTarget?.hurtFlash),
@@ -3954,22 +3998,12 @@
 
         if (now - lastSend >= 40 && me.id) {
           lastSend = now;
-          socket.emit('updateState', {
-            x: me.x,
-            z: me.z,
-            yaw: me.yaw,
-            hullYaw: me.hullYaw,
-            eyeHeight: me.eyeHeight,
-            crouchRatio: me.crouchRatio,
-            activeWeapon: econ.activeWeapon,
-            tankActive: drivingTank
-          });
+          emitPlayerSyncNow();
         }
       } else {
         shopOpenBtn.disabled = !isInShopZone();
       }
 
-      // به‌روزرسانی بدنه تانک خود بازیکن در صحنه
       myTankVehicle.root.visible = drivingTank;
       if (drivingTank) {
         myTankVehicle.root.position.set(me.x, 0, me.z);
