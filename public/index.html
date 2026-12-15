@@ -345,6 +345,7 @@
     });
 
     const ARENA_LIMIT = 18;
+    const CEILING_Y = 4.2;
     const PLAYER_RADIUS = 0.42;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
     const BUNKER_HALF_SIZE = 1.6;
@@ -513,7 +514,7 @@
     scene.add(floorMesh);
 
     const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.6, metalness: 0.15 });
-    const wallHeight = 4.2;
+    const wallHeight = CEILING_Y;
     const wallConfigs = [
       { x: 0, z: -ARENA_LIMIT - WALL_THICKNESS * 0.5, w: ARENA_LIMIT * 2 + WALL_THICKNESS * 2, d: WALL_THICKNESS },
       { x: 0, z: ARENA_LIMIT + WALL_THICKNESS * 0.5, w: ARENA_LIMIT * 2 + WALL_THICKNESS * 2, d: WALL_THICKNESS },
@@ -787,6 +788,17 @@
       return { sphere, ring, radius };
     }
 
+    function removePendingLocalBall(idx) {
+      const loc = pendingLocalBalls[idx];
+      if (!loc) return;
+      scene.remove(loc.sphere);
+      scene.remove(loc.ring);
+      loc.sphere.geometry.dispose();
+      loc.sphere.material.dispose();
+      loc.ring.material.dispose();
+      pendingLocalBalls.splice(idx, 1);
+    }
+
     function updateBallMeshes(ballList) {
       const seen = new Set();
       for (const b of ballList) {
@@ -809,14 +821,20 @@
           };
           ballMeshes.set(b.id, entry);
 
-          for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
+          // Immediately claim and remove matching optimistic ball so only 1 ball is ever shown
+          let bestIdx = -1;
+          let bestDist = 5.5;
+          for (let i = 0; i < pendingLocalBalls.length; i++) {
             const loc = pendingLocalBalls[i];
-            if (loc.weaponId === b.weaponId && Math.hypot(loc.x - b.x, loc.z - b.z) < 2.8) {
-              scene.remove(loc.sphere);
-              scene.remove(loc.ring);
-              pendingLocalBalls.splice(i, 1);
-              break;
+            if (loc.weaponId !== b.weaponId) continue;
+            const d = Math.hypot(loc.x - b.x, loc.z - b.z);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = i;
             }
+          }
+          if (bestIdx !== -1) {
+            removePendingLocalBall(bestIdx);
           }
         }
 
@@ -840,12 +858,21 @@
         if (!seen.has(id)) {
           scene.remove(entry.sphere);
           scene.remove(entry.ring);
+          entry.sphere.geometry.dispose();
+          entry.sphere.material.dispose();
+          entry.ring.material.dispose();
           ballMeshes.delete(id);
         }
       }
     }
 
     function spawnOptimisticProjectile(weaponId, x, y, z, vx, vy, vz, gravity) {
+      // Clear any leftover optimistic ball of the same weapon before spawning a fresh one
+      for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
+        if (pendingLocalBalls[i].weaponId === weaponId) {
+          removePendingLocalBall(i);
+        }
+      }
       const vis = createProjectileVisual(weaponId);
       vis.sphere.position.set(x, y, z);
       vis.ring.position.set(x, 0.02, z);
@@ -862,33 +889,42 @@
       for (let i = pendingLocalBalls.length - 1; i >= 0; i--) {
         const p = pendingLocalBalls[i];
         p.age += dt;
-        if (p.age > 0.65) {
-          scene.remove(p.sphere);
-          scene.remove(p.ring);
-          pendingLocalBalls.splice(i, 1);
+        if (p.age > 0.22) {
+          removePendingLocalBall(i);
           continue;
         }
         p.vy -= p.gravity * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.z += p.vz * dt;
+        if (p.y + p.radius >= CEILING_Y) {
+          p.y = CEILING_Y - p.radius;
+          p.vy = -Math.abs(p.vy) * 0.55;
+        }
         if (p.y < p.radius) {
           p.y = p.radius;
           p.vy = Math.abs(p.vy) * 0.65;
           p.vx *= 0.84;
           p.vz *= 0.84;
         }
+        p.x = Math.max(-ARENA_LIMIT + p.radius, Math.min(ARENA_LIMIT - p.radius, p.x));
+        p.z = Math.max(-ARENA_LIMIT + p.radius, Math.min(ARENA_LIMIT - p.radius, p.z));
         p.sphere.position.set(p.x, p.y, p.z);
         p.ring.position.set(p.x, 0.02, p.z);
       }
     }
 
     function smoothServerBalls(dt) {
-      const rate = Math.min(1, dt * 24);
+      const rate = Math.min(1, dt * 28);
       for (const entry of ballMeshes.values()) {
         entry.sphere.position.x += (entry.targetX - entry.sphere.position.x) * rate;
         entry.sphere.position.y += (entry.targetY - entry.sphere.position.y) * rate;
         entry.sphere.position.z += (entry.targetZ - entry.sphere.position.z) * rate;
+
+        entry.sphere.position.y = Math.max(
+          entry.radius,
+          Math.min(CEILING_Y - entry.radius, entry.sphere.position.y)
+        );
 
         entry.sphere.rotation.x += (entry.targetRotX - entry.sphere.rotation.x) * rate;
         entry.sphere.rotation.y += (entry.targetRotY - entry.sphere.rotation.y) * rate;
@@ -1263,9 +1299,12 @@
       const vy = (dy + lift) * spd;
       const vz = dz * spd;
 
-      const sx = me.x - Math.sin(me.yaw) * 0.45;
-      const sy = me.eyeHeight - 0.08;
-      const sz = me.z - Math.cos(me.yaw) * 0.45;
+      const rawSx = me.x - Math.sin(me.yaw) * 0.45;
+      const rawSz = me.z - Math.cos(me.yaw) * 0.45;
+      const clampedStart = resolveArenaCollision(rawSx, rawSz, me.x, me.z);
+      const sx = clampedStart.x;
+      const sz = clampedStart.z;
+      const sy = Math.max(0.25, Math.min(CEILING_Y - 0.25, me.eyeHeight - 0.08));
 
       me.throwAnim = 1;
       spawnOptimisticProjectile(w.id, sx, sy, sz, vx, vy, vz, w.gravity);
@@ -1323,9 +1362,9 @@
         me.crouchTarget = !me.crouchTarget;
       } else if (e.code === 'KeyE') {
         const nearSwitch =
-          Math.hypot(me.x - 0, me.z - (-ARENA_LIMIT + 0.15)) <= 3.6 ||
-          Math.hypot(me.x - (ARENA_LIMIT - 0.15), me.z - 0) <= 3.6 ||
-          Math.hypot(me.x - (-ARENA_LIMIT + 0.15), me.z - 0) <= 3.6;
+          Math.hypot(me.x - 0, me.z - (-ARENA_LIMIT + 0.15)) <= 5.5 ||
+          Math.hypot(me.x - (ARENA_LIMIT - 0.15), me.z - 0) <= 5.5 ||
+          Math.hypot(me.x - (-ARENA_LIMIT + 0.15), me.z - 0) <= 5.5;
         if (nearSwitch) {
           socket.emit('toggleLights');
         }
