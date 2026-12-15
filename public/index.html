@@ -56,7 +56,7 @@
       display: flex;
       flex-direction: column;
       gap: 5px;
-      min-width: 156px;
+      min-width: 168px;
     }
     #controls-top {
       top: 14px;
@@ -506,8 +506,11 @@
 
   <div id="hud">
     <div id="stats" class="hud-box">
-      <div>جان: <strong id="hp-val">100</strong></div>
-      <div id="tank-armor-row" style="display:none;">زره تانک: <strong id="tank-armor-val" style="color:#38bdf8;">150</strong></div>
+      <div>HP بازیکن: <strong id="hp-val">100</strong></div>
+      <div id="tank-armor-row" style="display:none;">
+        HP تانک: <strong id="tank-armor-val" style="color:#38bdf8;">400</strong>
+        <span style="color:#94a3b8; font-size:11px;">(<span id="tank-timer-val">60</span>s)</span>
+      </div>
       <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
       <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
       <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
@@ -577,6 +580,10 @@
     const PLAYER_RADIUS = 0.42;
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
+
+    const TANK_MAX_HP = 400;
+    const TANK_DURATION_MS = 60000;
+    const TANK_SPEED_FACTOR = 0.70;
 
     // سیستم صدای افکت (SFX) با Web Audio API
     const sfx = (() => {
@@ -707,6 +714,7 @@
     const hpEl = document.getElementById('hp-val');
     const tankArmorRowEl = document.getElementById('tank-armor-row');
     const tankArmorValEl = document.getElementById('tank-armor-val');
+    const tankTimerValEl = document.getElementById('tank-timer-val');
     const coinsEl = document.getElementById('coins-val');
     const shopCoinsEl = document.getElementById('shop-coins-val');
     const weaponEl = document.getElementById('weapon-val');
@@ -737,18 +745,20 @@
     let activeReply = null;
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
 
-    // کاتالوگ سلاح‌ها و آیتم‌های سنگین (آرپی‌جی و تانکِ زره/تیر محدود)
-    let weaponsCatalog = [
-      { id: 'std_ball', name: 'توپ ساده', slot: 1, kind: 'ball', price: 4, damage: 20, speed: 17, maxSpeed: 28, chargeable: true, cooldownMs: 260, gravity: 16.5 },
-      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 8, damage: 34, speed: 15, maxSpeed: 25, chargeable: true, cooldownMs: 320, gravity: 17.5 },
-      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 25, damage: 55, speed: 14, maxSpeed: 23, chargeable: true, cooldownMs: 420, gravity: 16.0 },
-      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 10, packSize: 12, packPrice: 4, damage: 18, speed: 34, cooldownMs: 210, autoFire: true, gravity: 4.0 },
-      { id: 'm4', name: 'ام۴', slot: 5, kind: 'gun', price: 18, packSize: 20, packPrice: 7, damage: 15, speed: 38, cooldownMs: 115, autoFire: true, gravity: 3.5 },
-      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 22, packSize: 6, packPrice: 7, damage: 45, speed: 30, cooldownMs: 520, gravity: 6.5 },
-      { id: 'bow', name: 'کمان', slot: 7, kind: 'gun', price: 14, packSize: 10, packPrice: 5, damage: 28, speed: 24, maxSpeed: 42, chargeable: true, cooldownMs: 260, gravity: 7.5 },
-      { id: 'rpg', name: 'آرپی‌جی', slot: 8, kind: 'gun', price: 45, packSize: 2, packPrice: 18, damage: 75, speed: 22, cooldownMs: 950, gravity: 5.5 },
-      { id: 'tank', name: 'تانک (زره ۱۵۰)', slot: 9, kind: 'tank', price: 85, packSize: 4, packPrice: 28, armor: 150, damage: 85, speed: 24, cooldownMs: 1100, gravity: 6.0 }
+    // کاتالوگ بالانس‌شده مطابق جدول و اصول تعیین‌شده
+    const CANONICAL_CATALOG = [
+      { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', price: 5, damage: 2, speed: 17, maxSpeed: 26, chargeable: true, cooldownMs: 240, gravity: 16.5 },
+      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', price: 15, damage: 5, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 320, gravity: 17.5 },
+      { id: 'bomb', name: 'بمب', slot: 3, kind: 'bomb', price: 55, damage: 45, splashDamage: 24, blastRadius: 3.6, speed: 14.5, maxSpeed: 23, chargeable: true, cooldownMs: 550, gravity: 16.0 },
+      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', price: 40, packSize: 16, packPrice: 8, damage: 15, speed: 36, cooldownMs: 200, autoFire: true, gravity: 3.5 },
+      { id: 'm4', name: 'M4', slot: 5, kind: 'gun', price: 75, packSize: 30, packPrice: 12, damage: 12, speed: 40, cooldownMs: 105, autoFire: true, gravity: 3.0 },
+      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', price: 100, packSize: 8, packPrice: 15, damage: 35, falloffStart: 7, falloffEnd: 18, minDamageRatio: 0.45, speed: 32, cooldownMs: 560, gravity: 5.5 },
+      { id: 'bow', name: 'تیرکمون', slot: 7, kind: 'gun', price: 55, packSize: 12, packPrice: 9, damage: 22, speed: 25, maxSpeed: 44, chargeable: true, cooldownMs: 250, gravity: 6.5 },
+      { id: 'rpg', name: 'RPG', slot: 8, kind: 'gun', price: 90, packSize: 3, packPrice: 22, damage: 65, splashDamage: 32, blastRadius: 4.0, selfDamageFactor: 0.35, speed: 24, cooldownMs: 1050, gravity: 4.8 },
+      { id: 'tank', name: 'تانک', slot: 9, kind: 'tank', price: 250, packSize: 12, packPrice: 25, armor: TANK_MAX_HP, durationMs: TANK_DURATION_MS, speedFactor: TANK_SPEED_FACTOR, damage: 40, splashDamage: 22, blastRadius: 3.4, speed: 26, cooldownMs: 950, gravity: 5.2 }
     ];
+
+    let weaponsCatalog = CANONICAL_CATALOG.map((item) => ({ ...item }));
 
     const econ = {
       coins: 10,
@@ -758,6 +768,7 @@
       ballCounts: { std_ball: 0, heavy_ball: 0, bomb: 0 },
       tankActive: false,
       tankArmor: 0,
+      tankExpiresAt: 0,
       reloadingUntil: 0
     };
 
@@ -797,7 +808,7 @@
     const pendingLocalBalls = [];
     const explosionEffects = [];
 
-    // سکه‌های رندوم ظاهرشده روی زمین (دیرتر و متعادل‌تر)
+    // سکه‌های رندوم ظاهرشده روی زمین
     const randomCoinDrops = new Map();
     let nextRandomCoinAt = performance.now() + (18000 + Math.random() * 17000);
     let randomCoinSeq = 1;
@@ -897,6 +908,28 @@
       return weaponsCatalog.find((w) => w.id === id) || null;
     }
 
+    function getRemainingTankSec() {
+      if (!econ.tankActive || econ.tankArmor <= 0 || !econ.tankExpiresAt) return 0;
+      return Math.max(0, Math.ceil((econ.tankExpiresAt - Date.now()) / 1000));
+    }
+
+    function expireTankIfNeeded(reasonText = 'مدت ۶۰ ثانیه‌ای تانک به پایان رسید!') {
+      if (!econ.tankActive) return false;
+      const expiredByTime = econ.tankExpiresAt > 0 && Date.now() >= econ.tankExpiresAt;
+      const depletedByHp = econ.tankArmor <= 0;
+      if (!expiredByTime && !depletedByHp) return false;
+
+      econ.tankActive = false;
+      econ.tankArmor = 0;
+      econ.tankExpiresAt = 0;
+      if (econ.activeWeapon === 'tank') {
+        econ.activeWeapon = null;
+      }
+      updateEconomyHud();
+      msgEl.textContent = reasonText;
+      return true;
+    }
+
     function getWeaponCount(w) {
       if (!w) return 0;
       if (w.kind === 'ball' || w.kind === 'bomb') return econ.ballCounts[w.id] || 0;
@@ -910,7 +943,7 @@
         return (econ.ballCounts[w.id] || 0) > 0;
       }
       if (w.kind === 'tank') {
-        return Boolean(econ.tankActive && econ.tankArmor > 0);
+        return Boolean(econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0);
       }
       return Boolean(econ.ownedWeapons[w.id]);
     }
@@ -992,9 +1025,11 @@
       coinsEl.textContent = econ.coins;
       shopCoinsEl.textContent = econ.coins;
 
-      const showTankBar = Boolean(econ.tankActive && econ.tankArmor > 0);
+      const remSec = getRemainingTankSec();
+      const showTankBar = Boolean(econ.tankActive && econ.tankArmor > 0 && remSec > 0);
       tankArmorRowEl.style.display = showTankBar ? 'block' : 'none';
       tankArmorValEl.textContent = Math.max(0, Math.round(econ.tankArmor));
+      if (tankTimerValEl) tankTimerValEl.textContent = remSec;
 
       const w = getWeaponById(econ.activeWeapon);
       if (!w) {
@@ -1032,8 +1067,9 @@
           econ.activeWeapon = w.id;
         } else if (w.kind === 'tank') {
           econ.tankActive = true;
-          econ.tankArmor = w.armor || 150;
-          econ.ammoState[w.id] = { mag: w.packSize || 4, reserve: 0 };
+          econ.tankArmor = w.armor || TANK_MAX_HP;
+          econ.tankExpiresAt = Date.now() + (w.durationMs || TANK_DURATION_MS);
+          econ.ammoState[w.id] = { mag: w.packSize || 12, reserve: 0 };
           econ.activeWeapon = w.id;
         } else {
           econ.ownedWeapons[w.id] = true;
@@ -1046,10 +1082,14 @@
         if (econ.coins < w.packPrice) return;
         econ.coins -= w.packPrice;
         if (w.kind === 'tank') {
-          econ.tankActive = true;
-          if (econ.tankArmor <= 0) econ.tankArmor = w.armor || 150;
+          // تانک قابلیت ترمیم ندارد؛ فقط در صورت فعال بودن مهمات توپ اضافه می‌شود
+          if (!econ.tankActive || econ.tankArmor <= 0 || getRemainingTankSec() <= 0) {
+            econ.coins += w.packPrice;
+            msgEl.textContent = 'تانک فعال نیست یا قابلیت ترمیم ندارد!';
+            return;
+          }
           const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
-          econ.ammoState[w.id] = { mag: st.mag + (w.packSize || 4), reserve: st.reserve };
+          econ.ammoState[w.id] = { mag: st.mag + (w.packSize || 12), reserve: st.reserve };
           econ.activeWeapon = w.id;
         } else {
           const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
@@ -1066,7 +1106,9 @@
         const isBall = w.kind === 'ball' || w.kind === 'bomb';
         const isTank = w.kind === 'tank';
         const ballCnt = econ.ballCounts[w.id] || 0;
-        const owned = isBall ? ballCnt > 0 : (isTank ? Boolean(econ.tankActive && econ.tankArmor > 0) : Boolean(econ.ownedWeapons[w.id]));
+        const owned = isBall
+          ? ballCnt > 0
+          : (isTank ? Boolean(econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0) : Boolean(econ.ownedWeapons[w.id]));
         const equipped = econ.activeWeapon === w.id;
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
 
@@ -1079,23 +1121,23 @@
 
         const info = document.createElement('div');
         info.className = 'shop-info';
-        let hitNote = 'فقط برخورد دقیق با بدن';
+        let hitNote = 'برخورد دقیق با بدن';
         if (w.kind === 'bomb') {
-          hitNote = `پرتاب و انفجار محدوده‌ای بعد از ۱.۴ ثانیه • موجودی: ${ballCnt} دونه`;
+          hitNote = `دمیج مستقیم ${w.damage} و موج انفجار کنترل‌شده ${w.splashDamage || 24} • موجودی: ${ballCnt} دونه`;
         } else if (isBall) {
-          hitNote = `نگه‌دار برای شارژ قدرت • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`;
+          hitNote = `سلاح اقتصادی شروع بازی • موجودی: ${ballCnt} دونه • با E از زمین برداشته می‌شود`;
         } else if (w.id === 'bow') {
-          hitNote = 'نگه‌دار برای کشیدن زه و افزایش قدرت/سرعت پیکان';
+          hitNote = 'نگه‌دار برای کشیدن زه و افزایش سرعت/دقت پیکان';
         } else if (w.id === 'shotgun') {
-          hitNote = 'قوی در فاصله نزدیک (۴۵) و کاهش منصفانه آسیب در فاصله دور';
+          hitNote = 'دمیج ۳۵ در فاصله نزدیک با افت منطقی در مسافت‌های دور';
         } else if (w.id === 'm4') {
-          hitNote = 'نگه‌دار برای رگبار سریع و متعادل';
+          hitNote = 'رگبار سریع با دمیج ۱۲ برای درگیری‌های مداوم و فشار';
         } else if (w.id === 'pistol') {
-          hitNote = 'نگه‌دار برای شلیک متوالی کنترل‌شده';
+          hitNote = 'نیمه‌خودکار/خودکار متعادل برای میانه بازی';
         } else if (w.id === 'rpg') {
-          hitNote = `راکت انفجاری خطرناک (در فاصله نزدیک به خودی هم آسیب می‌زند) • بسته ${w.packSize}تایی = ${w.packPrice} سکه`;
+          hitNote = `دمیج مستقیم ${w.damage} و انفجار ${w.splashDamage || 32} (آسیب به خود در فاصله خیلی نزدیک) • بسته ${w.packSize}تایی = ${w.packPrice} سکه`;
         } else if (isTank) {
-          hitNote = `بدون تایمر زمانی • زره ${w.armor || 150} و گلوله محدود (زره/تیر تمام شود تمام می‌شود) • گلوله ${w.packSize}تایی = ${w.packPrice} سکه`;
+          hitNote = `HP تانک ${w.armor || TANK_MAX_HP} • مدت ۶۰ ثانیه • سرعت ۷۰٪ • دمیج ${w.damage} (انفجار ${w.splashDamage || 22}) • بدون ترمیم`;
         }
 
         info.innerHTML = `
@@ -1126,7 +1168,7 @@
             eqBtn.className = 'btn-equip';
             eqBtn.textContent = 'انتخاب';
             eqBtn.addEventListener('click', () => {
-              socket.emit('selectWeapon', w.id);
+              selectWeaponById(w.id);
             });
             actions.appendChild(eqBtn);
           } else if (equipped && ballCnt > 0) {
@@ -1137,18 +1179,18 @@
             actions.appendChild(badge);
           }
         } else if (isTank) {
-          if (!owned) {
-            const buyTankBtn = document.createElement('button');
-            buyTankBtn.type = 'button';
-            buyTankBtn.className = 'btn-buy';
-            buyTankBtn.textContent = `خرید تانک (${w.price})`;
-            buyTankBtn.disabled = econ.coins < w.price;
-            buyTankBtn.addEventListener('click', () => {
-              socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
-              handleLocalBuyFallback('weapon', w.id);
-            });
-            actions.appendChild(buyTankBtn);
-          } else if (!equipped) {
+          const buyTankBtn = document.createElement('button');
+          buyTankBtn.type = 'button';
+          buyTankBtn.className = 'btn-buy';
+          buyTankBtn.textContent = owned ? 'تانک فعال است' : `خرید تانک (${w.price})`;
+          buyTankBtn.disabled = owned || econ.coins < w.price;
+          buyTankBtn.addEventListener('click', () => {
+            socket.emit('buyItem', { type: 'weapon', weaponId: w.id });
+            handleLocalBuyFallback('weapon', w.id);
+          });
+          actions.appendChild(buyTankBtn);
+
+          if (owned && !equipped) {
             const eqBtn = document.createElement('button');
             eqBtn.type = 'button';
             eqBtn.className = 'btn-equip';
@@ -1187,7 +1229,7 @@
             eqBtn.className = 'btn-equip';
             eqBtn.textContent = 'انتخاب';
             eqBtn.addEventListener('click', () => {
-              socket.emit('selectWeapon', w.id);
+              selectWeaponById(w.id);
             });
             actions.appendChild(eqBtn);
           } else {
@@ -2166,7 +2208,7 @@
     const heavyBallTex = createBallTexture('#f97316', '#9a3412');
     const bombTex = createBallTexture('#1f2937', '#ef4444');
 
-    // ساخت و مدیریت سکه‌های رندوم روی زمین (دیرتر ظاهر شدن و سقف ۲تایی)
+    // سکه‌های رندوم ظاهرشده روی زمین
     function isValidRandomCoinSpot(x, z) {
       if (Math.hypot(x - shopZone.x, z - shopZone.z) < shopZone.radius + 1.0) return false;
       for (const b of bunkers) {
@@ -2196,7 +2238,7 @@
       }
       if (!found) return;
 
-      const amount = Math.floor(2 + Math.random() * 5); // مقدار رندوم بین ۲ تا ۶ سکه
+      const amount = Math.floor(2 + Math.random() * 5);
       const id = `rcoin_${randomCoinSeq++}`;
 
       const group = new THREE.Group();
@@ -2248,7 +2290,7 @@
     function stepRandomCoins(now, dt) {
       if (randomCoinDrops.size < 2 && now >= nextRandomCoinAt) {
         spawnRandomCoinOnGround();
-        nextRandomCoinAt = now + (18000 + Math.random() * 17000); // هر ۱۸ تا ۳۵ ثانیه رندوم
+        nextRandomCoinAt = now + (18000 + Math.random() * 17000);
       }
 
       for (const [id, drop] of randomCoinDrops.entries()) {
@@ -2269,17 +2311,16 @@
       }
     }
 
-    function applyLocalBlastDamage(x, y, z, radius, maxDamage, allowSelfDamage = false) {
+    // بررسی جداگانه آسیب مستقیم و آسیب انفجار برای جلوگیری از چند برابر شدن ناخواسته دمیج
+    function applyLocalBlastDamage(x, y, z, radius, blastDmg, allowSelfDamage = false, selfFactor = 0.35) {
       const distToMe = Math.hypot(me.x - x, me.z - z);
       if (allowSelfDamage && me.alive && me.joined && distToMe <= radius) {
         const falloff = Math.max(0.25, 1 - distToMe / radius);
-        const dmg = Math.round(maxDamage * 0.45 * falloff);
-        if (econ.tankActive && econ.tankArmor > 0) {
+        const dmg = Math.max(1, Math.round(blastDmg * falloff * selfFactor));
+        if (econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0) {
           econ.tankArmor = Math.max(0, econ.tankArmor - dmg);
           if (econ.tankArmor <= 0) {
-            econ.tankActive = false;
-            if (econ.activeWeapon === 'tank') econ.activeWeapon = null;
-            msgEl.textContent = 'زره تانک تمام شد!';
+            expireTankIfNeeded('HP تانک به صفر رسید و از حالت تانک خارج شدی!');
           }
           updateEconomyHud();
         } else {
@@ -2290,6 +2331,9 @@
           if (me.hp <= 0) {
             me.alive = false;
             econ.coins = 0;
+            econ.tankActive = false;
+            econ.tankArmor = 0;
+            econ.tankExpiresAt = 0;
             updateEconomyHud();
             msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
           }
@@ -2297,7 +2341,7 @@
       }
     }
 
-    function spawnExplosionVisual(x, y, z, radius = 4.4) {
+    function spawnExplosionVisual(x, y, z, radius = 4.0) {
       sfx.bombExplode();
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(1, 20, 20),
@@ -2496,7 +2540,7 @@
       rightArmPivot.add(rightArmMesh);
       bodyRoot.add(rightArmPivot);
 
-      // بدنه تانک روی بازیکن وقتی تانک دارد
+      // بدنه تانک روی بازیکن وقتی تانک فعال است
       const tankShellGroup = new THREE.Group();
       tankShellGroup.visible = false;
       const tankTreadsMesh = new THREE.Mesh(
@@ -2754,8 +2798,9 @@
             sfx.ballImpact(Math.abs(b.vy) / 9);
           }
           if (b.weaponId === 'rpg') {
-            spawnExplosionVisual(b.x, b.y, b.z, 4.2);
-            applyLocalBlastDamage(b.x, b.y, b.z, 2.2, 75, true);
+            const wDef = getWeaponById('rpg');
+            spawnExplosionVisual(b.x, b.y, b.z, wDef?.blastRadius || 4.0);
+            applyLocalBlastDamage(b.x, b.y, b.z, wDef?.blastRadius || 4.0, wDef?.splashDamage || 32, true, wDef?.selfDamageFactor || 0.35);
             scene.remove(b.sphere);
             scene.remove(b.ring);
             pendingLocalBalls.splice(i, 1);
@@ -3064,7 +3109,8 @@
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== renderer.domElement || !me.alive || isTyping() || shopModal.classList.contains('open')) return;
       const sens = sensitivities[state.sensIndex];
-      const tankTurnFactor = (econ.tankActive && econ.tankArmor > 0) ? 0.72 : 1.0;
+      const isTankDriving = Boolean(econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0);
+      const tankTurnFactor = isTankDriving ? 0.72 : 1.0;
       me.yaw -= e.movementX * sens * tankTurnFactor;
       me.pitch -= e.movementY * sens * tankTurnFactor;
       me.pitch = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, me.pitch));
@@ -3084,8 +3130,9 @@
         return true;
       }
       if (w.kind === 'tank') {
-        if (!econ.tankActive || econ.tankArmor <= 0) {
-          msgEl.textContent = 'زره تانک تمام شده!';
+        if (expireTankIfNeeded()) return false;
+        if (!econ.tankActive || econ.tankArmor <= 0 || getRemainingTankSec() <= 0) {
+          msgEl.textContent = 'تانک فعال نیست یا زمان ۶۰ ثانیه‌ای آن تمام شده است!';
           return false;
         }
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
@@ -3117,17 +3164,13 @@
       const clampedCharge = Math.max(0, Math.min(1, chargeRatio));
       sfx.shoot(w.id === 'tank' ? 'tank_shell' : w.id, clampedCharge);
 
-      // مصرف محلی مهمات/تعداد برای پاسخ آنی
       if (w.kind === 'gun' || w.kind === 'tank') {
         const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
         if (st.mag > 0) {
           st.mag -= 1;
           econ.ammoState[w.id] = st;
           if (w.kind === 'tank' && st.mag <= 0) {
-            econ.tankActive = false;
-            econ.tankArmor = 0;
-            econ.activeWeapon = null;
-            msgEl.textContent = 'گلوله‌های تانک تمام شد و از حالت تانک خارج شدی!';
+            msgEl.textContent = 'گلوله‌های خشاب تانک تمام شد! از بازار گلوله بخر یا سلاح دیگری انتخاب کن.';
           }
           updateEconomyHud();
         }
@@ -3324,6 +3367,7 @@
       econ.ballCounts = data.ballCounts || econ.ballCounts;
       if (typeof data.tankActive === 'boolean') econ.tankActive = data.tankActive;
       if (typeof data.tankArmor === 'number') econ.tankArmor = data.tankArmor;
+      if (typeof data.tankExpiresAt === 'number') econ.tankExpiresAt = data.tankExpiresAt;
       econ.reloadingUntil = data.reloadingUntil || 0;
       updateEconomyHud();
     });
@@ -3360,6 +3404,7 @@
         econ.coins = 0;
         econ.tankActive = false;
         econ.tankArmor = 0;
+        econ.tankExpiresAt = 0;
         updateEconomyHud();
       }
       appendChatLine({
@@ -3401,16 +3446,9 @@
         shopZone = data.shopZone;
         buildShopBooth();
       }
-      if (Array.isArray(data.weaponsCatalog) && data.weaponsCatalog.length > 0) {
-        // حفظ آرپی‌جی و تانک در صورت عدم وجود در کاتالوگ سرور
-        const merged = [...data.weaponsCatalog];
-        for (const extra of weaponsCatalog) {
-          if (!merged.some((item) => item.id === extra.id)) {
-            merged.push(extra);
-          }
-        }
-        weaponsCatalog = merged;
-      }
+      // حفظ قیمت‌ها و دمیج‌های بالانس‌شده کاتالوگ
+      weaponsCatalog = CANONICAL_CATALOG.map((item) => ({ ...item }));
+
       if (data.economy) {
         econ.coins = data.economy.coins ?? 10;
         econ.activeWeapon = data.economy.activeWeapon ?? null;
@@ -3459,14 +3497,11 @@
 
     socket.on('playerHit', ({ targetId, hp, damage, knockback }) => {
       if (targetId === me.id) {
-        // اگر تانک فعال باشد، ابتدا زره تانک آسیب می‌بیند
-        if (econ.tankActive && econ.tankArmor > 0) {
+        if (econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0) {
           const dmg = Math.max(1, Number(damage) || Math.max(0, me.hp - (hp ?? me.hp)));
           econ.tankArmor = Math.max(0, econ.tankArmor - dmg);
           if (econ.tankArmor <= 0) {
-            econ.tankActive = false;
-            if (econ.activeWeapon === 'tank') econ.activeWeapon = null;
-            msgEl.textContent = 'زره تانک تمام شد!';
+            expireTankIfNeeded('HP تانک تمام شد و از حالت تانک خارج شدی!');
           }
           updateEconomyHud();
           return;
@@ -3492,6 +3527,7 @@
           econ.coins = 0;
           econ.tankActive = false;
           econ.tankArmor = 0;
+          econ.tankExpiresAt = 0;
           updateEconomyHud();
           closeShop();
           msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
@@ -3535,6 +3571,7 @@
         econ.coins = 0;
         econ.tankActive = false;
         econ.tankArmor = 0;
+        econ.tankExpiresAt = 0;
         syncCrouchHud();
         updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
@@ -3594,11 +3631,18 @@
 
     let lastTime = performance.now();
     let lastSend = 0;
+    let lastTankHudTick = 0;
 
     function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+
+      expireTankIfNeeded();
+      if (econ.tankActive && now - lastTankHudTick >= 250) {
+        lastTankHudTick = now;
+        if (tankTimerValEl) tankTimerValEl.textContent = getRemainingTankSec();
+      }
 
       let moveSpeedRatio = 0;
 
@@ -3630,8 +3674,8 @@
         const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
         const sprintMultiplier = wantsSprint ? 1.55 : 1.0;
 
-        const isTankDriving = Boolean(econ.tankActive && econ.tankArmor > 0);
-        const tankSpeedFactor = isTankDriving ? 0.68 : 1.0;
+        const isTankDriving = Boolean(econ.tankActive && econ.tankArmor > 0 && getRemainingTankSec() > 0);
+        const tankSpeedFactor = isTankDriving ? TANK_SPEED_FACTOR : 1.0;
         const crouchFactor = isTankDriving ? 1.0 : (1 - me.crouchRatio * 0.35);
         const speed = 6.2 * crouchFactor * sprintMultiplier * tankSpeedFactor;
         moveSpeedRatio = isMoving ? Math.min(1.55, len * sprintMultiplier * tankSpeedFactor) : 0;
