@@ -2546,66 +2546,60 @@
     }
 
     function createNameHealthPlate(nameStr, hpVal) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 320;
-      canvas.height = 84;
-      const ctx = canvas.getContext('2d');
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 84;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
 
-      const mat = new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        depthTest: true,
-        side: THREE.DoubleSide
-      });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.41), mat);
-      mesh.position.set(0, 2.22, 0);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: true,
+    side: THREE.DoubleSide
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.41), mat);
+  mesh.position.set(0, 2.22, 0);
 
-      function redraw(nextName, nextHp) {
-        const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
-        const roundedHp = Math.round(clampedHp);
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+  function redraw(nextName, nextHp) {
+    const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-        ctx.beginPath();
-        ctx.roundRect(8, 4, 304, 76, 14);
-        ctx.fill();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(8, 4, 304, 76, 14);
+    ctx.fill();
 
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = 'bold 24px Tahoma, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(nextName || 'بازیکن'), 160, 24);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 24px Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(nextName || 'بازیکن'), 160, 24);
 
-        const barX = 36;
-        const barY = 44;
-        const barW = 204;
-        const barH = 15;
-        ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-        ctx.beginPath();
-        ctx.roundRect(barX, barY, barW, barH, 8);
-        ctx.fill();
+    const barX = 46;
+    const barY = 44;
+    const barW = 228;
+    const barH = 16;
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 8);
+    ctx.fill();
 
-        const ratio = clampedHp / 100;
-        if (ratio > 0) {
-          ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
-          ctx.beginPath();
-          ctx.roundRect(barX + 2, barY + 2, Math.max(4, (barW - 4) * ratio), barH - 4, 6);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = 'bold 16px Tahoma, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(`${roundedHp}`, barX + barW + 10, barY + barH / 2 + 1);
-
-        tex.needsUpdate = true;
-      }
-
-      redraw(nameStr, hpVal);
-      return { mesh, redraw };
+    const ratio = clampedHp / 100;
+    if (ratio > 0) {
+      ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
+      ctx.beginPath();
+      ctx.roundRect(barX + 2, barY + 2, Math.max(4, (barW - 4) * ratio), barH - 4, 6);
+      ctx.fill();
     }
+
+    tex.needsUpdate = true;
+  }
+
+  redraw(nameStr, hpVal);
+  return { mesh, redraw };
+}
 
     function createOtherPlayerMesh(colorStr, nameStr, hpVal) {
       const group = new THREE.Group();
