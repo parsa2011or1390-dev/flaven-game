@@ -43,20 +43,104 @@
     }
     .hud-box {
       position: absolute;
-      background: rgba(24, 34, 48, 0.72);
-      border: 1px solid rgba(226, 232, 240, 0.22);
-      border-radius: 10px;
-      padding: 8px 14px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(226, 232, 240, 0.18);
+      border-radius: 12px;
+      padding: 10px 14px;
       font-size: 13px;
-      backdrop-filter: blur(4px);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     }
     #stats {
       top: 14px;
       right: 14px;
       display: flex;
       flex-direction: column;
+      gap: 9px;
+      min-width: 196px;
+    }
+    .hp-block {
+      display: flex;
+      flex-direction: column;
       gap: 5px;
-      min-width: 156px;
+    }
+    .hp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .hp-header strong {
+      font-size: 14px;
+      color: #f8fafc;
+      letter-spacing: 0.3px;
+    }
+    .hp-bar-track {
+      width: 100%;
+      height: 10px;
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .hp-bar-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #16a34a, #4ade80);
+      transition: width 0.16s ease-out, background 0.2s ease;
+    }
+    .stat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 6px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 12.5px;
+      color: #cbd5e1;
+    }
+    .stat-row strong {
+      font-size: 13.5px;
+      color: #f8fafc;
+    }
+    .coin-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #fde047 !important;
+      font-weight: bold;
+    }
+    .coin-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #facc15;
+      box-shadow: 0 0 6px rgba(250, 204, 21, 0.75);
+      display: inline-block;
+    }
+    .death-cycle-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .death-pips {
+      display: inline-flex;
+      gap: 4px;
+    }
+    .death-pip {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.28);
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .death-pip.used {
+      background: #ef4444;
+      border-color: #fca5a5;
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.7);
+      transform: scale(1.08);
     }
     #controls-top {
       top: 14px;
@@ -506,14 +590,37 @@
 
   <div id="hud">
     <div id="stats" class="hud-box">
-      <div>جان: <strong id="hp-val">100</strong></div>
-      <div>سکه: <strong id="coins-val" style="color:#fde047;">10</strong></div>
-      <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
-      <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
-      <div>حذف‌ها: <strong id="kills-val">0</strong></div>
-      <div>مرگ در چرخه: <strong id="save-deaths-val">۰ از ۳</strong></div>
-      <div>مرگ تا حذف سلاح: <strong id="save-remaining-val">پس از خرید سلاح</strong></div>
-      <div>نشستن: <strong id="crouch-val">غیرفعال</strong></div>
+      <div class="hp-block">
+        <div class="hp-header">
+          <span>جان</span>
+          <strong id="hp-val">100</strong>
+        </div>
+        <div class="hp-bar-track">
+          <div id="hp-bar-fill" class="hp-bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <span>سکه</span>
+        <strong class="coin-badge"><span class="coin-dot"></span><span id="coins-val">10</span></strong>
+      </div>
+
+      <div class="stat-row">
+        <span>حذف‌ها</span>
+        <strong id="kills-val">0</strong>
+      </div>
+
+      <div class="stat-row">
+        <span>مرگ در چرخه</span>
+        <div class="death-cycle-wrap">
+          <div class="death-pips">
+            <span class="death-pip" id="death-pip-1"></span>
+            <span class="death-pip" id="death-pip-2"></span>
+            <span class="death-pip" id="death-pip-3"></span>
+          </div>
+          <strong id="save-deaths-val">۰ از ۳</strong>
+        </div>
+      </div>
     </div>
     <div id="controls-top" class="hud-box">
       <button id="shop-open-btn" type="button">بازار (B)</button>
@@ -810,14 +917,16 @@
 
     const vignetteEl = document.getElementById('damage-vignette');
     const hpEl = document.getElementById('hp-val');
+    const hpBarFillEl = document.getElementById('hp-bar-fill');
     const coinsEl = document.getElementById('coins-val');
     const shopCoinsEl = document.getElementById('shop-coins-val');
-    const weaponEl = document.getElementById('weapon-val');
-    const ammoEl = document.getElementById('ammo-val');
     const killsEl = document.getElementById('kills-val');
     const saveDeathsEl = document.getElementById('save-deaths-val');
-    const saveRemainingEl = document.getElementById('save-remaining-val');
-    const crouchEl = document.getElementById('crouch-val');
+    const deathPips = [
+      document.getElementById('death-pip-1'),
+      document.getElementById('death-pip-2'),
+      document.getElementById('death-pip-3')
+    ];
     const powerMeterEl = document.getElementById('power-meter');
     const powerFillEl = document.getElementById('power-fill');
     const hotbarEl = document.getElementById('hotbar');
@@ -904,9 +1013,10 @@
       cameraShakeDuration: 0.34,
       cameraRollDir: 1,
       hurtVignetteTime: 0,
-      hurtVignetteDuration: 0.45
+      hurtVignetteDuration: 0.45,
+      deathCycleCount: 0
     };
-    me.weaponSave = { active: false, deaths: 0, deathsRemaining: 0, lost: false };
+    me.weaponSave = { active: true, deaths: 0, deathsRemaining: 3, lost: false };
     let lastPositionSeq = 0;
 
     const keys = new Set();
@@ -920,6 +1030,49 @@
     const pendingLocalBalls = [];
     const explosionEffects = [];
     const randomCoinDrops = new Map();
+
+    function syncHpHud(hpValue) {
+      const clamped = Math.max(0, Math.min(100, Math.round(Number(hpValue) || 0)));
+      hpEl.textContent = clamped;
+      if (hpBarFillEl) {
+        hpBarFillEl.style.width = `${clamped}%`;
+        if (clamped > 50) {
+          hpBarFillEl.style.background = 'linear-gradient(90deg, #16a34a, #4ade80)';
+        } else if (clamped > 25) {
+          hpBarFillEl.style.background = 'linear-gradient(90deg, #d97706, #facc15)';
+        } else {
+          hpBarFillEl.style.background = 'linear-gradient(90deg, #dc2626, #f87171)';
+        }
+      }
+    }
+
+    function clearAllOwnedWeaponsLocal() {
+      econ.activeWeapon = null;
+      econ.ownedWeapons = {};
+      econ.ammoState = {};
+      econ.ballCounts = { std_ball: 0, heavy_ball: 0, bomb: 0 };
+      econ.reloadingUntil = 0;
+      triggerHold.active = false;
+      updateEconomyHud();
+    }
+
+    function registerCycleDeathLocal() {
+      me.deathCycleCount += 1;
+      if (me.deathCycleCount >= 3) {
+        clearAllOwnedWeaponsLocal();
+        me.deathCycleCount = 0;
+        me.weaponSave = { active: true, deaths: 0, deathsRemaining: 3, lost: true };
+        msgEl.textContent = '۳ بار در چرخه مردی؛ تمام سلاح‌ها حذف شدند و چرخه ریست شد!';
+      } else {
+        me.weaponSave = {
+          active: true,
+          deaths: me.deathCycleCount,
+          deathsRemaining: 3 - me.deathCycleCount,
+          lost: false
+        };
+      }
+      updateWeaponSaveHud();
+    }
 
     function getWeaponSvgIcon(weaponId) {
       switch (weaponId) {
@@ -1100,25 +1253,6 @@
     function updateEconomyHud() {
       coinsEl.textContent = econ.coins;
       shopCoinsEl.textContent = econ.coins;
-
-      const w = getWeaponById(econ.activeWeapon);
-      if (!w) {
-        weaponEl.textContent = 'ندارد';
-        ammoEl.textContent = '-';
-      } else {
-        weaponEl.textContent = `[${w.slot}] ${w.name}`;
-        if (w.kind === 'ball' || w.kind === 'bomb') {
-          const cnt = econ.ballCounts[w.id] || 0;
-          ammoEl.textContent = `${cnt} دونه`;
-        } else {
-          const st = econ.ammoState[w.id] || { mag: 0, reserve: 0 };
-          const isReloading = econ.reloadingUntil > Date.now();
-          ammoEl.textContent = isReloading
-            ? 'در حال ریلود...'
-            : `${st.mag} / ${st.reserve}`;
-        }
-      }
-
       renderHotbar();
 
       if (shopModal.classList.contains('open')) {
@@ -1127,15 +1261,15 @@
     }
 
     function updateWeaponSaveHud(status = me.weaponSave) {
-      const current = status || { active: false, deaths: 0, deathsRemaining: 0, lost: false };
-      if (!current.active) {
-        saveDeathsEl.textContent = '۰ از ۳';
-        saveRemainingEl.textContent = current.lost ? 'سلاح‌ها حذف شدند | چرخه جدید' : 'پس از خرید سلاح';
-        return;
+      const rawDeaths = Number(status?.deaths ?? me.deathCycleCount ?? 0);
+      const cycleDeaths = Math.max(0, Math.min(3, rawDeaths % 3));
+      me.deathCycleCount = cycleDeaths;
+      saveDeathsEl.textContent = `${cycleDeaths} از ۳`;
+      for (let i = 0; i < deathPips.length; i++) {
+        if (deathPips[i]) {
+          deathPips[i].classList.toggle('used', i < cycleDeaths);
+        }
       }
-
-      saveDeathsEl.textContent = `${Math.max(0, current.deaths || 0)} از ۳`;
-      saveRemainingEl.textContent = `${Math.max(0, current.deathsRemaining || 0)} مرگ تا حذف سلاح‌ها`;
     }
 
     function renderShopItems() {
@@ -1285,6 +1419,8 @@
     nameInput.value = state.playerName;
     nameInput.focus();
     killsEl.textContent = state.kills;
+    syncHpHud(100);
+    updateWeaponSaveHud();
     sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
 
     sensBtn.addEventListener('click', () => {
@@ -2224,15 +2360,8 @@
       return { x, z };
     }
 
-    function syncCrouchHud() {
-      const isCrouching = me.targetCrouchRatio >= 0.15;
-      crouchEl.textContent = isCrouching ? 'فعال' : 'غیرفعال';
-    }
-    syncCrouchHud();
-
     function setCrouchRatio(nextRatio) {
       me.targetCrouchRatio = Math.max(0, Math.min(1, nextRatio));
-      syncCrouchHud();
     }
 
     function resolveOtherPlayerCollisions(x, z) {
@@ -2466,24 +2595,32 @@
       });
     }
 
+    function handleLocalPlayerDeath() {
+      if (!me.alive) return;
+      me.alive = false;
+      triggerHold.active = false;
+      econ.coins = 0;
+      updateEconomyHud();
+      closeShop();
+      registerCycleDeathLocal();
+      if (!msgEl.textContent.includes('چرخه')) {
+        msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
+      }
+    }
+
     function applyLocalBlastDamage(x, y, z, radius = 4.2, damage = 120) {
       if (!me.joined || !me.alive || !me.id) return;
       const dist = Math.hypot(me.x - x, me.eyeHeight - y, me.z - z);
       if (dist <= radius) {
         const nextHp = Math.max(0, me.hp - damage);
         me.hp = nextHp;
-        hpEl.textContent = nextHp;
+        syncHpHud(nextHp);
         me.cameraShakeDuration = 0.34;
         me.cameraShakeTime = me.cameraShakeDuration;
         me.hurtVignetteDuration = 0.45;
         me.hurtVignetteTime = me.hurtVignetteDuration;
         if (nextHp <= 0) {
-          me.alive = false;
-          triggerHold.active = false;
-          econ.coins = 0;
-          updateEconomyHud();
-          closeShop();
-          msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
+          handleLocalPlayerDeath();
         }
       }
     }
@@ -3257,7 +3394,7 @@
       if (!locked) {
         triggerHold.active = false;
       }
-      if (!locked && me.joined && !isTyping() && !shopModal.classList.contains('open') && !msgEl.textContent.startsWith('حذف شدی!')) {
+      if (!locked && me.joined && !isTyping() && !shopModal.classList.contains('open') && !msgEl.textContent.startsWith('حذف شدی!') && !msgEl.textContent.includes('چرخه')) {
         msgEl.textContent = 'ماوس آزاد شد (ESC) • ←/→ یا کلیک سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود';
       } else if (locked && me.joined) {
         msgEl.textContent = 'نگه‌دار: شارژ توپ/تیرکمون یا رگبار • ←/→ سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود • F چراغ';
@@ -3511,7 +3648,7 @@
       if (appleId) removeAppleMesh(appleId);
       if (playerId === me.id) {
         me.hp = hp;
-        hpEl.textContent = hp;
+        syncHpHud(hp);
         msgEl.textContent = `سیب خوردی! +${healed} جان`;
       } else {
         const target = otherTargets.get(playerId);
@@ -3539,9 +3676,20 @@
       if (!playerId || !status) return;
       weaponSaveStatusById.set(playerId, status);
       if (playerId === me.id) {
-        me.weaponSave = status;
+        const serverDeaths = Number(status.deaths ?? 0);
+        me.deathCycleCount = Math.max(me.deathCycleCount, serverDeaths % 3);
+        me.weaponSave = {
+          ...status,
+          deaths: me.deathCycleCount,
+          deathsRemaining: 3 - me.deathCycleCount
+        };
         updateWeaponSaveHud();
-        if (change === 'lost') msgEl.textContent = 'سلاح‌ها حذف شدند؛ چرخه جدید آغاز شد.';
+        if (change === 'lost') {
+          clearAllOwnedWeaponsLocal();
+          me.deathCycleCount = 0;
+          updateWeaponSaveHud({ deaths: 0 });
+          msgEl.textContent = 'سلاح‌ها حذف شدند؛ چرخه جدید آغاز شد.';
+        }
       }
 
       const target = otherTargets.get(playerId);
@@ -3593,8 +3741,7 @@
         saveLocal();
       }
       if (victimId === me.id) {
-        econ.coins = 0;
-        updateEconomyHud();
+        handleLocalPlayerDeath();
       }
       appendChatLine({
         system: true,
@@ -3640,7 +3787,11 @@
       for (const entry of data.weaponSaveStates || []) {
         if (entry?.playerId && entry.status) weaponSaveStatusById.set(entry.playerId, entry.status);
       }
-      me.weaponSave = weaponSaveStatusById.get(me.id) || me.weaponSave;
+      const srvSave = weaponSaveStatusById.get(me.id);
+      if (srvSave) {
+        me.deathCycleCount = Math.max(me.deathCycleCount, Number(srvSave.deaths || 0) % 3);
+        me.weaponSave = { ...srvSave, deaths: me.deathCycleCount };
+      }
       updateWeaponSaveHud();
       if (typeof data.lightsOn === 'boolean') applyRoomLights(data.lightsOn);
       if (data.shopZone) {
@@ -3671,17 +3822,13 @@
         me.targetCrouchRatio = initRatio;
         me.eyeHeight = EYE_STAND + (EYE_CROUCH - EYE_STAND) * initRatio;
         me.hp = selfData.hp ?? 100;
-        hpEl.textContent = me.hp;
-        syncCrouchHud();
+        syncHpHud(me.hp);
       }
       updateBallMeshes(data.balls || []);
       updateGroundBallMeshes(data.groundBalls || []);
       updateAppleMeshes(data.appleDrops || []);
       updateMoneyDropMeshes(data.moneyDrops || []);
       updateRandomCoinMeshes(data.randomCoinDrops || []);
-      for (const entry of data.weaponSaveStates || []) {
-        if (entry?.playerId && entry.status) weaponSaveStatusById.set(entry.playerId, entry.status);
-      }
       if (me.joined && state.playerName) {
         socket.emit('setName', state.playerName);
       }
@@ -3703,7 +3850,7 @@
     socket.on('playerHit', ({ targetId, hp, knockback }) => {
       if (targetId === me.id) {
         me.hp = hp;
-        hpEl.textContent = hp;
+        syncHpHud(hp);
 
         if (knockback) {
           me.knockVx += (knockback.x || 0) * 9.5;
@@ -3717,12 +3864,7 @@
         me.hurtVignetteTime = me.hurtVignetteDuration;
 
         if (hp <= 0) {
-          me.alive = false;
-          triggerHold.active = false;
-          econ.coins = 0;
-          updateEconomyHud();
-          closeShop();
-          msgEl.textContent = 'حذف شدی! ۳ ثانیه تا بازگشت...';
+          handleLocalPlayerDeath();
         }
       } else {
         const target = otherTargets.get(targetId);
@@ -3759,9 +3901,8 @@
         me.knockVz = 0;
         me.hurtVignetteTime = 0;
         vignetteEl.style.opacity = '0';
-        hpEl.textContent = me.hp;
+        syncHpHud(me.hp);
         econ.coins = 0;
-        syncCrouchHud();
         updateEconomyHud();
         msgEl.textContent = 'دوباره وارد بازی شدی!';
       }
@@ -3789,7 +3930,11 @@
       for (const entry of sync.weaponSaveStates || []) {
         if (entry?.playerId && entry.status) weaponSaveStatusById.set(entry.playerId, entry.status);
       }
-      me.weaponSave = weaponSaveStatusById.get(me.id) || me.weaponSave;
+      const srvSave = weaponSaveStatusById.get(me.id);
+      if (srvSave) {
+        me.deathCycleCount = Math.max(me.deathCycleCount, Number(srvSave.deaths || 0) % 3);
+        me.weaponSave = { ...srvSave, deaths: me.deathCycleCount };
+      }
       updateWeaponSaveHud();
       const activeIds = new Set();
 
@@ -3986,4 +4131,3 @@
   </script>
 </body>
 </html>
-```[cite: 5]
