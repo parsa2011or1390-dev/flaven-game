@@ -162,6 +162,24 @@ const WEAPONS = {
     radius: 0.22,
     restitution: 0.45,
     rollingFriction: 3.2
+  },
+  rpg: {
+    id: 'rpg',
+    slot: 8,
+    name: 'آرپی‌جی',
+    kind: 'gun',
+    damage: 75,
+    price: 95,
+    packSize: 2,
+    packPrice: 18,
+    magSize: 1,
+    maxReserve: 8,
+    reloadMs: 1700,
+    cooldownMs: 1350,
+    speed: 21,
+    gravity: 5.5,
+    hitRadius: 0.44,
+    radius: 0.22
   }
 };
 
@@ -269,6 +287,52 @@ function randomSpawn() {
     { x: 3.5, z: 11 }
   ];
   return spots[Math.floor(Math.random() * spots.length)];
+}
+
+function isValidRespawnSpot(x, z, player) {
+  if (Math.abs(x) > MOVE_LIMIT || Math.abs(z) > MOVE_LIMIT) return false;
+  if (Math.hypot(x, z) < TREE_TRUNK_BASE_RADIUS + PLAYER_RADIUS + 0.1) return false;
+  if (Math.hypot(x - SHOP_ZONE.x, z - SHOP_ZONE.z) < SHOP_ZONE.radius + 1) return false;
+
+  const bunkerClearance = BUNKER_HALF_SIZE + WALL_THICKNESS * 0.5 + PLAYER_RADIUS;
+  for (const bunker of bunkers) {
+    const dx = x - bunker.x;
+    const dz = z - bunker.z;
+    const c = Math.cos(bunker.rotY);
+    const s = Math.sin(bunker.rotY);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    if (Math.abs(lx) < bunkerClearance && Math.abs(lz) < bunkerClearance) return false;
+  }
+
+  for (const other of players.values()) {
+    if (other.id === player.id || !other.alive) continue;
+    if (Math.hypot(x - other.x, z - other.z) < PLAYER_RADIUS * 2 + 1) return false;
+  }
+  return true;
+}
+
+function randomRespawn(player) {
+  const minDeathDistance = 5;
+  const maxRadius = MOVE_LIMIT - 0.5;
+
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const x = (Math.random() * 2 - 1) * maxRadius;
+    const z = (Math.random() * 2 - 1) * maxRadius;
+    if (Math.hypot(x - player.x, z - player.z) < minDeathDistance) continue;
+    if (isValidRespawnSpot(x, z, player)) return { x, z };
+  }
+
+  const safeSpots = [];
+  for (let x = -maxRadius; x <= maxRadius; x += 1) {
+    for (let z = -maxRadius; z <= maxRadius; z += 1) {
+      if (Math.hypot(x - player.x, z - player.z) < minDeathDistance) continue;
+      if (isValidRespawnSpot(x, z, player)) safeSpots.push({ x, z });
+    }
+  }
+  if (safeSpots.length > 0) return safeSpots[Math.floor(Math.random() * safeSpots.length)];
+
+  throw new Error(`Unable to find a safe respawn location for player ${player.id}`);
 }
 
 function createInitialWeaponsState() {
@@ -818,7 +882,14 @@ io.on('connection', (socket) => {
   });
 
   socket.on('buyItem', (payload) => {
-    if (!player.alive || !payload) return;
+    if (!payload) {
+      socket.emit('shopResult', { ok: false, message: 'درخواست خرید معتبر نیست.' });
+      return;
+    }
+    if (!player.alive) {
+      socket.emit('shopResult', { ok: false, message: 'برای خرید باید زنده باشی.' });
+      return;
+    }
     if (!isNearShop(player)) {
       socket.emit('shopResult', { ok: false, message: 'برای خرید باید کنار بازار کوچک باشی!' });
       return;
@@ -827,7 +898,10 @@ io.on('connection', (socket) => {
     const type = payload.type;
     const weaponId = payload.weaponId;
     const w = WEAPONS[weaponId];
-    if (!w) return;
+    if (!w) {
+      socket.emit('shopResult', { ok: false, message: 'این آیتم در فروشگاه موجود نیست.' });
+      return;
+    }
 
     if (type === 'weapon') {
       if (w.kind === 'ball' || w.kind === 'bomb') {
@@ -901,7 +975,9 @@ io.on('connection', (socket) => {
       }
       syncPlayerEconomy(player);
       socket.emit('shopResult', { ok: true, message: `+${w.packSize} تیر برای ${w.name} خریدی!` });
+      return;
     }
+    socket.emit('shopResult', { ok: false, message: 'نوع درخواست خرید معتبر نیست.' });
   });
 
   socket.on('pickupGroundBall', (ballId) => {
@@ -1099,7 +1175,7 @@ setInterval(() => {
     }
 
     if (!p.alive && p.respawnAt && now >= p.respawnAt) {
-      const sp = randomSpawn();
+      const sp = randomRespawn(p);
       p.x = sp.x;
       p.z = sp.z;
       p.hp = 100;
