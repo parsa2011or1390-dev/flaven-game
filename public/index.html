@@ -511,9 +511,8 @@
       <div>سلاح: <strong id="weapon-val">ندارد</strong></div>
       <div>تعداد / تیر: <strong id="ammo-val">-</strong></div>
       <div>حذف‌ها: <strong id="kills-val">0</strong></div>
-      <div>کشتن مرحله: <strong id="save-kills-val">۰ از —</strong></div>
-      <div>تمدید بعدی: <strong id="save-next-val">پس از خرید سلاح</strong></div>
-      <div>فرصت حفظ سلاح: <strong id="save-lives-val">۰ مرگ</strong></div>
+      <div>مرگ در چرخه: <strong id="save-deaths-val">۰ از ۳</strong></div>
+      <div>مرگ تا حذف سلاح: <strong id="save-remaining-val">پس از خرید سلاح</strong></div>
       <div>نشستن: <strong id="crouch-val">0%</strong></div>
     </div>
     <div id="controls-top" class="hud-box">
@@ -710,9 +709,8 @@
     const weaponEl = document.getElementById('weapon-val');
     const ammoEl = document.getElementById('ammo-val');
     const killsEl = document.getElementById('kills-val');
-    const saveKillsEl = document.getElementById('save-kills-val');
-    const saveNextEl = document.getElementById('save-next-val');
-    const saveLivesEl = document.getElementById('save-lives-val');
+    const saveDeathsEl = document.getElementById('save-deaths-val');
+    const saveRemainingEl = document.getElementById('save-remaining-val');
     const crouchEl = document.getElementById('crouch-val');
     const powerMeterEl = document.getElementById('power-meter');
     const powerFillEl = document.getElementById('power-fill');
@@ -803,7 +801,7 @@
       hurtVignetteTime: 0,
       hurtVignetteDuration: 0.45
     };
-    me.weaponSave = { active: false, deaths: 0, deathsRemaining: 0, kills: 0, requiredKills: 0 };
+    me.weaponSave = { active: false, deaths: 0, deathsRemaining: 0, lost: false };
     let lastPositionSeq = 0;
 
     const keys = new Set();
@@ -1026,30 +1024,24 @@
     }
 
     function updateWeaponSaveHud(status = me.weaponSave) {
-      const current = status || { active: false, kills: 0, requiredKills: 0, deathsRemaining: 0 };
+      const current = status || { active: false, deaths: 0, deathsRemaining: 0, lost: false };
       if (!current.active) {
-        saveKillsEl.textContent = '۰ از —';
-        saveNextEl.textContent = 'پس از خرید سلاح';
-        saveLivesEl.textContent = '۰ مرگ';
+        saveDeathsEl.textContent = '۰ از ۳';
+        saveRemainingEl.textContent = current.lost ? 'سلاح‌ها حذف شدند | چرخه جدید' : 'پس از خرید سلاح';
         return;
       }
 
-      const kills = Math.max(0, current.kills || 0);
-      const required = Math.max(0, current.requiredKills || 0);
-      saveKillsEl.textContent = required > 0 ? `${kills} از ${required}` : `${kills} از —`;
-      saveNextEl.textContent = required > 0
-        ? `${Math.max(0, required - kills)} کشتن دیگر`
-        : 'پس از مرگ اول';
-      saveLivesEl.textContent = `${Math.max(0, current.deathsRemaining || 0)} مرگ`;
+      saveDeathsEl.textContent = `${Math.max(0, current.deaths || 0)} از ۳`;
+      saveRemainingEl.textContent = `${Math.max(0, current.deathsRemaining || 0)} مرگ تا حذف سلاح‌ها`;
     }
 
     function getWeaponSaveStatusKey(status) {
       if (!status) return 'inactive';
       return [
         status.active ? 1 : 0,
-        status.kills || 0,
-        status.requiredKills || 0,
-        status.deathsRemaining || 0
+        status.deaths || 0,
+        status.deathsRemaining || 0,
+        status.lost ? 1 : 0
       ].join(':');
     }
 
@@ -2499,21 +2491,16 @@
         ctx.textAlign = 'center';
         ctx.font = 'bold 16px Tahoma, sans-serif';
         if (status.active) {
-          const kills = Math.max(0, status.kills || 0);
-          const required = Math.max(0, status.requiredKills || 0);
           ctx.fillStyle = '#e2e8f0';
-          ctx.fillText(required > 0 ? `کشتن: ${kills} از ${required}` : `کشتن: ${kills} از —`, 160, 82);
+          ctx.fillText(`مرگ در چرخه: ${Math.max(0, status.deaths || 0)} از ۳`, 160, 82);
           ctx.fillStyle = '#fde68a';
-          ctx.fillText(
-            required > 0 ? `تمدید بعدی: ${Math.max(0, required - kills)} کشتن دیگر` : 'تمدید بعدی: پس از مرگ اول',
-            160,
-            115
-          );
-          ctx.fillStyle = '#bfdbfe';
-          ctx.fillText(`فرصت حفظ سلاح‌ها: ${Math.max(0, status.deathsRemaining || 0)} مرگ`, 160, 148);
+          ctx.fillText(`${Math.max(0, status.deathsRemaining || 0)} مرگ تا حذف سلاح‌ها`, 160, 120);
+        } else if (status.lost) {
+          ctx.fillStyle = '#fca5a5';
+          ctx.fillText('سلاح‌ها حذف شدند | چرخه جدید', 160, 105);
         } else {
           ctx.fillStyle = '#cbd5e1';
-          ctx.fillText('چرخه حفظ سلاح: فعال نیست', 160, 112);
+          ctx.fillText('حفظ سلاح: پس از خرید', 160, 105);
         }
 
         tex.needsUpdate = true;
@@ -3459,11 +3446,7 @@
       if (playerId === me.id) {
         me.weaponSave = status;
         updateWeaponSaveHud();
-        if (change === 'extended') {
-          msgEl.textContent = `سلاح‌ها حفظ شدند؛ فرصت تمدید شد. (${status.deathsRemaining} مرگ باقی‌مانده)`;
-        } else if (change === 'lost') {
-          msgEl.textContent = 'فرصت حفظ سلاح‌ها تمام شد؛ سلاح‌های خریداری‌شده حذف شدند.';
-        }
+        if (change === 'lost') msgEl.textContent = 'سلاح‌ها حذف شدند؛ چرخه جدید آغاز شد.';
       }
 
       const target = otherTargets.get(playerId);
