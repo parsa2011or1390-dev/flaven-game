@@ -2547,20 +2547,67 @@
 
     function createNameHealthPlate(nameStr, hpVal) {
   const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 84;
+  canvas.width = 360;
+  canvas.height = 96;
   const ctx = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
 
-  const mat = new THREE.MeshBasicMaterial({
+  const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
     depthTest: true,
-    side: THREE.DoubleSide
+    depthWrite: false
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.41), mat);
-  mesh.position.set(0, 2.22, 0);
+  const mesh = new THREE.Sprite(mat);
+  mesh.position.set(0, 2.08, 0);
+  mesh.scale.set(1.75, 0.46, 1);
+
+  function redraw(nextName, nextHp) {
+    const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(10, 6, 340, 84, 16);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 26px Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(nextName || 'بازیکن'), 180, 30);
+    ctx.restore();
+
+    const barX = 42;
+    const barY = 54;
+    const barW = 276;
+    const barH = 18;
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.96)';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 9);
+    ctx.fill();
+
+    const ratio = clampedHp / 100;
+    if (ratio > 0) {
+      ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
+      ctx.beginPath();
+      ctx.roundRect(barX + 2, barY + 2, Math.max(6, (barW - 4) * ratio), barH - 4, 7);
+      ctx.fill();
+    }
+
+    tex.needsUpdate = true;
+  }
+
+  redraw(nameStr, hpVal);
+  return { mesh, redraw };
+}
 
   function redraw(nextName, nextHp) {
     const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
