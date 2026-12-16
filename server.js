@@ -377,18 +377,11 @@ function createInitialWeaponsState() {
 
 function createInitialWeaponSaveState() {
   return {
-    active: false,
+    active: true,
     deaths: 0,
-    deathsRemaining: 0,
+    deathsRemaining: 3,
     lost: false
   };
-}
-
-function hasPurchasedWeapons(player) {
-  return WEAPON_LIST.some((weapon) => (
-    player.ownedWeapons[weapon.id]
-    || ((weapon.kind === 'ball' || weapon.kind === 'bomb') && (player.ballCounts[weapon.id] || 0) > 0)
-  ));
 }
 
 function getWeaponSaveStatus(player) {
@@ -401,17 +394,6 @@ function broadcastWeaponSaveStatus(player, change = 'updated') {
     status: getWeaponSaveStatus(player),
     change
   });
-}
-
-function startWeaponSaveCycle(player) {
-  if (player.weaponSave.active || !hasPurchasedWeapons(player)) return;
-  player.weaponSave = {
-    active: true,
-    deaths: 0,
-    deathsRemaining: 3,
-    lost: false
-  };
-  broadcastWeaponSaveStatus(player, 'started');
 }
 
 function clearPurchasedWeapons(player) {
@@ -432,25 +414,26 @@ function clearPurchasedWeapons(player) {
 }
 
 function handleWeaponSaveDeath(player) {
-  if (!player.weaponSave.active || !hasPurchasedWeapons(player)) {
-    const wasActive = player.weaponSave.active;
-    player.weaponSave = createInitialWeaponSaveState();
-    if (wasActive) broadcastWeaponSaveStatus(player, 'updated');
-    return;
-  }
+  const state = player.weaponSave || createInitialWeaponSaveState();
+  state.active = true;
+  state.deaths = (Number(state.deaths) || 0) + 1;
 
-  const state = player.weaponSave;
-  state.deaths += 1;
-  state.deathsRemaining = Math.max(0, 3 - state.deaths);
-
-  if (state.deathsRemaining === 0) {
+  if (state.deaths >= 3) {
     clearPurchasedWeapons(player);
-    player.weaponSave = { ...createInitialWeaponSaveState(), lost: true };
+    player.weaponSave = {
+      active: true,
+      deaths: 0,
+      deathsRemaining: 3,
+      lost: true
+    };
     syncPlayerEconomy(player);
     broadcastWeaponSaveStatus(player, 'lost');
     return;
   }
 
+  state.deathsRemaining = Math.max(0, 3 - state.deaths);
+  state.lost = false;
+  player.weaponSave = state;
   broadcastWeaponSaveStatus(player, 'updated');
 }
 
@@ -1048,7 +1031,6 @@ io.on('connection', (socket) => {
         player.ballCounts[weaponId] = (player.ballCounts[weaponId] || 0) + 1;
         player.ownedWeapons[weaponId] = true;
         player.activeWeapon = weaponId;
-        startWeaponSaveCycle(player);
         syncPlayerEconomy(player);
         socket.emit('shopResult', {
           ok: true,
@@ -1079,7 +1061,6 @@ io.on('connection', (socket) => {
         st.reserve = Math.max(0, initialAmmo - toMag);
       }
 
-      startWeaponSaveCycle(player);
       syncPlayerEconomy(player);
       socket.emit('shopResult', { ok: true, message: `${w.name} خریداری شد!` });
       return;
@@ -1144,7 +1125,6 @@ io.on('connection', (socket) => {
       player.activeWeapon = wId;
     }
     syncPlayerEconomy(player);
-    startWeaponSaveCycle(player);
     const w = WEAPONS[wId];
     socket.emit('shopResult', {
       ok: true,
@@ -1191,10 +1171,6 @@ io.on('connection', (socket) => {
       player.ballCounts[w.id] = count - 1;
       if (player.ballCounts[w.id] <= 0) {
         player.ownedWeapons[w.id] = false;
-      }
-      if (!hasPurchasedWeapons(player) && player.weaponSave.active) {
-        player.weaponSave = createInitialWeaponSaveState();
-        broadcastWeaponSaveStatus(player, 'updated');
       }
       syncPlayerEconomy(player);
     } else if (w.kind === 'gun') {
