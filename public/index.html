@@ -2822,8 +2822,7 @@
       ud.crouchRatio = nextCrouch;
       const bodyScaleY = 1 - nextCrouch * 0.42;
       ud.bodyRoot.scale.set(1, bodyScaleY, 1);
-      ud.namePlate.mesh.position.y = 2.32 * bodyScaleY + 0.12;
-      ud.namePlate.mesh.quaternion.copy(camera.quaternion);
+      ud.namePlate.mesh.position.y = 2.08 * bodyScaleY + 0.06;
 
       if (moveFactor > 0.04) {
         ud.walkPhase += dt * (7 + moveFactor * 6);
