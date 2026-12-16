@@ -194,7 +194,7 @@ const projectiles = new Map();
 const groundBalls = new Map();
 const appleDrops = new Map();
 let appleSeq = 1;
-let nextAppleSpawnAt = Date.now() + 30000 + Math.random() * 20000;
+let nextAppleSpawnAt = Date.now() + 50000 + Math.random() * 20000;
 let projSeq = 1;
 let groundSeq = 1;
 let lightsOn = true;
@@ -207,9 +207,9 @@ function randomAppleSpot() {
 
 function spawnApplesIfDue(now) {
   if (now < nextAppleSpawnAt) return;
-  nextAppleSpawnAt = now + 30000 + Math.random() * 20000;
+  nextAppleSpawnAt = now + 50000 + Math.random() * 20000;
   const requested = 1 + Math.floor(Math.random() * 2);
-  const available = Math.max(0, 3 - appleDrops.size);
+  const available = Math.max(0, 2 - appleDrops.size);
   const count = Math.min(requested, available);
   for (let i = 0; i < count; i++) {
     let spot = randomAppleSpot();
