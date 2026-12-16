@@ -805,13 +805,12 @@
     const ballMeshes = new Map();
     const groundBallMeshes = new Map();
     const appleMeshes = new Map();
+    const moneyDropMeshes = new Map();
     const pendingLocalBalls = [];
     const explosionEffects = [];
 
     // سکه‌های رندوم ظاهرشده روی زمین (دیرتر و متعادل‌تر)
     const randomCoinDrops = new Map();
-    let nextRandomCoinAt = performance.now() + (18000 + Math.random() * 17000);
-    let randomCoinSeq = 1;
 
     function getWeaponSvgIcon(weaponId) {
       switch (weaponId) {
@@ -2176,78 +2175,6 @@
     const heavyBallTex = createBallTexture('#f97316', '#9a3412');
     const bombTex = createBallTexture('#1f2937', '#ef4444');
 
-    // ساخت و مدیریت سکه‌های رندوم روی زمین (دیرتر ظاهر شدن و سقف ۲تایی)
-    function isValidRandomCoinSpot(x, z) {
-      if (Math.hypot(x - shopZone.x, z - shopZone.z) < shopZone.radius + 1.0) return false;
-      for (const b of bunkers) {
-        if (Math.hypot(x - b.x, z - b.z) < BUNKER_HALF_SIZE + 1.2) return false;
-      }
-      for (const drop of randomCoinDrops.values()) {
-        if (Math.hypot(x - drop.x, z - drop.z) < 2.2) return false;
-      }
-      return true;
-    }
-
-    function spawnRandomCoinOnGround() {
-      const maxR = ARENA_LIMIT - 1.6;
-      let spotX = 0;
-      let spotZ = 0;
-      let found = false;
-
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const tx = (Math.random() * 2 - 1) * maxR;
-        const tz = (Math.random() * 2 - 1) * maxR;
-        if (isValidRandomCoinSpot(tx, tz)) {
-          spotX = tx;
-          spotZ = tz;
-          found = true;
-          break;
-        }
-      }
-      if (!found) return;
-
-      const amount = Math.floor(2 + Math.random() * 5); // مقدار رندوم بین ۲ تا ۶ سکه
-      const id = `rcoin_${randomCoinSeq++}`;
-
-      const group = new THREE.Group();
-      group.position.set(spotX, 0.36, spotZ);
-
-      const coinMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.24, 0.24, 0.06, 20),
-        new THREE.MeshStandardMaterial({
-          color: 0xfacc15,
-          emissive: 0x854d0e,
-          metalness: 0.55,
-          roughness: 0.28
-        })
-      );
-      coinMesh.rotation.z = Math.PI / 2;
-      group.add(coinMesh);
-
-      const ringMesh = new THREE.Mesh(
-        new THREE.RingGeometry(0.32, 0.5, 24).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({
-          color: 0xfde047,
-          transparent: true,
-          opacity: 0.52,
-          side: THREE.DoubleSide
-        })
-      );
-      ringMesh.position.y = -0.34;
-      group.add(ringMesh);
-
-      scene.add(group);
-      randomCoinDrops.set(id, {
-        id,
-        x: spotX,
-        z: spotZ,
-        amount,
-        group,
-        coinMesh,
-        phase: Math.random() * Math.PI * 2
-      });
-    }
-
     function removeRandomCoin(id) {
       const drop = randomCoinDrops.get(id);
       if (!drop) return;
@@ -2255,27 +2182,146 @@
       randomCoinDrops.delete(id);
     }
 
-    function stepRandomCoins(now, dt) {
-      if (randomCoinDrops.size < 2 && now >= nextRandomCoinAt) {
-        spawnRandomCoinOnGround();
-        nextRandomCoinAt = now + (18000 + Math.random() * 17000); // هر ۱۸ تا ۳۵ ثانیه رندوم
+    function updateRandomCoinMeshes(list) {
+      const seen = new Set();
+      for (const drop of list || []) {
+        if (!drop?.id || !Number.isFinite(drop.x) || !Number.isFinite(drop.z)) continue;
+        seen.add(drop.id);
+        let entry = randomCoinDrops.get(drop.id);
+        if (!entry) {
+          const group = new THREE.Group();
+          group.position.set(drop.x, Number.isFinite(drop.y) ? drop.y : 0.36, drop.z);
+          const coinMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.24, 0.24, 0.06, 20),
+            new THREE.MeshStandardMaterial({
+              color: 0x9acd32,
+              emissive: 0x3f6212,
+              metalness: 0.42,
+              roughness: 0.3
+            })
+          );
+          coinMesh.rotation.z = Math.PI / 2;
+          group.add(coinMesh);
+          const ringMesh = new THREE.Mesh(
+            new THREE.RingGeometry(0.32, 0.5, 24).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({
+              color: 0xc4f13d,
+              transparent: true,
+              opacity: 0.52,
+              side: THREE.DoubleSide
+            })
+          );
+          ringMesh.position.y = -0.34;
+          group.add(ringMesh);
+          scene.add(group);
+          entry = { group, coinMesh, phase: Math.random() * Math.PI * 2 };
+          randomCoinDrops.set(drop.id, entry);
+        }
+        entry.group.position.set(drop.x, Number.isFinite(drop.y) ? drop.y : 0.36, drop.z);
       }
+      for (const id of randomCoinDrops.keys()) {
+        if (!seen.has(id)) removeRandomCoin(id);
+      }
+    }
 
-      for (const [id, drop] of randomCoinDrops.entries()) {
+    function removeMoneyDrop(id) {
+      const entry = moneyDropMeshes.get(id);
+      if (!entry) return;
+      scene.remove(entry.group);
+      entry.group.traverse((object) => {
+        if (!object.isMesh && !object.isSprite) return;
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) {
+          for (const material of object.material) material.dispose();
+        } else {
+          object.material?.dispose();
+        }
+        object.material?.map?.dispose();
+      });
+      moneyDropMeshes.delete(id);
+    }
+
+    function updateMoneyDropMeshes(list) {
+      const seen = new Set();
+      for (const drop of list || []) {
+        if (!drop?.id || !Number.isFinite(drop.x) || !Number.isFinite(drop.z)) continue;
+        seen.add(drop.id);
+        let entry = moneyDropMeshes.get(drop.id);
+        if (!entry) {
+          const group = new THREE.Group();
+          const bagMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82 });
+          const tieMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.35, roughness: 0.5 });
+          const bag = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), bagMat);
+          bag.scale.set(0.82, 0.92, 0.72);
+          bag.position.y = 0.3;
+          group.add(bag);
+
+          const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 0.14, 10), bagMat);
+          neck.position.y = 0.56;
+          group.add(neck);
+          const tie = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), tieMat);
+          tie.position.y = 0.65;
+          group.add(tie);
+
+          const emblemCanvas = document.createElement('canvas');
+          emblemCanvas.width = 128;
+          emblemCanvas.height = 128;
+          const emblemContext = emblemCanvas.getContext('2d');
+          emblemContext.fillStyle = '#facc15';
+          emblemContext.font = 'bold 100px sans-serif';
+          emblemContext.textAlign = 'center';
+          emblemContext.textBaseline = 'middle';
+          emblemContext.fillText('$', 64, 67);
+          const emblemTexture = new THREE.CanvasTexture(emblemCanvas);
+          const emblem = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.25, 0.25),
+            new THREE.MeshBasicMaterial({ map: emblemTexture, transparent: true, side: THREE.DoubleSide })
+          );
+          emblem.position.set(0, 0.32, 0.216);
+          group.add(emblem);
+
+          const amountCanvas = document.createElement('canvas');
+          amountCanvas.width = 256;
+          amountCanvas.height = 80;
+          const amountContext = amountCanvas.getContext('2d');
+          amountContext.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          amountContext.beginPath();
+          amountContext.roundRect(4, 4, 248, 72, 20);
+          amountContext.fill();
+          amountContext.strokeStyle = '#facc15';
+          amountContext.lineWidth = 5;
+          amountContext.stroke();
+          amountContext.fillStyle = '#fef08a';
+          amountContext.font = 'bold 42px sans-serif';
+          amountContext.textAlign = 'center';
+          amountContext.textBaseline = 'middle';
+          amountContext.fillText(String(drop.amount), 128, 42);
+          const amountTexture = new THREE.CanvasTexture(amountCanvas);
+          const amountLabel = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: amountTexture,
+            transparent: true,
+            depthTest: false
+          }));
+          amountLabel.position.y = 1.05;
+          amountLabel.scale.set(0.85, 0.27, 1);
+          group.add(amountLabel);
+
+          scene.add(group);
+          entry = { group, amount: drop.amount };
+          moneyDropMeshes.set(drop.id, entry);
+        }
+        entry.group.position.set(drop.x, Number.isFinite(drop.y) ? drop.y : 0, drop.z);
+      }
+      for (const id of moneyDropMeshes.keys()) {
+        if (!seen.has(id)) removeMoneyDrop(id);
+      }
+    }
+
+    function stepRandomCoins(dt) {
+      for (const drop of randomCoinDrops.values()) {
         drop.phase += dt * 3.2;
         drop.coinMesh.rotation.y += dt * 2.6;
         drop.coinMesh.position.y = Math.sin(drop.phase) * 0.08;
-
-        if (me.joined && me.alive) {
-          const d = Math.hypot(me.x - drop.x, me.z - drop.z);
-          if (d <= 1.25) {
-            econ.coins += drop.amount;
-            updateEconomyHud();
-            sfx.coinPickup();
-            msgEl.textContent = `+${drop.amount} سکه رندوم از زمین برداشتی!`;
-            removeRandomCoin(id);
-          }
-        }
       }
     }
 
@@ -3345,6 +3391,22 @@
       updateEconomyHud();
     });
 
+    socket.on('moneyDropPicked', ({ dropId, playerId, amount }) => {
+      removeMoneyDrop(dropId);
+      if (playerId === me.id) {
+        sfx.coinPickup();
+        msgEl.textContent = `${amount} سکه پول افتاده را برداشتی!`;
+      }
+    });
+
+    socket.on('randomCoinPicked', ({ dropId, playerId, amount }) => {
+      removeRandomCoin(dropId);
+      if (playerId === me.id) {
+        sfx.coinPickup();
+        msgEl.textContent = `+${amount} سکه رندوم از زمین برداشتی!`;
+      }
+    });
+
     socket.on('shopResult', (res) => {
       if (res?.message) {
         msgEl.textContent = res.message;
@@ -3452,6 +3514,8 @@
       updateBallMeshes(data.balls || []);
       updateGroundBallMeshes(data.groundBalls || []);
       updateAppleMeshes(data.appleDrops || []);
+      updateMoneyDropMeshes(data.moneyDrops || []);
+      updateRandomCoinMeshes(data.randomCoinDrops || []);
       if (me.joined && state.playerName) {
         socket.emit('setName', state.playerName);
       }
@@ -3553,6 +3617,8 @@
       updateBallMeshes(sync.balls || []);
       updateGroundBallMeshes(sync.groundBalls || []);
       updateAppleMeshes(sync.appleDrops || []);
+      updateMoneyDropMeshes(sync.moneyDrops || []);
+      updateRandomCoinMeshes(sync.randomCoinDrops || []);
       const activeIds = new Set();
 
       for (const p of sync.players || []) {
@@ -3718,7 +3784,7 @@
         updateEconomyHud();
       }
 
-      stepRandomCoins(now, dt);
+      stepRandomCoins(dt);
       stepAppleMeshes(dt);
       updateBunkerTrimColors();
       updateFirstPersonHand(dt, moveSpeedRatio, me.crouchRatio, me.alive, me.joined);
