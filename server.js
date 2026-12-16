@@ -355,8 +355,7 @@ function createInitialWeaponSaveState() {
     active: false,
     deaths: 0,
     deathsRemaining: 0,
-    kills: 0,
-    requiredKills: 0
+    lost: false
   };
 }
 
@@ -385,21 +384,13 @@ function startWeaponSaveCycle(player) {
     active: true,
     deaths: 0,
     deathsRemaining: 3,
-    kills: 0,
-    requiredKills: 0
+    lost: false
   };
   broadcastWeaponSaveStatus(player, 'started');
 }
 
-function recordWeaponSaveKill(player) {
-  if (!player.weaponSave.active || player.weaponSave.deaths === 0 || !hasPurchasedWeapons(player)) return;
-  player.weaponSave.kills += 1;
-  broadcastWeaponSaveStatus(player, 'kill');
-}
-
 function clearPurchasedWeapons(player) {
   for (const weapon of WEAPON_LIST) {
-    if (!player.ownedWeapons[weapon.id]) continue;
     player.ownedWeapons[weapon.id] = false;
     const ammo = player.ammoState[weapon.id];
     if (ammo) {
@@ -409,9 +400,6 @@ function clearPurchasedWeapons(player) {
     if (weapon.kind === 'ball' || weapon.kind === 'bomb') {
       player.ballCounts[weapon.id] = 0;
     }
-  }
-  for (const weapon of WEAPON_LIST) {
-    if (weapon.kind === 'ball' || weapon.kind === 'bomb') player.ballCounts[weapon.id] = 0;
   }
   player.activeWeapon = null;
   player.reloadingUntil = 0;
@@ -428,30 +416,17 @@ function handleWeaponSaveDeath(player) {
 
   const state = player.weaponSave;
   state.deaths += 1;
-  state.deathsRemaining = Math.max(0, state.deathsRemaining - 1);
-
-  if (state.deaths === 1) {
-    state.kills = 0;
-    state.requiredKills = 3;
-    broadcastWeaponSaveStatus(player, 'updated');
-    return;
-  }
-
-  const requiredKills = state.deaths + 1;
-  const extended = state.kills >= requiredKills;
-  if (extended) state.deathsRemaining += 1;
-  state.kills = 0;
+  state.deathsRemaining = Math.max(0, 3 - state.deaths);
 
   if (state.deathsRemaining === 0) {
     clearPurchasedWeapons(player);
-    player.weaponSave = createInitialWeaponSaveState();
+    player.weaponSave = { ...createInitialWeaponSaveState(), lost: true };
     syncPlayerEconomy(player);
     broadcastWeaponSaveStatus(player, 'lost');
     return;
   }
 
-  state.requiredKills = state.deaths + 2;
-  broadcastWeaponSaveStatus(player, extended ? 'extended' : 'updated');
+  broadcastWeaponSaveStatus(player, 'updated');
 }
 
 function getActiveWeaponCount(p) {
@@ -827,7 +802,6 @@ function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = nul
       const lastKillAt = attacker.recentKills.get(target.id) || 0;
       const killReward = now - lastKillAt < 12000 ? 6 : 18;
       attacker.recentKills.set(target.id, now);
-      recordWeaponSaveKill(attacker);
       awardCoins(attacker, killReward);
       io.emit('playerKill', {
         killerId: attacker.id,
