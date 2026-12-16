@@ -513,7 +513,7 @@
       <div>حذف‌ها: <strong id="kills-val">0</strong></div>
       <div>مرگ در چرخه: <strong id="save-deaths-val">۰ از ۳</strong></div>
       <div>مرگ تا حذف سلاح: <strong id="save-remaining-val">پس از خرید سلاح</strong></div>
-      <div>نشستن: <strong id="crouch-val">0%</strong></div>
+      <div>نشستن: <strong id="crouch-val">غیرفعال</strong></div>
     </div>
     <div id="controls-top" class="hud-box">
       <button id="shop-open-btn" type="button">بازار (B)</button>
@@ -580,7 +580,6 @@
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 
-    // سیستم صدای افکت (SFX) با Web Audio API
     const sfx = (() => {
       let ctx = null;
       let noiseBuffer = null;
@@ -843,17 +842,16 @@
     let activeReply = null;
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
 
-    // کاتالوگ پیش‌فرض همراه با آرپی‌جی و بمب وان‌شات با قیمت گران‌تر و متعادل
     const DEFAULT_WEAPONS_CATALOG = [
-  { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', damage: 2, price: 5, speed: 17, maxSpeed: 28, chargeable: true, cooldownMs: 320, gravity: 16.5 },
-  { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', damage: 5, price: 15, speed: 14, maxSpeed: 24, chargeable: true, cooldownMs: 420, gravity: 18 },
-  { id: 'm4', name: 'رگباری M4', slot: 3, kind: 'gun', damage: 12, price: 30, packSize: 20, packPrice: 10, speed: 38, autoFire: true, cooldownMs: 115, gravity: 3.5 },
-  { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', damage: 15, price: 40, packSize: 10, packPrice: 8, speed: 34, cooldownMs: 220, gravity: 4 },
-  { id: 'bow', name: 'تیرکمون', slot: 5, kind: 'gun', damage: 22, price: 55, packSize: 8, packPrice: 10, speed: 24, maxSpeed: 42, chargeable: true, cooldownMs: 360, gravity: 8 },
-  { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', damage: 45, price: 75, packSize: 5, packPrice: 12, speed: 30, cooldownMs: 650, gravity: 6 },
-  { id: 'bomb', name: 'بمب', slot: 7, kind: 'bomb', damage: 55, price: 35, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 550, gravity: 16.5 },
-  { id: 'rpg', name: 'آرپی‌جی', slot: 8, kind: 'gun', damage: 75, price: 95, packSize: 2, packPrice: 18, speed: 21, cooldownMs: 1350, gravity: 5.5 }
-];
+      { id: 'std_ball', name: 'توپ استاندارد', slot: 1, kind: 'ball', damage: 2, price: 5, speed: 17, maxSpeed: 28, chargeable: true, cooldownMs: 320, gravity: 16.5 },
+      { id: 'heavy_ball', name: 'توپ سنگین', slot: 2, kind: 'ball', damage: 5, price: 15, speed: 14, maxSpeed: 24, chargeable: true, cooldownMs: 420, gravity: 18 },
+      { id: 'm4', name: 'رگباری M4', slot: 3, kind: 'gun', damage: 12, price: 30, packSize: 20, packPrice: 10, speed: 38, autoFire: true, cooldownMs: 115, gravity: 3.5 },
+      { id: 'pistol', name: 'کلت', slot: 4, kind: 'gun', damage: 15, price: 40, packSize: 10, packPrice: 8, speed: 34, cooldownMs: 220, gravity: 4 },
+      { id: 'bow', name: 'تیرکمون', slot: 5, kind: 'gun', damage: 22, price: 55, packSize: 8, packPrice: 10, speed: 24, maxSpeed: 42, chargeable: true, cooldownMs: 360, gravity: 8 },
+      { id: 'shotgun', name: 'شاتگان', slot: 6, kind: 'gun', damage: 45, price: 75, packSize: 5, packPrice: 12, speed: 30, cooldownMs: 650, gravity: 6 },
+      { id: 'bomb', name: 'بمب', slot: 7, kind: 'bomb', damage: 55, price: 35, speed: 15, maxSpeed: 24, chargeable: true, cooldownMs: 550, gravity: 16.5 },
+      { id: 'rpg', name: 'آرپی‌جی', slot: 8, kind: 'gun', damage: 75, price: 95, packSize: 2, packPrice: 18, speed: 21, cooldownMs: 1350, gravity: 5.5 }
+    ];
 
     let weaponsCatalog = [...DEFAULT_WEAPONS_CATALOG];
 
@@ -921,8 +919,6 @@
     const weaponSaveStatusById = new Map();
     const pendingLocalBalls = [];
     const explosionEffects = [];
-
-    // سکه‌های رندوم ظاهرشده روی زمین (دیرتر و متعادل‌تر)
     const randomCoinDrops = new Map();
 
     function getWeaponSvgIcon(weaponId) {
@@ -1140,16 +1136,6 @@
 
       saveDeathsEl.textContent = `${Math.max(0, current.deaths || 0)} از ۳`;
       saveRemainingEl.textContent = `${Math.max(0, current.deathsRemaining || 0)} مرگ تا حذف سلاح‌ها`;
-    }
-
-    function getWeaponSaveStatusKey(status) {
-      if (!status) return 'inactive';
-      return [
-        status.active ? 1 : 0,
-        status.deaths || 0,
-        status.deathsRemaining || 0,
-        status.lost ? 1 : 0
-      ].join(':');
     }
 
     function renderShopItems() {
@@ -1500,7 +1486,6 @@
 
     fpWeaponRoot.add(fpBowGroup);
 
-    // مدل سه‌بعدی آرپی‌جی در نمای اول‌شخص
     const fpRpgGroup = new THREE.Group();
     fpRpgGroup.position.set(-0.04, 0.01, -0.14);
     const rpgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.52, 14), fpRpgOliveMat);
@@ -2240,8 +2225,8 @@
     }
 
     function syncCrouchHud() {
-      const pct = Math.round(Math.max(0, Math.min(1, me.targetCrouchRatio)) * 100);
-      crouchEl.textContent = `${pct}%`;
+      const isCrouching = me.targetCrouchRatio >= 0.15;
+      crouchEl.textContent = isCrouching ? 'فعال' : 'غیرفعال';
     }
     syncCrouchHud();
 
@@ -2546,107 +2531,68 @@
     }
 
     function createNameHealthPlate(nameStr, hpVal) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 360;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+      const canvas = document.createElement('canvas');
+      canvas.width = 360;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
 
-  const mat = new THREE.SpriteMaterial({
-    map: tex,
-    transparent: true,
-    depthTest: true,
-    depthWrite: false
-  });
-  const mesh = new THREE.Sprite(mat);
-  mesh.position.set(0, 2.08, 0);
-  mesh.scale.set(1.75, 0.46, 1);
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: true,
+        depthWrite: false
+      });
+      const mesh = new THREE.Sprite(mat);
+      mesh.position.set(0, 2.08, 0);
+      mesh.scale.set(1.75, 0.46, 1);
 
-  function redraw(nextName, nextHp) {
-    const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+      function redraw(nextName, nextHp) {
+        const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.beginPath();
-    ctx.roundRect(10, 6, 340, 84, 16);
-    ctx.fill();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(10, 6, 340, 84, 16);
+        ctx.fill();
 
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-    ctx.save();
-    ctx.direction = 'rtl';
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 26px Tahoma, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(nextName || 'بازیکن'), 180, 30);
-    ctx.restore();
+        ctx.save();
+        ctx.direction = 'rtl';
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 26px Tahoma, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(nextName || 'بازیکن'), 180, 30);
+        ctx.restore();
 
-    const barX = 42;
-    const barY = 54;
-    const barW = 276;
-    const barH = 18;
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.96)';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 9);
-    ctx.fill();
+        const barX = 42;
+        const barY = 54;
+        const barW = 276;
+        const barH = 18;
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.96)';
+        ctx.beginPath();
+        ctx.roundRect(barX, barY, barW, barH, 9);
+        ctx.fill();
 
-    const ratio = clampedHp / 100;
-    if (ratio > 0) {
-      ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
-      ctx.beginPath();
-      ctx.roundRect(barX + 2, barY + 2, Math.max(6, (barW - 4) * ratio), barH - 4, 7);
-      ctx.fill();
+        const ratio = clampedHp / 100;
+        if (ratio > 0) {
+          ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
+          ctx.beginPath();
+          ctx.roundRect(barX + 2, barY + 2, Math.max(6, (barW - 4) * ratio), barH - 4, 7);
+          ctx.fill();
+        }
+
+        tex.needsUpdate = true;
+      }
+
+      redraw(nameStr, hpVal);
+      return { mesh, redraw };
     }
-
-    tex.needsUpdate = true;
-  }
-
-  redraw(nameStr, hpVal);
-  return { mesh, redraw };
-}
-
-  function redraw(nextName, nextHp) {
-    const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.beginPath();
-    ctx.roundRect(8, 4, 304, 76, 14);
-    ctx.fill();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 24px Tahoma, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(nextName || 'بازیکن'), 160, 24);
-
-    const barX = 46;
-    const barY = 44;
-    const barW = 228;
-    const barH = 16;
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 8);
-    ctx.fill();
-
-    const ratio = clampedHp / 100;
-    if (ratio > 0) {
-      ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
-      ctx.beginPath();
-      ctx.roundRect(barX + 2, barY + 2, Math.max(4, (barW - 4) * ratio), barH - 4, 6);
-      ctx.fill();
-    }
-
-    tex.needsUpdate = true;
-  }
-
-  redraw(nameStr, hpVal);
-  return { mesh, redraw };
-}
 
     function createOtherPlayerMesh(colorStr, nameStr, hpVal) {
       const group = new THREE.Group();
