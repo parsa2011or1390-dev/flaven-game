@@ -193,10 +193,15 @@ const players = new Map();
 const projectiles = new Map();
 const groundBalls = new Map();
 const appleDrops = new Map();
+const moneyDrops = new Map();
+const randomCoinDrops = new Map();
 let appleSeq = 1;
+let moneyDropSeq = 1;
 let nextAppleSpawnAt = Date.now() + 50000 + Math.random() * 20000;
+let nextRandomCoinAt = Date.now() + 18000 + Math.random() * 17000;
 let projSeq = 1;
 let groundSeq = 1;
+let randomCoinSeq = 1;
 let lightsOn = true;
 
 function randomAppleSpot() {
@@ -227,6 +232,30 @@ function spawnApplesIfDue(now) {
       z: spot.z,
       heal: 5 + Math.floor(Math.random() * 11)
     });
+  }
+}
+
+function spawnRandomCoinsIfDue(now) {
+  if (now < nextRandomCoinAt || randomCoinDrops.size >= 2) return;
+  nextRandomCoinAt = now + 18000 + Math.random() * 17000;
+  const maxRadius = ARENA_LIMIT - 1.6;
+
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const x = (Math.random() * 2 - 1) * maxRadius;
+    const z = (Math.random() * 2 - 1) * maxRadius;
+    if (Math.hypot(x - SHOP_ZONE.x, z - SHOP_ZONE.z) < SHOP_ZONE.radius + 1.0) continue;
+    if (bunkers.some(b => Math.hypot(x - b.x, z - b.z) < BUNKER_HALF_SIZE + 1.2)) continue;
+    if ([...randomCoinDrops.values()].some(drop => Math.hypot(x - drop.x, z - drop.z) < 2.2)) continue;
+
+    const id = `rcoin_${randomCoinSeq++}`;
+    randomCoinDrops.set(id, {
+      id,
+      x,
+      y: 0.36,
+      z,
+      amount: Math.floor(2 + Math.random() * 5)
+    });
+    return;
   }
 }
 
@@ -285,6 +314,34 @@ function awardCoins(p, amount) {
   if (!p || amount <= 0) return;
   p.coins += amount;
   syncPlayerEconomy(p);
+}
+
+function dropPlayerMoney(player) {
+  const amount = player.coins;
+  if (amount <= 0) return;
+
+  player.coins = 0;
+  const drop = {
+    id: `money_${moneyDropSeq++}`,
+    x: player.x,
+    y: 0,
+    z: player.z,
+    amount
+  };
+  moneyDrops.set(drop.id, drop);
+  syncPlayerEconomy(player);
+}
+
+function collectCoinDrop(player, drops, pickupRadius, eventName) {
+  if (!player.alive) return;
+  for (const [dropId, drop] of drops.entries()) {
+    if (Math.hypot(player.x - drop.x, player.z - drop.z) > pickupRadius) continue;
+    if (!drops.delete(dropId)) continue;
+    player.coins += drop.amount;
+    syncPlayerEconomy(player);
+    io.emit(eventName, { dropId, playerId: player.id, amount: drop.amount });
+    return;
+  }
 }
 
 function isNearShop(p) {
@@ -596,6 +653,7 @@ function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = nul
   if (target.hp <= 0 && wasAlive) {
     target.alive = false;
     target.respawnAt = now + 3000;
+    dropPlayerMoney(target);
     if (attacker && attacker.id !== target.id) {
       const lastKillAt = attacker.recentKills.get(target.id) || 0;
       const killReward = now - lastKillAt < 12000 ? 6 : 18;
@@ -682,6 +740,8 @@ io.on('connection', (socket) => {
     balls: [],
     groundBalls: Array.from(groundBalls.values()),
     appleDrops: Array.from(appleDrops.values()),
+    moneyDrops: Array.from(moneyDrops.values()),
+    randomCoinDrops: Array.from(randomCoinDrops.values()),
     economy: {
       coins: player.coins,
       activeWeapon: player.activeWeapon,
@@ -1025,6 +1085,7 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const now = Date.now();
   spawnApplesIfDue(now);
+  spawnRandomCoinsIfDue(now);
   const dt = 0.05;
   const SUBSTEPS = 4;
   const subDt = dt / SUBSTEPS;
@@ -1079,6 +1140,9 @@ setInterval(() => {
         io.emit('applePicked', { appleId, playerId: p.id, hp: p.hp, healed });
       }
     }
+
+    collectCoinDrop(p, moneyDrops, 1.35, 'moneyDropPicked');
+    collectCoinDrop(p, randomCoinDrops, 1.25, 'randomCoinPicked');
   }
 
   for (const [id, proj] of projectiles.entries()) {
@@ -1270,7 +1334,9 @@ setInterval(() => {
     players: syncPlayers,
     balls: syncBalls,
     groundBalls: Array.from(groundBalls.values()),
-    appleDrops: Array.from(appleDrops.values())
+    appleDrops: Array.from(appleDrops.values()),
+    moneyDrops: Array.from(moneyDrops.values()),
+    randomCoinDrops: Array.from(randomCoinDrops.values())
   });
 }, 50);
 
