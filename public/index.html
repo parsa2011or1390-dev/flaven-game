@@ -2545,10 +2545,10 @@
       return tex;
     }
 
-    function createNameHealthPlate(nameStr, hpVal, weaponSave) {
+    function createNameHealthPlate(nameStr, hpVal) {
       const canvas = document.createElement('canvas');
       canvas.width = 320;
-      canvas.height = 176;
+      canvas.height = 84;
       const ctx = canvas.getContext('2d');
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -2559,27 +2559,28 @@
         depthTest: true,
         side: THREE.DoubleSide
       });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.85), mat);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.41), mat);
       mesh.position.set(0, 2.22, 0);
 
-      function redraw(nextName, nextHp, nextWeaponSave = weaponSave) {
+      function redraw(nextName, nextHp) {
         const clampedHp = Math.max(0, Math.min(100, Number(nextHp) || 0));
+        const roundedHp = Math.round(clampedHp);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
         ctx.beginPath();
-        ctx.roundRect(8, 4, 304, 168, 14);
+        ctx.roundRect(8, 4, 304, 76, 14);
         ctx.fill();
 
         ctx.fillStyle = '#f8fafc';
-        ctx.font = 'bold 26px Tahoma, sans-serif';
+        ctx.font = 'bold 24px Tahoma, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(nextName || 'بازیکن'), 160, 25);
+        ctx.fillText(String(nextName || 'بازیکن'), 160, 24);
 
-        const barX = 42;
+        const barX = 36;
         const barY = 44;
-        const barW = 236;
+        const barW = 204;
         const barH = 15;
         ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
         ctx.beginPath();
@@ -2594,21 +2595,10 @@
           ctx.fill();
         }
 
-        const status = nextWeaponSave || { active: false };
-        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f8fafc';
         ctx.font = 'bold 16px Tahoma, sans-serif';
-        if (status.active) {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.fillText(`مرگ در چرخه: ${Math.max(0, status.deaths || 0)} از ۳`, 160, 82);
-          ctx.fillStyle = '#fde68a';
-          ctx.fillText(`${Math.max(0, status.deathsRemaining || 0)} مرگ تا حذف سلاح‌ها`, 160, 120);
-        } else if (status.lost) {
-          ctx.fillStyle = '#fca5a5';
-          ctx.fillText('سلاح‌ها حذف شدند | چرخه جدید', 160, 105);
-        } else {
-          ctx.fillStyle = '#cbd5e1';
-          ctx.fillText('حفظ سلاح: پس از خرید', 160, 105);
-        }
+        ctx.textAlign = 'left';
+        ctx.fillText(`${roundedHp}`, barX + barW + 10, barY + barH / 2 + 1);
 
         tex.needsUpdate = true;
       }
@@ -2697,7 +2687,7 @@
       rightArmPivot.add(rightArmMesh);
       bodyRoot.add(rightArmPivot);
 
-      const namePlate = createNameHealthPlate(nameStr, hpVal, null);
+      const namePlate = createNameHealthPlate(nameStr, hpVal);
       group.add(namePlate.mesh);
 
       const flashableMats = [shirtMat, pantsMat, skinMat, sideHeadMat, topHeadMat];
@@ -2714,7 +2704,6 @@
         namePlate,
         lastName: nameStr || '',
         lastHp: hpVal ?? 100,
-        lastWeaponSaveKey: 'inactive',
         hurtFlashTimer: 0,
         flashableMats,
         baseShirtHex: shirtColor.getHex(),
@@ -2773,13 +2762,10 @@
 
       const nextName = target.name || 'بازیکن';
       const nextHp = target.hp ?? 100;
-      const weaponSave = target.weaponSave || { active: false };
-      const weaponSaveKey = getWeaponSaveStatusKey(weaponSave);
-      if (nextName !== ud.lastName || nextHp !== ud.lastHp || weaponSaveKey !== ud.lastWeaponSaveKey) {
+      if (nextName !== ud.lastName || nextHp !== ud.lastHp) {
         ud.lastName = nextName;
         ud.lastHp = nextHp;
-        ud.lastWeaponSaveKey = weaponSaveKey;
-        ud.namePlate.redraw(nextName, nextHp, weaponSave);
+        ud.namePlate.redraw(nextName, nextHp);
       }
 
       const dx = target.x - mesh.position.x;
@@ -3547,8 +3533,7 @@
         const mesh = otherMeshes.get(playerId);
         if (mesh?.userData?.namePlate) {
           mesh.userData.lastHp = hp;
-          const weaponSave = target?.weaponSave || weaponSaveStatusById.get(playerId) || { active: false };
-          mesh.userData.namePlate.redraw(mesh.userData.lastName, hp, weaponSave);
+          mesh.userData.namePlate.redraw(mesh.userData.lastName, hp);
         }
       }
     });
@@ -4015,3 +4000,4 @@
   </script>
 </body>
 </html>
+```[cite: 5]
