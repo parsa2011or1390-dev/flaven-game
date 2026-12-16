@@ -220,6 +220,7 @@ let nextRandomCoinAt = Date.now() + 18000 + Math.random() * 17000;
 let projSeq = 1;
 let groundSeq = 1;
 let randomCoinSeq = 1;
+let damageAudioSeq = 1;
 let lightsOn = true;
 
 function randomAppleSpot() {
@@ -485,6 +486,29 @@ function collectCoinDrop(player, drops, pickupRadius, eventName) {
     io.emit(eventName, { dropId, playerId: player.id, amount: drop.amount });
     return;
   }
+}
+
+function emitDamageAudioFeedback(target, attacker) {
+  const eventId = damageAudioSeq++;
+  const position = {
+    x: target.x,
+    y: Math.max(0.5, (target.eyeHeight || 1.55) * 0.55),
+    z: target.z
+  };
+
+  if (attacker && attacker.id !== target.id) {
+    io.to(attacker.id).emit('damageAudio', { eventId, type: 'hit-confirm' });
+  }
+  io.to(target.id).emit('damageAudio', { eventId, type: 'victim-hit' });
+
+  const nearbyListeners = attacker && attacker.id !== target.id
+    ? [attacker.id, target.id]
+    : target.id;
+  io.except(nearbyListeners).emit('damageAudio', {
+    eventId,
+    type: 'impact',
+    position
+  });
 }
 
 function isNearShop(p) {
@@ -768,6 +792,7 @@ function computeKnockbackDir(proj, target) {
 function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = null) {
   if (!target || !target.alive) return;
   const wasAlive = target.alive;
+  const previousHp = target.hp;
   target.hp = Math.max(0, target.hp - dmg);
   target.hitFlashUntil = now + 220;
 
@@ -792,6 +817,7 @@ function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = nul
       hop: 0.24 * Math.min(1.3, strength)
     }
   });
+  if (target.hp < previousHp) emitDamageAudioFeedback(target, attacker);
 
   if (target.hp <= 0 && wasAlive) {
     target.alive = false;
