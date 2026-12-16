@@ -350,6 +350,110 @@ function createInitialWeaponsState() {
   return { owned, ammo, ballCounts };
 }
 
+function createInitialWeaponSaveState() {
+  return {
+    active: false,
+    deaths: 0,
+    deathsRemaining: 0,
+    kills: 0,
+    requiredKills: 0
+  };
+}
+
+function hasPurchasedWeapons(player) {
+  return WEAPON_LIST.some((weapon) => (
+    player.ownedWeapons[weapon.id]
+    || ((weapon.kind === 'ball' || weapon.kind === 'bomb') && (player.ballCounts[weapon.id] || 0) > 0)
+  ));
+}
+
+function getWeaponSaveStatus(player) {
+  return { ...player.weaponSave };
+}
+
+function broadcastWeaponSaveStatus(player, change = 'updated') {
+  io.emit('weaponSaveUpdate', {
+    playerId: player.id,
+    status: getWeaponSaveStatus(player),
+    change
+  });
+}
+
+function startWeaponSaveCycle(player) {
+  if (player.weaponSave.active || !hasPurchasedWeapons(player)) return;
+  player.weaponSave = {
+    active: true,
+    deaths: 0,
+    deathsRemaining: 3,
+    kills: 0,
+    requiredKills: 0
+  };
+  broadcastWeaponSaveStatus(player, 'started');
+}
+
+function recordWeaponSaveKill(player) {
+  if (!player.weaponSave.active || player.weaponSave.deaths === 0 || !hasPurchasedWeapons(player)) return;
+  player.weaponSave.kills += 1;
+  broadcastWeaponSaveStatus(player, 'kill');
+}
+
+function clearPurchasedWeapons(player) {
+  for (const weapon of WEAPON_LIST) {
+    if (!player.ownedWeapons[weapon.id]) continue;
+    player.ownedWeapons[weapon.id] = false;
+    const ammo = player.ammoState[weapon.id];
+    if (ammo) {
+      ammo.mag = 0;
+      ammo.reserve = 0;
+    }
+    if (weapon.kind === 'ball' || weapon.kind === 'bomb') {
+      player.ballCounts[weapon.id] = 0;
+    }
+  }
+  for (const weapon of WEAPON_LIST) {
+    if (weapon.kind === 'ball' || weapon.kind === 'bomb') player.ballCounts[weapon.id] = 0;
+  }
+  player.activeWeapon = null;
+  player.reloadingUntil = 0;
+  player.reloadTargetWeapon = null;
+}
+
+function handleWeaponSaveDeath(player) {
+  if (!player.weaponSave.active || !hasPurchasedWeapons(player)) {
+    const wasActive = player.weaponSave.active;
+    player.weaponSave = createInitialWeaponSaveState();
+    if (wasActive) broadcastWeaponSaveStatus(player, 'updated');
+    return;
+  }
+
+  const state = player.weaponSave;
+  state.deaths += 1;
+  state.deathsRemaining = Math.max(0, state.deathsRemaining - 1);
+
+  if (state.deaths === 1) {
+    state.kills = 0;
+    state.requiredKills = 3;
+    broadcastWeaponSaveStatus(player, 'updated');
+    return;
+  }
+
+  const requiredKills = state.deaths + 1;
+  const extended = state.kills >= requiredKills;
+  if (extended) state.deathsRemaining += 1;
+  state.kills = 0;
+
+  if (state.deathsRemaining === 0) {
+    clearPurchasedWeapons(player);
+    player.weaponSave = createInitialWeaponSaveState();
+    syncPlayerEconomy(player);
+    broadcastWeaponSaveStatus(player, 'lost');
+    return;
+  }
+
+  state.requiredKills = state.deaths + 2;
+  broadcastWeaponSaveStatus(player, extended ? 'extended' : 'updated');
+}
+
 function getActiveWeaponCount(p) {
   if (!p.activeWeapon) return 0;
   const w = WEAPONS[p.activeWeapon];
@@ -718,10 +822,12 @@ function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = nul
     target.alive = false;
     target.respawnAt = now + 3000;
     dropPlayerMoney(target);
+    handleWeaponSaveDeath(target);
     if (attacker && attacker.id !== target.id) {
       const lastKillAt = attacker.recentKills.get(target.id) || 0;
       const killReward = now - lastKillAt < 12000 ? 6 : 18;
       attacker.recentKills.set(target.id, now);
+      recordWeaponSaveKill(attacker);
       awardCoins(attacker, killReward);
       io.emit('playerKill', {
         killerId: attacker.id,
@@ -789,7 +895,8 @@ io.on('connection', (socket) => {
     alive: true,
     respawnAt: 0,
     lastSurvivalTick: Date.now(),
-    recentKills: new Map()
+    recentKills: new Map(),
+    weaponSave: createInitialWeaponSaveState()
   };
 
   players.set(socket.id, player);
@@ -806,6 +913,10 @@ io.on('connection', (socket) => {
     appleDrops: Array.from(appleDrops.values()),
     moneyDrops: Array.from(moneyDrops.values()),
     randomCoinDrops: Array.from(randomCoinDrops.values()),
+    weaponSaveStates: Array.from(players.values(), (p) => ({
+      playerId: p.id,
+      status: getWeaponSaveStatus(p)
+    })),
     economy: {
       coins: player.coins,
       activeWeapon: player.activeWeapon,
@@ -913,6 +1024,7 @@ io.on('connection', (socket) => {
         player.ballCounts[weaponId] = (player.ballCounts[weaponId] || 0) + 1;
         player.ownedWeapons[weaponId] = true;
         player.activeWeapon = weaponId;
+        startWeaponSaveCycle(player);
         syncPlayerEconomy(player);
         socket.emit('shopResult', {
           ok: true,
@@ -943,6 +1055,7 @@ io.on('connection', (socket) => {
         st.reserve = Math.max(0, initialAmmo - toMag);
       }
 
+      startWeaponSaveCycle(player);
       syncPlayerEconomy(player);
       socket.emit('shopResult', { ok: true, message: `${w.name} خریداری شد!` });
       return;
@@ -1007,6 +1120,7 @@ io.on('connection', (socket) => {
       player.activeWeapon = wId;
     }
     syncPlayerEconomy(player);
+    startWeaponSaveCycle(player);
     const w = WEAPONS[wId];
     socket.emit('shopResult', {
       ok: true,
@@ -1053,6 +1167,10 @@ io.on('connection', (socket) => {
       player.ballCounts[w.id] = count - 1;
       if (player.ballCounts[w.id] <= 0) {
         player.ownedWeapons[w.id] = false;
+      }
+      if (!hasPurchasedWeapons(player) && player.weaponSave.active) {
+        player.weaponSave = createInitialWeaponSaveState();
+        broadcastWeaponSaveStatus(player, 'updated');
       }
       syncPlayerEconomy(player);
     } else if (w.kind === 'gun') {
@@ -1389,7 +1507,8 @@ setInterval(() => {
       hasItemInHand: getActiveWeaponCount(p) > 0,
       reloading: p.reloadingUntil > now,
       hurtFlash: p.hitFlashUntil > now,
-      threw: p.pendingThrow
+      threw: p.pendingThrow,
+      weaponSave: getWeaponSaveStatus(p)
     });
     p.pendingThrow = false;
   }
@@ -1412,7 +1531,11 @@ setInterval(() => {
     groundBalls: Array.from(groundBalls.values()),
     appleDrops: Array.from(appleDrops.values()),
     moneyDrops: Array.from(moneyDrops.values()),
-    randomCoinDrops: Array.from(randomCoinDrops.values())
+    randomCoinDrops: Array.from(randomCoinDrops.values()),
+    weaponSaveStates: Array.from(players.values(), (p) => ({
+      playerId: p.id,
+      status: getWeaponSaveStatus(p)
+    }))
   });
 }, 50);
 
