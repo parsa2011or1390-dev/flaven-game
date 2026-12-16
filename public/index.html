@@ -586,6 +586,8 @@
       let noiseBuffer = null;
       let lastBounceAt = 0;
       let lastBowPullAt = 0;
+      const lastDamageAudioAt = new Map();
+      const MAX_DAMAGE_AUDIO_DISTANCE = 20;
 
       function ensureCtx() {
         if (!ctx) {
@@ -651,9 +653,114 @@
         osc.stop(t0 + duration + 0.02);
       }
 
+      function setAudioPosition(param, value, time) {
+        if (param) param.setValueAtTime(value, time);
+      }
+
+      function setAudioNodePosition(node, x, y, z, time) {
+        if (node.positionX && node.positionY && node.positionZ) {
+          setAudioPosition(node.positionX, x, time);
+          setAudioPosition(node.positionY, y, time);
+          setAudioPosition(node.positionZ, z, time);
+        } else if (node.setPosition) {
+          node.setPosition(x, y, z);
+        }
+      }
+
+      function playDamageAudio(type, position = null) {
+        const c = ensureCtx();
+        if (!c) return;
+
+        const now = performance.now();
+        const previousAt = lastDamageAudioAt.get(type) || 0;
+        if (now - previousAt < 65) return;
+        lastDamageAudioAt.set(type, now);
+
+        let attenuation = 1;
+        let sourceDestination = null;
+        if (position) {
+          const dx = position.x - camera.position.x;
+          const dy = position.y - camera.position.y;
+          const dz = position.z - camera.position.z;
+          const distance = Math.hypot(dx, dy, dz);
+          if (distance >= MAX_DAMAGE_AUDIO_DISTANCE) return;
+          attenuation = Math.pow(1 - distance / MAX_DAMAGE_AUDIO_DISTANCE, 2);
+
+          const panner = c.createPanner();
+          panner.panningModel = 'HRTF';
+          panner.distanceModel = 'linear';
+          panner.refDistance = 1;
+          panner.maxDistance = MAX_DAMAGE_AUDIO_DISTANCE;
+          panner.rolloffFactor = 1;
+          setAudioNodePosition(panner, position.x, position.y, position.z, c.currentTime);
+          sourceDestination = panner;
+        }
+
+        const t0 = c.currentTime;
+        const gain = c.createGain();
+        const peak = type === 'victim-hit' ? 0.2 : (type === 'impact' ? 0.12 : 0.11);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(peak * attenuation, t0 + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + (type === 'impact' ? 0.16 : 0.12));
+        if (position) {
+          sourceDestination.connect(gain);
+        }
+        gain.connect(c.destination);
+
+        const osc = c.createOscillator();
+        osc.type = type === 'victim-hit' ? 'triangle' : 'sine';
+        const startFreq = type === 'hit-confirm' ? 880 : (type === 'victim-hit' ? 190 : 125);
+        const endFreq = type === 'hit-confirm' ? 1180 : (type === 'victim-hit' ? 105 : 72);
+        osc.frequency.setValueAtTime(startFreq, t0);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + (type === 'impact' ? 0.15 : 0.11));
+        osc.connect(sourceDestination || gain);
+        osc.start(t0);
+        osc.stop(t0 + 0.18);
+
+        if (type !== 'hit-confirm' && noiseBuffer) {
+          const noise = c.createBufferSource();
+          noise.buffer = noiseBuffer;
+          const filter = c.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(type === 'victim-hit' ? 850 : 620, t0);
+          const noiseGain = c.createGain();
+          noiseGain.gain.setValueAtTime(0.0001, t0);
+          noiseGain.gain.linearRampToValueAtTime(peak * attenuation * 0.45, t0 + 0.004);
+          noiseGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.1);
+          noise.connect(filter);
+          filter.connect(noiseGain);
+          noiseGain.connect(sourceDestination || gain);
+          noise.start(t0, Math.random() * 0.5, 0.11);
+        }
+      }
+
       return {
         unlock() {
           ensureCtx();
+        },
+        damageAudio(type, position) {
+          playDamageAudio(type, position);
+        },
+        updateListener(activeCamera) {
+          const c = ctx;
+          if (!c || !c.listener) return;
+          const listener = c.listener;
+          const forward = new THREE.Vector3();
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(activeCamera.quaternion);
+          activeCamera.getWorldDirection(forward);
+          const t = c.currentTime;
+          if (listener.positionX && listener.forwardX && listener.upX) {
+            setAudioNodePosition(listener, activeCamera.position.x, activeCamera.position.y, activeCamera.position.z, t);
+            setAudioPosition(listener.forwardX, forward.x, t);
+            setAudioPosition(listener.forwardY, forward.y, t);
+            setAudioPosition(listener.forwardZ, forward.z, t);
+            setAudioPosition(listener.upX, up.x, t);
+            setAudioPosition(listener.upY, up.y, t);
+            setAudioPosition(listener.upZ, up.z, t);
+          } else if (listener.setPosition && listener.setOrientation) {
+            listener.setPosition(activeCamera.position.x, activeCamera.position.y, activeCamera.position.z);
+            listener.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
+          }
         },
         shoot(weaponId, chargeRatio = 0) {
           if (weaponId === 'pistol') {
@@ -3403,6 +3510,23 @@
     });
 
     const socket = io();
+    const seenDamageAudioEvents = new Set();
+
+    socket.on('damageAudio', ({ eventId, type, position }) => {
+      if (!Number.isSafeInteger(eventId) || seenDamageAudioEvents.has(eventId)) return;
+      seenDamageAudioEvents.add(eventId);
+      if (seenDamageAudioEvents.size > 256) {
+        seenDamageAudioEvents.delete(seenDamageAudioEvents.values().next().value);
+      }
+      if (type === 'hit-confirm' || type === 'victim-hit') {
+        sfx.damageAudio(type);
+      } else if (type === 'impact' && position
+        && Number.isFinite(position.x)
+        && Number.isFinite(position.y)
+        && Number.isFinite(position.z)) {
+        sfx.damageAudio(type, position);
+      }
+    });
 
     socket.on('lightsState', (isOn) => applyRoomLights(isOn));
 
@@ -3876,6 +4000,7 @@
       stepOptimisticBalls(dt);
       smoothServerBalls(dt);
       stepExplosionEffects(dt);
+      sfx.updateListener(camera);
 
       renderer.render(scene, camera);
     }
