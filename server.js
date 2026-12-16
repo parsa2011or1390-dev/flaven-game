@@ -287,7 +287,31 @@ function randomSpawn() {
     { x: -3.5, z: -11 },
     { x: 3.5, z: 11 }
   ];
-  return spots[Math.floor(Math.random() * spots.length)];
+  const minPlayerDistance = PLAYER_RADIUS * 2 + 1;
+  const availableSpots = spots.filter((spot) => Array.from(players.values()).every((player) => !player.alive
+    || Math.hypot(spot.x - player.x, spot.z - player.z) >= minPlayerDistance));
+  if (availableSpots.length > 0) {
+    return availableSpots[Math.floor(Math.random() * availableSpots.length)];
+  }
+
+  const maxRadius = MOVE_LIMIT - 0.5;
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const x = (Math.random() * 2 - 1) * maxRadius;
+    const z = (Math.random() * 2 - 1) * maxRadius;
+    if (isValidRespawnSpot(x, z, { id: null })
+      && Array.from(players.values()).every((player) => !player.alive
+        || Math.hypot(x - player.x, z - player.z) >= minPlayerDistance)) {
+      return { x, z };
+    }
+  }
+
+  return spots.reduce((best, spot) => {
+    const nearestPlayer = Math.min(...Array.from(players.values())
+      .filter((player) => player.alive)
+      .map((player) => Math.hypot(spot.x - player.x, spot.z - player.z)));
+    if (!best || nearestPlayer > best.nearestPlayer) return { ...spot, nearestPlayer };
+    return best;
+  }, null);
 }
 
 function isValidRespawnSpot(x, z, player) {
