@@ -579,11 +579,6 @@
     const TREE_TRUNK_RADIUS = 0.48;
     const ARENA_LIMIT = 18;
     const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
-    const STAMINA_FULL_SPRINT_SECONDS = 17;
-    const STAMINA_STANDING_RECOVERY_SECONDS = 20;
-    const STAMINA_WALKING_RECOVERY_SECONDS = 38;
-    const STAMINA_FULL_SPRINT_MULTIPLIER = 1.55;
-    const STAMINA_EXHAUSTED_SPRINT_MULTIPLIER = 1.08;
 
     // سیستم صدای افکت (SFX) با Web Audio API
     const sfx = (() => {
@@ -911,8 +906,7 @@
       cameraShakeDuration: 0.34,
       cameraRollDir: 1,
       hurtVignetteTime: 0,
-      hurtVignetteDuration: 0.45,
-      stamina: 1
+      hurtVignetteDuration: 0.45
     };
     me.weaponSave = { active: false, deaths: 0, deathsRemaining: 0, lost: false };
     let lastPositionSeq = 0;
@@ -3699,7 +3693,6 @@
         me.x = selfData.x;
         me.z = selfData.z;
         me.yaw = selfData.yaw || 0;
-        if (typeof selfData.stamina === 'number') me.stamina = Math.max(0, Math.min(1, selfData.stamina));
         const initRatio = typeof selfData.crouchRatio === 'number'
           ? Math.max(0, Math.min(1, selfData.crouchRatio))
           : 0;
@@ -3796,7 +3789,6 @@
         me.hurtVignetteTime = 0;
         vignetteEl.style.opacity = '0';
         hpEl.textContent = me.hp;
-        me.stamina = 1;
         econ.coins = 0;
         syncCrouchHud();
         updateEconomyHud();
@@ -3831,13 +3823,7 @@
       const activeIds = new Set();
 
       for (const p of sync.players || []) {
-        if (p.id === me.id) {
-          if (typeof p.staminaRatio === 'number') {
-            const serverStamina = Math.max(0, Math.min(1, p.staminaRatio));
-            me.stamina += (serverStamina - me.stamina) * 0.55;
-          }
-          continue;
-        }
+        if (p.id === me.id) continue;
         activeIds.add(p.id);
         let mesh = otherMeshes.get(p.id);
         if (!mesh) {
@@ -3906,16 +3892,7 @@
 
         const isMoving = len > 0.05;
         const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
-        if (wantsSprint) {
-          me.stamina = Math.max(0, me.stamina - dt / STAMINA_FULL_SPRINT_SECONDS);
-        } else if (isMoving) {
-          me.stamina = Math.min(1, me.stamina + dt / STAMINA_WALKING_RECOVERY_SECONDS);
-        } else {
-          me.stamina = Math.min(1, me.stamina + dt / STAMINA_STANDING_RECOVERY_SECONDS);
-        }
-        const staminaMultiplier = STAMINA_EXHAUSTED_SPRINT_MULTIPLIER
-          + (STAMINA_FULL_SPRINT_MULTIPLIER - STAMINA_EXHAUSTED_SPRINT_MULTIPLIER) * me.stamina;
-        const sprintMultiplier = wantsSprint ? staminaMultiplier : 1.0;
+        const sprintMultiplier = wantsSprint ? 1.55 : 1.0;
 
         const crouchFactor = 1 - me.crouchRatio * 0.35;
         const speed = 6.2 * crouchFactor * sprintMultiplier;
@@ -3983,8 +3960,6 @@
             yaw: me.yaw,
             eyeHeight: me.eyeHeight,
             crouchRatio: me.crouchRatio,
-            isMoving,
-            sprint: wantsSprint,
             seq: ++lastPositionSeq
           });
         }
