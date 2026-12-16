@@ -21,6 +21,11 @@ const TREE_TRUNK_BASE_RADIUS = 0.48;
 const TREE_TRUNK_TOP_RADIUS = 0.34;
 const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 const PICKUP_MAX_DIST = 2.4;
+const STAMINA_FULL_SPRINT_SECONDS = 17;
+const STAMINA_STANDING_RECOVERY_SECONDS = 20;
+const STAMINA_WALKING_RECOVERY_SECONDS = 38;
+const STAMINA_FULL_SPRINT_MULTIPLIER = 1.55;
+const STAMINA_EXHAUSTED_SPRINT_MULTIPLIER = 1.08;
 
 const SHOP_ZONE = {
   x: -13.5,
@@ -789,6 +794,27 @@ function computeKnockbackDir(proj, target) {
   return { kx: dx / dLen, kz: dz / dLen };
 }
 
+function getSprintMultiplier(stamina) {
+  return STAMINA_EXHAUSTED_SPRINT_MULTIPLIER
+    + (STAMINA_FULL_SPRINT_MULTIPLIER - STAMINA_EXHAUSTED_SPRINT_MULTIPLIER)
+      * Math.max(0, Math.min(1, stamina));
+}
+
+function stepPlayerStamina(player, now, isMoving, wantsSprint) {
+  const previousUpdateAt = Number.isFinite(player.staminaUpdatedAt) ? player.staminaUpdatedAt : now;
+  const dt = Math.max(0, Math.min(0.25, (now - previousUpdateAt) / 1000));
+  player.staminaUpdatedAt = now;
+
+  if (wantsSprint && isMoving) {
+    player.stamina = Math.max(0, player.stamina - dt / STAMINA_FULL_SPRINT_SECONDS);
+  } else if (isMoving) {
+    player.stamina = Math.min(1, player.stamina + dt / STAMINA_WALKING_RECOVERY_SECONDS);
+  } else {
+    player.stamina = Math.min(1, player.stamina + dt / STAMINA_STANDING_RECOVERY_SECONDS);
+  }
+  return dt;
+}
+
 function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = null) {
   if (!target || !target.alive) return;
   const wasAlive = target.alive;
@@ -894,6 +920,8 @@ io.on('connection', (socket) => {
     hitFlashUntil: 0,
     alive: true,
     respawnAt: 0,
+    stamina: 1,
+    staminaUpdatedAt: Date.now(),
     lastSurvivalTick: Date.now(),
     recentKills: new Map(),
     weaponSave: createInitialWeaponSaveState()
@@ -955,9 +983,28 @@ io.on('connection', (socket) => {
     const yaw = Number(data.yaw);
     const eyeHeight = Number(data.eyeHeight);
     const crouchRatio = Number(data.crouchRatio);
+    const isMoving = data.isMoving === true;
+    const wantsSprint = data.sprint === true;
+    const now = Date.now();
+    const staminaDt = stepPlayerStamina(player, now, isMoving, wantsSprint);
 
-    const nextX = Number.isFinite(x) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x)) : player.x;
-    const nextZ = Number.isFinite(z) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z)) : player.z;
+    let nextX = Number.isFinite(x) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x)) : player.x;
+    let nextZ = Number.isFinite(z) ? Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z)) : player.z;
+    const authoritativeCrouch = Number.isFinite(crouchRatio)
+      ? Math.max(0, Math.min(1, crouchRatio))
+      : player.crouchRatio;
+    const crouchFactor = 1 - authoritativeCrouch * 0.35;
+    const sprintMultiplier = wantsSprint && isMoving
+      ? getSprintMultiplier(player.stamina)
+      : 1;
+    const maxServerSpeed = 6.2 * crouchFactor * sprintMultiplier;
+    const maxDistance = maxServerSpeed * Math.max(staminaDt, 0.04);
+    const rawDistance = Math.hypot(nextX - player.x, nextZ - player.z);
+    if (rawDistance > maxDistance) {
+      const scale = maxDistance / rawDistance;
+      nextX = player.x + (nextX - player.x) * scale;
+      nextZ = player.z + (nextZ - player.z) * scale;
+    }
     const resolved = resolveTreePlayerCollision(player.x, player.z, nextX, nextZ);
     player.x = resolved.x;
     player.z = resolved.z;
@@ -1303,6 +1350,8 @@ setInterval(() => {
       p.reloadTargetWeapon = null;
       p.hitFlashUntil = 0;
       p.lastSurvivalTick = now;
+      p.stamina = 1;
+      p.staminaUpdatedAt = now;
       for (const w of WEAPON_LIST) {
         if (w.kind === 'gun' && p.ownedWeapons[w.id]) {
           const st = p.ammoState[w.id];
@@ -1508,7 +1557,8 @@ setInterval(() => {
       reloading: p.reloadingUntil > now,
       hurtFlash: p.hitFlashUntil > now,
       threw: p.pendingThrow,
-      weaponSave: getWeaponSaveStatus(p)
+      weaponSave: getWeaponSaveStatus(p),
+      staminaRatio: Math.max(0, Math.min(1, p.stamina))
     });
     p.pendingThrow = false;
   }
