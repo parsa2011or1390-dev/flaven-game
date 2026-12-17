@@ -1099,12 +1099,10 @@
       if (staminaEl) staminaEl.textContent = `${rounded} / 100`;
       if (staminaBarFillEl) {
         staminaBarFillEl.style.width = `${clamped}%`;
-        if (clamped > 30) {
-          staminaBarFillEl.style.background = 'linear-gradient(90deg, #0284c7, #38bdf8)';
-        } else if (clamped > 0) {
-          staminaBarFillEl.style.background = 'linear-gradient(90deg, #d97706, #facc15)';
-        } else {
+        if (clamped <= 20) {
           staminaBarFillEl.style.background = 'linear-gradient(90deg, #dc2626, #f87171)';
+        } else {
+          staminaBarFillEl.style.background = 'linear-gradient(90deg, #0284c7, #38bdf8)';
         }
       }
     }
