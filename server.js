@@ -918,6 +918,7 @@ io.on('connection', (socket) => {
   players.set(socket.id, player);
 
   socket.emit('initState', {
+    bgmState: getSharedBgmState(),
     id: socket.id,
     lightsOn,
     bunkers,
@@ -1576,6 +1577,26 @@ setInterval(() => {
     }))
   });
 }, 50);
+
+const BGM_PLAYLIST_COUNT = 4;
+const BGM_DEFAULT_TRACK_DURATION_SEC = 120;
+const BGM_STARTED_AT_MS = Date.now();
+
+function getSharedBgmState(nowMs = Date.now()) {
+  const elapsedSec = Math.max(0, (nowMs - BGM_STARTED_AT_MS) / 1000);
+  const cycleDurationSec = BGM_PLAYLIST_COUNT * BGM_DEFAULT_TRACK_DURATION_SEC;
+  const cyclePosSec = elapsedSec % cycleDurationSec;
+  const trackIndex = Math.floor(cyclePosSec / BGM_DEFAULT_TRACK_DURATION_SEC) % BGM_PLAYLIST_COUNT;
+  const trackOffsetSec = cyclePosSec % BGM_DEFAULT_TRACK_DURATION_SEC;
+  return {
+    serverNowMs: nowMs,
+    anchorStartedAtMs: BGM_STARTED_AT_MS,
+    trackCount: BGM_PLAYLIST_COUNT,
+    defaultTrackDurationSec: BGM_DEFAULT_TRACK_DURATION_SEC,
+    trackIndex,
+    trackOffsetSec
+  };
+}
 
 server.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
