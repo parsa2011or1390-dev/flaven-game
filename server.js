@@ -13,11 +13,11 @@ const ROOM_WALL_THICK = 0.5;
 const ROOM_HALF_SPAN = ARENA_LIMIT + ROOM_WALL_THICK * 0.5;
 const CEILING_HEIGHT = 6.2;
 const BUNKER_WALL_HEIGHT = 1.15;
-const BUNKER_ROOF_HEIGHT = 2.25;
+const BUNKER_ROOF_HEIGHT = 1.15;
 const BUNKER_ROOF_THICKNESS = 0.14;
 const FIRESTORM_MIN_INTERVAL_MS = 90000;
 const FIRESTORM_MAX_INTERVAL_MS = 150000;
-const FIRESTORM_WARNING_MS = 10000;
+const FIRESTORM_WARNING_MS = 5000;
 const FIRESTORM_DURATION_MS = 30000;
 const FIRESTORM_DMG_PER_SEC = 45;
 const FIRESTORM_COINS_PER_DMG = 5;
@@ -243,7 +243,12 @@ const firestorm = {
 };
 firestorm.warningAt = firestorm.nextStartAt - FIRESTORM_WARNING_MS;
 
+function isBunkerStructureActive() {
+  return firestorm.phase === 'warning' || firestorm.phase === 'active';
+}
+
 function getPublicBunkers() {
+  const structuresActive = isBunkerStructureActive();
   return bunkers.map((b) => ({
     id: b.id,
     x: b.x,
@@ -252,6 +257,7 @@ function getPublicBunkers() {
     ownerId: b.ownerId,
     doorOpen: Boolean(b.doorOpen),
     roofOpenPercent: Math.max(0, Math.min(100, Number(b.roofOpenPercent) || 0)),
+    structuresActive,
     mgAmmo: Math.max(0, Number(b.mgAmmo) || 0),
     mgMaxAmmo: BUNKER_MG_MAX_AMMO
   }));
@@ -259,7 +265,7 @@ function getPublicBunkers() {
 
 function getPublicFirestorm(now = Date.now()) {
   const countdownSec = firestorm.phase === 'warning'
-    ? Math.max(0, Math.ceil((firestorm.nextStartAt - now) / 1000))
+    ? Math.max(1, Math.min(5, Math.ceil((firestorm.nextStartAt - now) / 1000)))
     : (firestorm.phase === 'active'
       ? Math.max(0, Math.ceil((firestorm.endsAt - now) / 1000))
       : Math.max(0, Math.ceil((firestorm.nextStartAt - now) / 1000)));
@@ -272,6 +278,7 @@ function getPublicFirestorm(now = Date.now()) {
     startedAt: firestorm.startedAt,
     endsAt: firestorm.endsAt,
     countdownSec,
+    structuresActive: isBunkerStructureActive(),
     damageCoins: Object.fromEntries(firestorm.coinsEarnedByPlayer)
   };
 }
@@ -316,10 +323,15 @@ function getPlayerOwnedBunker(playerId) {
 function updateFirestormLifecycle(now) {
   if (firestorm.phase === 'idle' && now >= firestorm.warningAt) {
     firestorm.phase = 'warning';
+    for (const b of bunkers) {
+      b.doorOpen = false;
+      b.roofOpenPercent = 0;
+    }
     io.emit('firestormUpdate', getPublicFirestorm(now));
+    io.emit('bunkersUpdate', getPublicBunkers());
     io.emit('chatMessage', {
       system: true,
-      text: '⚠️ هشدار! آتش‌سوزی سراسری تا ۱۰ ثانیه دیگر شروع می‌شود! به پناهگاه خود بروید و در را ببندید!'
+      text: '⚠️ هشدار! آتش‌سوزی سراسری تا ۵ ثانیه دیگر شروع می‌شود! درها و سقف‌ها فعال شدند.'
     });
   }
 
@@ -379,10 +391,15 @@ function updateFirestormLifecycle(now) {
     firestorm.endsAt = 0;
     firestorm.nextStartAt = now + randomFirestormIntervalMs();
     firestorm.warningAt = firestorm.nextStartAt - FIRESTORM_WARNING_MS;
+    for (const b of bunkers) {
+      b.doorOpen = false;
+      b.roofOpenPercent = 0;
+    }
     io.emit('firestormUpdate', getPublicFirestorm(now));
+    io.emit('bunkersUpdate', getPublicBunkers());
     io.emit('chatMessage', {
       system: true,
-      text: '✅ آتش‌سوزی سراسری پایان یافت.'
+      text: '✅ آتش‌سوزی سراسری پایان یافت و درها و سقف‌ها جمع شدند.'
     });
   }
 }
@@ -831,6 +848,7 @@ function detectWallCollision(x, y, z, radius) {
   const half = BUNKER_HALF_SIZE;
   const halfWallT = WALL_THICKNESS * 0.5;
   const extHalf = half + halfWallT + radius;
+  const structuresActive = isBunkerStructureActive();
 
   for (const b of bunkers) {
     if (Math.abs(x - b.x) > extHalf + 0.5 || Math.abs(z - b.z) > extHalf + 0.5) continue;
@@ -917,8 +935,8 @@ function detectWallCollision(x, y, z, radius) {
       }
     }
 
-    // Closed bunker door at lz = +half (back opening)
-    if (!b.doorOpen && y - radius <= BUNKER_WALL_HEIGHT) {
+    // Closed bunker door at lz = +half (only when firestorm warning/active)
+    if (structuresActive && !b.doorOpen && y - radius <= BUNKER_WALL_HEIGHT) {
       const dMinX = -half - halfWallT - radius;
       const dMaxX = half + halfWallT + radius;
       const dMinZ = half - halfWallT - radius;
@@ -943,19 +961,20 @@ function detectWallCollision(x, y, z, radius) {
       }
     }
 
-    // Bunker roof collision (real geometry based on roofOpenPercent)
-    const roofBottom = BUNKER_ROOF_HEIGHT - BUNKER_ROOF_THICKNESS * 0.5;
-    const roofTop = BUNKER_ROOF_HEIGHT + BUNKER_ROOF_THICKNESS * 0.5;
-    const openFrac = Math.max(0, Math.min(1, (Number(b.roofOpenPercent) || 0) / 100));
-    if (openFrac < 0.999 && y + radius >= roofBottom && y - radius <= roofTop) {
-      const roofSpan = half + halfWallT;
-      if (Math.abs(lx) <= roofSpan + radius && Math.abs(lz) <= roofSpan + radius) {
-        // Roof slides open from the center toward the front/back edges equally (two panels)
-        const openHalfX = roofSpan * openFrac;
-        const inOpenHole = Math.abs(lx) < openHalfX;
-        if (!inOpenHole) {
-          const ny = y >= BUNKER_ROOF_HEIGHT ? 1 : -1;
-          return { nx: 0, ny, nz: 0, pushX: 0, pushZ: 0 };
+    // Bunker roof collision (only when firestorm warning/active)
+    if (structuresActive) {
+      const roofBottom = BUNKER_ROOF_HEIGHT - BUNKER_ROOF_THICKNESS * 0.5;
+      const roofTop = BUNKER_ROOF_HEIGHT + BUNKER_ROOF_THICKNESS * 0.5;
+      const openFrac = Math.max(0, Math.min(1, (Number(b.roofOpenPercent) || 0) / 100));
+      if (openFrac < 0.999 && y + radius >= roofBottom && y - radius <= roofTop) {
+        const roofSpan = half + halfWallT;
+        if (Math.abs(lx) <= roofSpan + radius && Math.abs(lz) <= roofSpan + radius) {
+          const openHalfX = roofSpan * openFrac;
+          const inOpenHole = Math.abs(lx) < openHalfX;
+          if (!inOpenHole) {
+            const ny = y >= BUNKER_ROOF_HEIGHT ? 1 : -1;
+            return { nx: 0, ny, nz: 0, pushX: 0, pushZ: 0 };
+          }
         }
       }
     }
@@ -1513,6 +1532,7 @@ io.on('connection', (socket) => {
 
   socket.on('toggleBunkerDoor', () => {
     if (!player.alive) return;
+    if (!isBunkerStructureActive()) return;
     const b = getPlayerOwnedBunker(socket.id);
     if (!b) return;
     b.doorOpen = !b.doorOpen;
@@ -1521,9 +1541,9 @@ io.on('connection', (socket) => {
 
   socket.on('setBunkerRoof', (rawPercent) => {
     if (!player.alive) return;
+    if (!isBunkerStructureActive()) return;
     const b = getPlayerOwnedBunker(socket.id);
     if (!b) return;
-    if (!isPositionInsideBunker(player.x, player.z, b)) return;
     const val = Number(rawPercent);
     if (!Number.isFinite(val)) return;
     b.roofOpenPercent = Math.max(0, Math.min(100, Math.round(val)));
