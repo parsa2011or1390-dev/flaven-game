@@ -670,6 +670,7 @@
       <button id="shop-open-btn" type="button">بازار (B)</button>
       <button id="reload-btn" type="button">ریلود (R)</button>
       <button id="sens-btn" type="button">حساسیت: نرمال</button>
+      <button id="bgm-btn" type="button">موسیقی: ملایم</button>
     </div>
   </div>
 
@@ -1060,6 +1061,279 @@
       };
     })();
 
+    const BGM_TRACKS = [
+      {
+        title: 'Special Task Force – OB-LIX',
+        pageUrl: 'https://pixabay.com/music/main-title-special-task-force-action-background-music-110800/',
+        src: '/audio/bgm-1-special-task-force.mp3'
+      },
+      {
+        title: 'Stealth Battle – meak363',
+        pageUrl: 'https://pixabay.com/music/main-title-stealth-battle-205902/',
+        src: '/audio/bgm-2-stealth-battle.mp3'
+      },
+      {
+        title: 'Warrior Defense Fighting Music – MFCC',
+        pageUrl: 'https://pixabay.com/music/main-title-warrior-defense-fighting-music-335681/',
+        src: '/audio/bgm-3-warrior-defense-fighting-music.mp3'
+      },
+      {
+        title: 'Pulse of War – MomotMusic',
+        pageUrl: 'https://pixabay.com/music/upbeat-pulse-of-war-337344/',
+        src: '/audio/bgm-4-pulse-of-war.mp3'
+      }
+    ];
+
+    const bgm = (() => {
+      const VOLUME_MODES = [
+        { key: 'soft', label: 'موسیقی: ملایم', gain: 0.14 },
+        { key: 'low', label: 'موسیقی: کم', gain: 0.07 },
+        { key: 'off', label: 'موسیقی: خاموش', gain: 0.0 }
+      ];
+      let modeIndex = 0;
+      let anchorStartedAtMs = Date.now();
+      let serverClockOffsetMs = 0;
+      let defaultTrackDurationSec = 120;
+      let currentSlot = 0; // alternates between 2 audio elements for crossfade
+      let activeTrackIdx = -1;
+      let unlockedByGesture = false;
+      let failedTracks = new Set();
+      let crossfadeTimer = null;
+      let fadeInterval = null;
+
+      const deckA = document.createElement('audio');
+      const deckB = document.createElement('audio');
+      deckA.preload = 'metadata';
+      deckB.preload = 'metadata';
+      deckA.playsInline = true;
+      deckB.playsInline = true;
+      deckA.volume = 0;
+      deckB.volume = 0;
+      const decks = [deckA, deckB];
+
+      function getSyncedNowMs() {
+        return Date.now() + serverClockOffsetMs;
+      }
+
+      function computeSchedule(nowMs = getSyncedNowMs()) {
+        const count = BGM_TRACKS.length;
+        const durations = BGM_TRACKS.map((_, idx) => {
+          const d = decks[idx % 2]?.duration;
+          return (Number.isFinite(d) && d > 10) ? d : defaultTrackDurationSec;
+        });
+        const totalCycleSec = durations.reduce((sum, v) => sum + v, 0);
+        const elapsedSec = Math.max(0, (nowMs - anchorStartedAtMs) / 1000);
+        const posInCycle = totalCycleSec > 0 ? (elapsedSec % totalCycleSec) : 0;
+
+        let acc = 0;
+        for (let i = 0; i < count; i++) {
+          const nextAcc = acc + durations[i];
+          if (posInCycle < nextAcc || i === count - 1) {
+            return {
+              trackIndex: i,
+              offsetSec: Math.max(0, posInCycle - acc),
+              durationSec: durations[i]
+            };
+          }
+          acc = nextAcc;
+        }
+        return { trackIndex: 0, offsetSec: 0, durationSec: durations[0] };
+      }
+
+      function findNextHealthyTrackIndex(startIdx) {
+        const count = BGM_TRACKS.length;
+        for (let offset = 0; offset < count; offset++) {
+          const candidate = (startIdx + offset) % count;
+          if (!failedTracks.has(candidate)) {
+            return candidate;
+          }
+        }
+        return -1;
+      }
+
+      function fadeAudioVolume(audioEl, targetVol, durationMs = 900, onDone = null) {
+        const clampedTarget = Math.max(0, Math.min(1, targetVol));
+        const startVol = audioEl.volume;
+        const tStart = performance.now();
+        if (durationMs <= 0) {
+          audioEl.volume = clampedTarget;
+          if (clampedTarget <= 0.0001) {
+            try { audioEl.pause(); } catch (_) {}
+          }
+          if (onDone) onDone();
+          return;
+        }
+        const stepMs = 40;
+        const timer = window.setInterval(() => {
+          const p = Math.min(1, (performance.now() - tStart) / durationMs);
+          const smoothP = p * p * (3 - 2 * p);
+          audioEl.volume = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * smoothP));
+          if (p >= 1) {
+            window.clearInterval(timer);
+            if (clampedTarget <= 0.0001) {
+              try { audioEl.pause(); } catch (_) {}
+            }
+            if (onDone) onDone();
+          }
+        }, stepMs);
+      }
+
+      function applyModeGain(fadeMs = 500) {
+        const targetGain = VOLUME_MODES[modeIndex].gain;
+        const activeDeck = decks[currentSlot];
+        if (!activeDeck) return;
+        if (targetGain <= 0 || !unlockedByGesture) {
+          fadeAudioVolume(activeDeck, 0, fadeMs);
+        } else {
+          try {
+            if (activeDeck.paused && activeDeck.src) {
+              activeDeck.play().catch(() => {});
+            }
+          } catch (_) {}
+          fadeAudioVolume(activeDeck, targetGain, fadeMs);
+        }
+      }
+
+      function playTrackAtIndex(targetIdx, seekSec = 0, useCrossfade = true) {
+        const healthyIdx = findNextHealthyTrackIndex(targetIdx);
+        if (healthyIdx === -1) return;
+
+        const track = BGM_TRACKS[healthyIdx];
+        const prevSlot = currentSlot;
+        const nextSlot = useCrossfade && activeTrackIdx !== -1 && activeTrackIdx !== healthyIdx
+          ? (1 - currentSlot)
+          : currentSlot;
+        currentSlot = nextSlot;
+        activeTrackIdx = healthyIdx;
+
+        const nextDeck = decks[nextSlot];
+        const prevDeck = decks[prevSlot];
+        const maxGain = unlockedByGesture ? VOLUME_MODES[modeIndex].gain : 0;
+
+        if (crossfadeTimer) {
+          window.clearTimeout(crossfadeTimer);
+          crossfadeTimer = null;
+        }
+
+        const expectedSrc = new URL(track.src, window.location.href).href;
+        if (nextDeck.src !== expectedSrc) {
+          nextDeck.src = track.src;
+        }
+
+        const startPlayback = () => {
+          const dur = Number.isFinite(nextDeck.duration) && nextDeck.duration > 1
+            ? nextDeck.duration
+            : defaultTrackDurationSec;
+          const safeOffset = Math.max(0, Math.min(Math.max(0, dur - 1.5), seekSec % dur));
+          try {
+            if (Math.abs((nextDeck.currentTime || 0) - safeOffset) > 0.6) {
+              nextDeck.currentTime = safeOffset;
+            }
+          } catch (_) {}
+
+          nextDeck.volume = 0;
+          if (unlockedByGesture && maxGain > 0) {
+            nextDeck.play().catch(() => {});
+            fadeAudioVolume(nextDeck, maxGain, useCrossfade ? 1200 : 800);
+          }
+          if (prevDeck && prevDeck !== nextDeck) {
+            fadeAudioVolume(prevDeck, 0, useCrossfade ? 1200 : 500);
+          }
+
+          const remainingSec = Math.max(1.5, dur - safeOffset);
+          const crossfadeLeadSec = Math.min(1.3, remainingSec * 0.25);
+          const msUntilNext = Math.max(400, (remainingSec - crossfadeLeadSec) * 1000);
+          crossfadeTimer = window.setTimeout(() => {
+            const nextTrackIdx = (healthyIdx + 1) % BGM_TRACKS.length;
+            playTrackAtIndex(nextTrackIdx, 0, true);
+          }, msUntilNext);
+        };
+
+        if (nextDeck.readyState >= 1) {
+          startPlayback();
+        } else {
+          const onMeta = () => {
+            nextDeck.removeEventListener('loadedmetadata', onMeta);
+            startPlayback();
+          };
+          nextDeck.addEventListener('loadedmetadata', onMeta, { once: true });
+        }
+      }
+
+      for (let i = 0; i < decks.length; i++) {
+        const d = decks[i];
+        d.addEventListener('error', () => {
+          if (activeTrackIdx >= 0) {
+            failedTracks.add(activeTrackIdx);
+            const nextIdx = findNextHealthyTrackIndex((activeTrackIdx + 1) % BGM_TRACKS.length);
+            if (nextIdx !== -1) {
+              const sched = computeSchedule();
+              playTrackAtIndex(nextIdx, sched.offsetSec, false);
+            }
+          }
+        });
+        d.addEventListener('ended', () => {
+          if (activeTrackIdx >= 0) {
+            const nextIdx = (activeTrackIdx + 1) % BGM_TRACKS.length;
+            playTrackAtIndex(nextIdx, 0, true);
+          }
+        });
+      }
+
+      return {
+        syncFromServer(bgmState) {
+          if (!bgmState) return;
+          if (typeof bgmState.anchorStartedAtMs === 'number') {
+            anchorStartedAtMs = bgmState.anchorStartedAtMs;
+          }
+          if (typeof bgmState.serverNowMs === 'number') {
+            serverClockOffsetMs = bgmState.serverNowMs - Date.now();
+          }
+          if (typeof bgmState.defaultTrackDurationSec === 'number' && bgmState.defaultTrackDurationSec > 10) {
+            defaultTrackDurationSec = bgmState.defaultTrackDurationSec;
+          }
+          const sched = computeSchedule();
+          playTrackAtIndex(sched.trackIndex, sched.offsetSec, false);
+        },
+        unlock() {
+          const firstUnlock = !unlockedByGesture;
+          unlockedByGesture = true;
+          if (firstUnlock) {
+            const sched = computeSchedule();
+            playTrackAtIndex(sched.trackIndex, sched.offsetSec, false);
+          } else {
+            applyModeGain(400);
+          }
+        },
+        cycleVolumeMode() {
+          unlockedByGesture = true;
+          modeIndex = (modeIndex + 1) % VOLUME_MODES.length;
+          applyModeGain(400);
+          return VOLUME_MODES[modeIndex].label;
+        },
+        getLabel() {
+          return VOLUME_MODES[modeIndex].label;
+        },
+        dispose() {
+          if (crossfadeTimer) {
+            window.clearTimeout(crossfadeTimer);
+            crossfadeTimer = null;
+          }
+          if (fadeInterval) {
+            window.clearInterval(fadeInterval);
+            fadeInterval = null;
+          }
+          for (const d of decks) {
+            try {
+              d.pause();
+              d.removeAttribute('src');
+              d.load();
+            } catch (_) {}
+          }
+        }
+      };
+    })();
+
     const vignetteEl = document.getElementById('damage-vignette');
     const hpEl = document.getElementById('hp-val');
     const hpBarFillEl = document.getElementById('hp-bar-fill');
@@ -1079,6 +1353,7 @@
     const hotbarEl = document.getElementById('hotbar');
     const msgEl = document.getElementById('msg');
     const sensBtn = document.getElementById('sens-btn');
+    const bgmBtn = document.getElementById('bgm-btn');
     const shopOpenBtn = document.getElementById('shop-open-btn');
     const reloadBtn = document.getElementById('reload-btn');
     const shopModal = document.getElementById('shop-modal');
@@ -1593,6 +1868,21 @@
       sensBtn.textContent = `حساسیت: ${sensNames[state.sensIndex]}`;
       saveLocal();
     });
+
+    if (bgmBtn) {
+      bgmBtn.textContent = bgm.getLabel();
+      bgmBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        sfx.unlock();
+        bgmBtn.textContent = bgm.cycleVolumeMode();
+      });
+    }
+
+    const unlockAudioOnce = () => {
+      bgm.unlock();
+    };
+    window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+    window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x2a394f);
@@ -3996,6 +4286,9 @@
       updateAppleMeshes(data.appleDrops || []);
       updateMoneyDropMeshes(data.moneyDrops || []);
       updateRandomCoinMeshes(data.randomCoinDrops || []);
+      if (data.bgmState) {
+        bgm.syncFromServer(data.bgmState);
+      }
       if (me.joined && state.playerName) {
         socket.emit('setName', state.playerName);
       }
@@ -4329,6 +4622,7 @@
 
     window.addEventListener('beforeunload', () => {
       sfx.resetMovementSounds();
+      bgm.dispose();
     });
 
     window.addEventListener('resize', () => {
