@@ -21,13 +21,10 @@ const TREE_TRUNK_BASE_RADIUS = 0.48;
 const TREE_TRUNK_TOP_RADIUS = 0.34;
 const MOVE_LIMIT = ARENA_LIMIT - PLAYER_RADIUS;
 const PICKUP_MAX_DIST = 2.4;
-
-// Stamina System Constants (Server-authoritative)
-const STAMINA_MAX = 100;
-const STAMINA_MIN = 0;
-const STAMINA_DRAIN_SPRINT_PER_SEC = 8;
+const MAX_STAMINA = 100;
+const STAMINA_DRAIN_PER_SEC = 8;
 const STAMINA_REGEN_WALK_PER_SEC = 3;
-const STAMINA_REGEN_STAND_PER_SEC = 10;
+const STAMINA_REGEN_IDLE_PER_SEC = 10;
 
 const SHOP_ZONE = {
   x: -13.5,
@@ -229,26 +226,6 @@ let groundSeq = 1;
 let randomCoinSeq = 1;
 let damageAudioSeq = 1;
 let lightsOn = true;
-
-function updatePlayerStamina(p, now) {
-  if (!p || !p.alive) return;
-  const lastAt = Number.isFinite(p.lastStaminaUpdateAt) ? p.lastStaminaUpdateAt : now;
-  const dt = Math.max(0, Math.min(0.25, (now - lastAt) / 1000));
-  p.lastStaminaUpdateAt = now;
-  if (dt <= 0) return;
-
-  if (p.isSprinting && p.isMoving && p.stamina > STAMINA_MIN) {
-    p.stamina = Math.max(STAMINA_MIN, p.stamina - STAMINA_DRAIN_SPRINT_PER_SEC * dt);
-    if (p.stamina <= STAMINA_MIN) {
-      p.stamina = STAMINA_MIN;
-      p.isSprinting = false;
-    }
-  } else if (p.isMoving) {
-    p.stamina = Math.min(STAMINA_MAX, p.stamina + STAMINA_REGEN_WALK_PER_SEC * dt);
-  } else {
-    p.stamina = Math.min(STAMINA_MAX, p.stamina + STAMINA_REGEN_STAND_PER_SEC * dt);
-  }
-}
 
 function randomAppleSpot() {
   const angle = Math.random() * Math.PI * 2;
@@ -855,8 +832,6 @@ function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = nul
 
   if (target.hp <= 0 && wasAlive) {
     target.alive = false;
-    target.isMoving = false;
-    target.isSprinting = false;
     target.respawnAt = now + 3000;
     dropPlayerMoney(target);
     handleWeaponSaveDeath(target);
@@ -907,7 +882,6 @@ io.on('connection', (socket) => {
   const spawn = randomSpawn();
   const color = COLORS[colorIdx++ % COLORS.length];
   const initW = createInitialWeaponsState();
-  const now = Date.now();
 
   const player = {
     id: socket.id,
@@ -919,10 +893,10 @@ io.on('connection', (socket) => {
     eyeHeight: 1.55,
     crouchRatio: 0,
     hp: 100,
-    stamina: STAMINA_MAX,
+    stamina: MAX_STAMINA,
     isMoving: false,
     isSprinting: false,
-    lastStaminaUpdateAt: now,
+    lastStaminaTick: Date.now(),
     coins: 10,
     activeWeapon: null,
     ownedWeapons: initW.owned,
@@ -935,7 +909,7 @@ io.on('connection', (socket) => {
     hitFlashUntil: 0,
     alive: true,
     respawnAt: 0,
-    lastSurvivalTick: now,
+    lastSurvivalTick: Date.now(),
     recentKills: new Map(),
     weaponSave: createInitialWeaponSaveState()
   };
@@ -991,7 +965,6 @@ io.on('connection', (socket) => {
 
   socket.on('updateState', (data) => {
     if (!data || !player.alive) return;
-    const nowUpdate = Date.now();
     const x = Number(data.x);
     const z = Number(data.z);
     const yaw = Number(data.yaw);
@@ -1013,11 +986,8 @@ io.on('connection', (socket) => {
     if (Number.isFinite(yaw)) player.yaw = yaw;
     if (Number.isFinite(eyeHeight)) player.eyeHeight = Math.max(0.45, Math.min(1.8, eyeHeight));
     if (Number.isFinite(crouchRatio)) player.crouchRatio = Math.max(0, Math.min(1, crouchRatio));
-
-    // Server-authoritative movement state for stamina
     player.isMoving = Boolean(data.isMoving);
-    player.isSprinting = Boolean(data.isSprinting) && player.isMoving && player.stamina > STAMINA_MIN;
-    updatePlayerStamina(player, nowUpdate);
+    player.isSprinting = Boolean(data.isSprinting) && player.isMoving && player.stamina > 0;
   });
 
   socket.on('selectWeapon', (weaponId) => {
@@ -1326,7 +1296,23 @@ setInterval(() => {
 
   for (const p of players.values()) {
     finishReloadIfReady(p, now);
-    updatePlayerStamina(p, now);
+
+    if (p.alive) {
+      const staminaDt = Math.max(0, Math.min(0.25, (now - p.lastStaminaTick) / 1000));
+      p.lastStaminaTick = now;
+      if (staminaDt > 0) {
+        if (p.isSprinting && p.isMoving && p.stamina > 0) {
+          p.stamina = Math.max(0, p.stamina - STAMINA_DRAIN_PER_SEC * staminaDt);
+          if (p.stamina <= 0) {
+            p.isSprinting = false;
+          }
+        } else if (p.isMoving) {
+          p.stamina = Math.min(MAX_STAMINA, p.stamina + STAMINA_REGEN_WALK_PER_SEC * staminaDt);
+        } else {
+          p.stamina = Math.min(MAX_STAMINA, p.stamina + STAMINA_REGEN_IDLE_PER_SEC * staminaDt);
+        }
+      }
+    }
 
     if (p.alive && now - p.lastSurvivalTick >= 18000) {
       p.lastSurvivalTick = now;
@@ -1338,10 +1324,10 @@ setInterval(() => {
       p.x = sp.x;
       p.z = sp.z;
       p.hp = 100;
-      p.stamina = STAMINA_MAX;
+      p.stamina = MAX_STAMINA;
       p.isMoving = false;
       p.isSprinting = false;
-      p.lastStaminaUpdateAt = now;
+      p.lastStaminaTick = now;
       p.alive = true;
       p.respawnAt = 0;
       p.reloadingUntil = 0;
@@ -1544,7 +1530,7 @@ setInterval(() => {
       id: p.id,
       name: p.name,
       hp: p.hp,
-      stamina: Math.round(p.stamina * 10) / 10,
+      stamina: Math.round(p.stamina * 100) / 100,
       color: p.color,
       x: p.x,
       z: p.z,
