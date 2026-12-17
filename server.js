@@ -13,6 +13,19 @@ const ROOM_WALL_THICK = 0.5;
 const ROOM_HALF_SPAN = ARENA_LIMIT + ROOM_WALL_THICK * 0.5;
 const CEILING_HEIGHT = 6.2;
 const BUNKER_WALL_HEIGHT = 1.15;
+const BUNKER_ROOF_HEIGHT = 2.25;
+const BUNKER_ROOF_THICKNESS = 0.14;
+const FIRESTORM_MIN_INTERVAL_MS = 90000;
+const FIRESTORM_MAX_INTERVAL_MS = 150000;
+const FIRESTORM_WARNING_MS = 10000;
+const FIRESTORM_DURATION_MS = 30000;
+const FIRESTORM_DMG_PER_SEC = 45;
+const FIRESTORM_COINS_PER_DMG = 5;
+const FIRESTORM_NO_DMG_PENALTY = 50;
+const BUNKER_MG_MAX_AMMO = 30;
+const BUNKER_MG_COOLDOWN_MS = 150;
+const BUNKER_MG_DAMAGE = 10;
+const BUNKER_MG_SPEED = 48;
 const BUNKER_HALF_SIZE = 1.6;
 const WALL_THICKNESS = 0.25;
 const PLAYER_RADIUS = 0.42;
@@ -206,6 +219,172 @@ const bunkers = [
 ];
 for (const b of bunkers) {
   b.rotY = yawFacingCenter(b.x, b.z);
+  b.ownerId = null;
+  b.doorOpen = false;
+  b.roofOpenPercent = 0;
+  b.mgAmmo = BUNKER_MG_MAX_AMMO;
+  b.lastMgShotAt = 0;
+}
+
+function randomFirestormIntervalMs() {
+  return FIRESTORM_MIN_INTERVAL_MS + Math.floor(Math.random() * (FIRESTORM_MAX_INTERVAL_MS - FIRESTORM_MIN_INTERVAL_MS + 1));
+}
+
+const firestorm = {
+  eventId: 0,
+  phase: 'idle', // 'idle' | 'warning' | 'active'
+  nextStartAt: Date.now() + randomFirestormIntervalMs(),
+  warningAt: 0,
+  startedAt: 0,
+  endsAt: 0,
+  damageByPlayer: new Map(),
+  coinsEarnedByPlayer: new Map(),
+  settledEventId: 0
+};
+firestorm.warningAt = firestorm.nextStartAt - FIRESTORM_WARNING_MS;
+
+function getPublicBunkers() {
+  return bunkers.map((b) => ({
+    id: b.id,
+    x: b.x,
+    z: b.z,
+    rotY: b.rotY,
+    ownerId: b.ownerId,
+    doorOpen: Boolean(b.doorOpen),
+    roofOpenPercent: Math.max(0, Math.min(100, Number(b.roofOpenPercent) || 0)),
+    mgAmmo: Math.max(0, Number(b.mgAmmo) || 0),
+    mgMaxAmmo: BUNKER_MG_MAX_AMMO
+  }));
+}
+
+function getPublicFirestorm(now = Date.now()) {
+  const countdownSec = firestorm.phase === 'warning'
+    ? Math.max(0, Math.ceil((firestorm.nextStartAt - now) / 1000))
+    : (firestorm.phase === 'active'
+      ? Math.max(0, Math.ceil((firestorm.endsAt - now) / 1000))
+      : Math.max(0, Math.ceil((firestorm.nextStartAt - now) / 1000)));
+  return {
+    eventId: firestorm.eventId,
+    phase: firestorm.phase,
+    serverNowMs: now,
+    nextStartAt: firestorm.nextStartAt,
+    warningAt: firestorm.warningAt,
+    startedAt: firestorm.startedAt,
+    endsAt: firestorm.endsAt,
+    countdownSec,
+    damageCoins: Object.fromEntries(firestorm.coinsEarnedByPlayer)
+  };
+}
+
+function assignBunkerToPlayer(playerId) {
+  const existing = bunkers.find((b) => b.ownerId === playerId);
+  if (existing) return existing;
+  const free = bunkers.find((b) => !b.ownerId);
+  if (free) {
+    free.ownerId = playerId;
+    return free;
+  }
+  return null;
+}
+
+function releaseBunkerForPlayer(playerId) {
+  for (const b of bunkers) {
+    if (b.ownerId === playerId) {
+      b.ownerId = null;
+      b.doorOpen = false;
+      b.roofOpenPercent = 0;
+    }
+  }
+}
+
+function isPositionInsideBunker(x, z, bunker) {
+  const rotY = bunker.rotY ?? yawFacingCenter(bunker.x, bunker.z);
+  const dx = x - bunker.x;
+  const dz = z - bunker.z;
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  const innerLimit = BUNKER_HALF_SIZE - WALL_THICKNESS * 0.5 - PLAYER_RADIUS * 0.25;
+  return Math.abs(lx) <= innerLimit && Math.abs(lz) <= innerLimit;
+}
+
+function getPlayerOwnedBunker(playerId) {
+  return bunkers.find((b) => b.ownerId === playerId) || null;
+}
+
+function updateFirestormLifecycle(now) {
+  if (firestorm.phase === 'idle' && now >= firestorm.warningAt) {
+    firestorm.phase = 'warning';
+    io.emit('firestormUpdate', getPublicFirestorm(now));
+    io.emit('chatMessage', {
+      system: true,
+      text: '⚠️ هشدار! آتش‌سوزی سراسری تا ۱۰ ثانیه دیگر شروع می‌شود! به پناهگاه خود بروید و در را ببندید!'
+    });
+  }
+
+  if (firestorm.phase === 'warning' && now >= firestorm.nextStartAt) {
+    firestorm.eventId += 1;
+    firestorm.phase = 'active';
+    firestorm.startedAt = now;
+    firestorm.endsAt = now + FIRESTORM_DURATION_MS;
+    firestorm.damageByPlayer.clear();
+    firestorm.coinsEarnedByPlayer.clear();
+    for (const b of bunkers) {
+      b.mgAmmo = BUNKER_MG_MAX_AMMO;
+      b.lastMgShotAt = 0;
+    }
+    io.emit('firestormUpdate', getPublicFirestorm(now));
+    io.emit('bunkersUpdate', getPublicBunkers());
+    io.emit('chatMessage', {
+      system: true,
+      text: '🔥 آتش‌سوزی سراسری شروع شد! (۳۰ ثانیه) مهمات مسلسل پناهگاه‌ها به ۳۰ تیر شارژ شد.'
+    });
+  }
+
+  if (firestorm.phase === 'active' && now >= firestorm.endsAt) {
+    // Settle penalties exactly once per event
+    if (firestorm.settledEventId !== firestorm.eventId) {
+      firestorm.settledEventId = firestorm.eventId;
+      for (const p of players.values()) {
+        const dealt = firestorm.damageByPlayer.get(p.id) || 0;
+        if (dealt <= 0) {
+          const deduct = Math.min(p.coins, FIRESTORM_NO_DMG_PENALTY);
+          if (deduct > 0) {
+            p.coins = Math.max(0, p.coins - deduct);
+            syncPlayerEconomy(p);
+          }
+          const sock = io.sockets.sockets.get(p.id);
+          if (sock) {
+            sock.emit('shopResult', {
+              ok: false,
+              message: `آتش‌سوزی تمام شد. چون دمیج واقعی وارد نکردی، ${deduct} سکه جریمه شدی.`
+            });
+          }
+        } else {
+          const earned = firestorm.coinsEarnedByPlayer.get(p.id) || 0;
+          const sock = io.sockets.sockets.get(p.id);
+          if (sock) {
+            sock.emit('shopResult', {
+              ok: true,
+              message: `آتش‌سوزی تمام شد! از ${dealt} دمیج واقعی، ${earned} سکه پاداش گرفتی.`
+            });
+          }
+        }
+      }
+    }
+
+    firestorm.phase = 'idle';
+    firestorm.startedAt = 0;
+    firestorm.endsAt = 0;
+    firestorm.nextStartAt = now + randomFirestormIntervalMs();
+    firestorm.warningAt = firestorm.nextStartAt - FIRESTORM_WARNING_MS;
+    io.emit('firestormUpdate', getPublicFirestorm(now));
+    io.emit('chatMessage', {
+      system: true,
+      text: '✅ آتش‌سوزی سراسری پایان یافت.'
+    });
+  }
 }
 
 const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#06b6d4'];
@@ -647,7 +826,7 @@ function detectWallCollision(x, y, z, radius) {
     }
   }
 
-  if (y + radius < 0 || y - radius > BUNKER_WALL_HEIGHT) return null;
+  if (y + radius < 0 || y - radius > BUNKER_ROOF_HEIGHT + BUNKER_ROOF_THICKNESS + 0.5) return null;
 
   const half = BUNKER_HALF_SIZE;
   const halfWallT = WALL_THICKNESS * 0.5;
@@ -738,6 +917,49 @@ function detectWallCollision(x, y, z, radius) {
       }
     }
 
+    // Closed bunker door at lz = +half (back opening)
+    if (!b.doorOpen && y - radius <= BUNKER_WALL_HEIGHT) {
+      const dMinX = -half - halfWallT - radius;
+      const dMaxX = half + halfWallT + radius;
+      const dMinZ = half - halfWallT - radius;
+      const dMaxZ = half + halfWallT + radius;
+      if (lx >= dMinX && lx <= dMaxX && lz >= dMinZ && lz <= dMaxZ) {
+        const dToMinZ = lz - dMinZ;
+        const dToMaxZ = dMaxZ - lz;
+        const pen = Math.min(dToMinZ, dToMaxZ);
+        if (pen < minPen) {
+          minPen = pen;
+          pushLx = 0;
+          if (dToMinZ < dToMaxZ) {
+            localNx = 0;
+            localNz = -1;
+            pushLz = -dToMinZ - 0.005;
+          } else {
+            localNx = 0;
+            localNz = 1;
+            pushLz = dToMaxZ + 0.005;
+          }
+        }
+      }
+    }
+
+    // Bunker roof collision (real geometry based on roofOpenPercent)
+    const roofBottom = BUNKER_ROOF_HEIGHT - BUNKER_ROOF_THICKNESS * 0.5;
+    const roofTop = BUNKER_ROOF_HEIGHT + BUNKER_ROOF_THICKNESS * 0.5;
+    const openFrac = Math.max(0, Math.min(1, (Number(b.roofOpenPercent) || 0) / 100));
+    if (openFrac < 0.999 && y + radius >= roofBottom && y - radius <= roofTop) {
+      const roofSpan = half + halfWallT;
+      if (Math.abs(lx) <= roofSpan + radius && Math.abs(lz) <= roofSpan + radius) {
+        // Roof slides open from the center toward the front/back edges equally (two panels)
+        const openHalfX = roofSpan * openFrac;
+        const inOpenHole = Math.abs(lx) < openHalfX;
+        if (!inOpenHole) {
+          const ny = y >= BUNKER_ROOF_HEIGHT ? 1 : -1;
+          return { nx: 0, ny, nz: 0, pushX: 0, pushZ: 0 };
+        }
+      }
+    }
+
     if (minPen < Infinity) {
       const worldNx = localNx * c + localNz * s;
       const worldNz = -localNx * s + localNz * c;
@@ -814,7 +1036,17 @@ function applyDamageToPlayer(target, attacker, dmg, proj, now, customKbDir = nul
         ? (proj.weaponId === 'heavy_ball' ? 1.05 : 0.72)
         : (proj.weaponId === 'shotgun' ? 0.95 : 0.58));
 
-  if (attacker && attacker.id !== target.id) awardCoins(attacker, 2);
+  const actualDamage = Math.max(0, previousHp - target.hp);
+  if (attacker && attacker.id !== target.id) {
+    if (firestorm.phase === 'active' && actualDamage > 0) {
+      const fireBonus = actualDamage * FIRESTORM_COINS_PER_DMG;
+      firestorm.damageByPlayer.set(attacker.id, (firestorm.damageByPlayer.get(attacker.id) || 0) + actualDamage);
+      firestorm.coinsEarnedByPlayer.set(attacker.id, (firestorm.coinsEarnedByPlayer.get(attacker.id) || 0) + fireBonus);
+      awardCoins(attacker, fireBonus);
+    } else {
+      awardCoins(attacker, 2);
+    }
+  }
 
   io.emit('playerHit', {
     targetId: target.id,
@@ -916,12 +1148,14 @@ io.on('connection', (socket) => {
   };
 
   players.set(socket.id, player);
+  assignBunkerToPlayer(socket.id);
 
   socket.emit('initState', {
     bgmState: getSharedBgmState(),
     id: socket.id,
     lightsOn,
-    bunkers,
+    bunkers: getPublicBunkers(),
+    firestorm: getPublicFirestorm(),
     shopZone: SHOP_ZONE,
     weaponsCatalog: WEAPON_LIST,
     players: Object.fromEntries(players),
@@ -1277,9 +1511,93 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('toggleBunkerDoor', () => {
+    if (!player.alive) return;
+    const b = getPlayerOwnedBunker(socket.id);
+    if (!b) return;
+    b.doorOpen = !b.doorOpen;
+    io.emit('bunkersUpdate', getPublicBunkers());
+  });
+
+  socket.on('setBunkerRoof', (rawPercent) => {
+    if (!player.alive) return;
+    const b = getPlayerOwnedBunker(socket.id);
+    if (!b) return;
+    if (!isPositionInsideBunker(player.x, player.z, b)) return;
+    const val = Number(rawPercent);
+    if (!Number.isFinite(val)) return;
+    b.roofOpenPercent = Math.max(0, Math.min(100, Math.round(val)));
+    io.emit('bunkersUpdate', getPublicBunkers());
+  });
+
+  socket.on('fireBunkerMg', (data) => {
+    const now = Date.now();
+    if (!player.alive) return;
+    if (firestorm.phase !== 'active') return;
+    const b = getPlayerOwnedBunker(socket.id);
+    if (!b) return;
+    if (!isPositionInsideBunker(player.x, player.z, b)) return;
+    if ((b.roofOpenPercent || 0) <= 0) return;
+    if ((b.mgAmmo || 0) <= 0) return;
+    if (now - (b.lastMgShotAt || 0) < BUNKER_MG_COOLDOWN_MS) return;
+
+    b.mgAmmo -= 1;
+    b.lastMgShotAt = now;
+
+    const dirX = Number(data?.dx);
+    const dirY = Number(data?.dy);
+    const dirZ = Number(data?.dz);
+    const dLen = Math.hypot(dirX, dirY, dirZ) || 1;
+    const nx = Number.isFinite(dirX) ? dirX / dLen : Math.sin(player.yaw);
+    const ny = Number.isFinite(dirY) ? dirY / dLen : 0.15;
+    const nz = Number.isFinite(dirZ) ? dirZ / dLen : -Math.cos(player.yaw);
+
+    const startX = Number.isFinite(Number(data?.x)) ? Number(data.x) : b.x;
+    const startY = Number.isFinite(Number(data?.y)) ? Number(data.y) : BUNKER_ROOF_HEIGHT + 0.1;
+    const startZ = Number.isFinite(Number(data?.z)) ? Number(data.z) : b.z;
+
+    const projId = `p_${projSeq++}`;
+    projectiles.set(projId, {
+      id: projId,
+      ownerId: socket.id,
+      weaponId: 'm4',
+      kind: 'gun',
+      damage: BUNKER_MG_DAMAGE,
+      toleranceRadius: 0,
+      hitRadius: 0.48,
+      radius: 0.11,
+      gravity: 1.5,
+      restitution: 0.2,
+      rollingFriction: 2.0,
+      fuseAt: 0,
+      bounces: 0,
+      startX,
+      startY,
+      startZ,
+      x: startX,
+      y: startY,
+      z: startZ,
+      vx: nx * BUNKER_MG_SPEED,
+      vy: ny * BUNKER_MG_SPEED,
+      vz: nz * BUNKER_MG_SPEED,
+      rotX: 0,
+      rotY: 0,
+      rotZ: 0,
+      omegaX: 0,
+      omegaY: 0,
+      omegaZ: 0,
+      createdAt: now,
+      hitPlayers: new Set()
+    });
+    io.emit('playerThrow', { playerId: socket.id, weaponId: 'm4' });
+    io.emit('bunkersUpdate', getPublicBunkers());
+  });
+
   socket.on('disconnect', () => {
     const leftName = player.name;
+    releaseBunkerForPlayer(socket.id);
     players.delete(socket.id);
+    io.emit('bunkersUpdate', getPublicBunkers());
     io.emit('playerLeft', socket.id);
     io.emit('chatMessage', {
       system: true,
@@ -1290,6 +1608,7 @@ io.on('connection', (socket) => {
 
 setInterval(() => {
   const now = Date.now();
+  updateFirestormLifecycle(now);
   spawnApplesIfDue(now);
   spawnRandomCoinsIfDue(now);
   const dt = 0.05;
@@ -1315,6 +1634,27 @@ setInterval(() => {
         } else {
           p.stamina = Math.min(MAX_STAMINA, p.stamina + STAMINA_REGEN_IDLE_PER_SEC * staminaDt);
           if (p.stamina >= 15) p.isExhausted = false;
+        }
+      }
+    }
+
+    if (p.alive && firestorm.phase === 'active') {
+      const ownBunker = getPlayerOwnedBunker(p.id);
+      const isSafe = Boolean(ownBunker && isPositionInsideBunker(p.x, p.z, ownBunker) && !ownBunker.doorOpen);
+      if (!isSafe) {
+        const fireDmg = FIRESTORM_DMG_PER_SEC * dt;
+        const prevHp = p.hp;
+        p.hp = Math.max(0, p.hp - fireDmg);
+        p.hitFlashUntil = now + 220;
+        if (p.hp <= 0 && prevHp > 0) {
+          p.alive = false;
+          p.respawnAt = now + 3000;
+          dropPlayerMoney(p);
+          handleWeaponSaveDeath(p);
+          io.emit('chatMessage', {
+            system: true,
+            text: `🔥 ${p.name} در آتش‌سوزی سراسری سوخت!`
+          });
         }
       }
     }
@@ -1565,6 +1905,8 @@ setInterval(() => {
 
   io.emit('worldSync', {
     lightsOn,
+    firestorm: getPublicFirestorm(now),
+    bunkers: getPublicBunkers(),
     players: syncPlayers,
     balls: syncBalls,
     groundBalls: Array.from(groundBalls.values()),
