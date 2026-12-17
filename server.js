@@ -894,6 +894,7 @@ io.on('connection', (socket) => {
     crouchRatio: 0,
     hp: 100,
     stamina: MAX_STAMINA,
+    isExhausted: false,
     isMoving: false,
     isSprinting: false,
     lastStaminaTick: Date.now(),
@@ -987,7 +988,7 @@ io.on('connection', (socket) => {
     if (Number.isFinite(eyeHeight)) player.eyeHeight = Math.max(0.45, Math.min(1.8, eyeHeight));
     if (Number.isFinite(crouchRatio)) player.crouchRatio = Math.max(0, Math.min(1, crouchRatio));
     player.isMoving = Boolean(data.isMoving);
-    player.isSprinting = Boolean(data.isSprinting) && player.isMoving && player.stamina > 0;
+    player.isSprinting = Boolean(data.isSprinting) && player.isMoving && player.stamina > 0 && !player.isExhausted;
   });
 
   socket.on('selectWeapon', (weaponId) => {
@@ -1305,11 +1306,14 @@ setInterval(() => {
           p.stamina = Math.max(0, p.stamina - STAMINA_DRAIN_PER_SEC * staminaDt);
           if (p.stamina <= 0) {
             p.isSprinting = false;
+            p.isExhausted = true;
           }
         } else if (p.isMoving) {
           p.stamina = Math.min(MAX_STAMINA, p.stamina + STAMINA_REGEN_WALK_PER_SEC * staminaDt);
+          if (p.stamina >= 15) p.isExhausted = false;
         } else {
           p.stamina = Math.min(MAX_STAMINA, p.stamina + STAMINA_REGEN_IDLE_PER_SEC * staminaDt);
+          if (p.stamina >= 15) p.isExhausted = false;
         }
       }
     }
@@ -1325,6 +1329,7 @@ setInterval(() => {
       p.z = sp.z;
       p.hp = 100;
       p.stamina = MAX_STAMINA;
+      p.isExhausted = false;
       p.isMoving = false;
       p.isSprinting = false;
       p.lastStaminaTick = now;
