@@ -1050,6 +1050,7 @@
       eyeHeight: EYE_STAND,
       hp: 100,
       stamina: 100,
+      isExhausted: false,
       alive: true,
       joined: false,
       lastThrowAt: 0,
@@ -3961,6 +3962,7 @@
         me.eyeHeight = EYE_STAND;
         me.hp = p.hp ?? 100;
         me.stamina = typeof p.stamina === 'number' ? p.stamina : 100;
+        me.isExhausted = false;
         syncStaminaHud(me.stamina);
         me.alive = true;
         me.knockVx = 0;
@@ -4080,8 +4082,22 @@
 
         const isMoving = len > 0.05;
         const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving;
-        const canSprint = wantsSprint && me.stamina > 0;
-        const sprintMultiplier = canSprint ? 1.55 : 1.0;
+        if (me.stamina <= 0) {
+          me.isExhausted = true;
+        } else if (me.stamina >= 15) {
+          me.isExhausted = false;
+        }
+        const canSprint = wantsSprint && me.stamina > 0 && !me.isExhausted;
+        let sprintMultiplier = 1.0;
+        if (canSprint) {
+          if (me.stamina > 20) {
+            sprintMultiplier = 1.55;
+          } else if (me.stamina > 10) {
+            sprintMultiplier = 1.30;
+          } else {
+            sprintMultiplier = 1.12;
+          }
+        }
 
         const crouchFactor = 1 - me.crouchRatio * 0.35;
         const speed = 6.2 * crouchFactor * sprintMultiplier;
