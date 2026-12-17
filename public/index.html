@@ -596,6 +596,96 @@
     @media (hover: none) and (pointer: coarse) {
       #touch-controls { display: block; }
     }
+  
+    /* Firestorm & Bunker Controls UI */
+    #firestorm-banner {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      padding: 8px 16px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 13px;
+      text-align: center;
+      display: none;
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.25);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      pointer-events: none;
+      max-width: 92vw;
+    }
+    #firestorm-banner.warning {
+      display: block;
+      background: rgba(217, 119, 6, 0.92);
+      color: #fffbeb;
+    }
+    #firestorm-banner.active {
+      display: block;
+      background: rgba(220, 38, 38, 0.92);
+      color: #fef2f2;
+    }
+    #bunker-panel {
+      position: fixed;
+      left: 12px;
+      bottom: 84px;
+      z-index: 32;
+      width: 220px;
+      max-width: calc(100vw - 24px);
+      padding: 10px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #bunker-panel .bp-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    #bunker-panel button {
+      border: none;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: #2563eb;
+    }
+    #bunker-panel button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    #bunker-panel input[type="range"] {
+      width: 100%;
+      accent-color: #f59e0b;
+    }
+    #bunker-mg-btn {
+      background: #dc2626 !important;
+      width: 100%;
+    }
+    @media (max-width: 768px) {
+      #bunker-panel {
+        width: 185px;
+        bottom: 138px;
+        padding: 8px;
+        font-size: 11px;
+      }
+      #firestorm-banner {
+        top: 64px;
+        font-size: 12px;
+        padding: 6px 12px;
+      }
+    }
+
   </style>
 </head>
 <body>
@@ -690,6 +780,30 @@
   <div id="power-meter"><div id="power-fill"></div></div>
   <div id="hotbar" aria-label="آیتم‌های خریده شده"></div>
   <div id="msg">نگه‌دار: شارژ توپ/تیرکمون یا رگبار • ←/→ یا کلیک سوییچ • B بازار (در محوطه) • E برداشتن • R ریلود • F چراغ</div>
+
+    <div id="firestorm-banner" role="status" aria-live="polite"></div>
+  <div id="bunker-panel" aria-label="کنترل پناهگاه">
+    <div class="bp-row">
+      <span>پناهگاه من</span>
+      <strong id="bp-owner-label">—</strong>
+    </div>
+    <div class="bp-row">
+      <span>در: <strong id="bp-door-status">بسته</strong></span>
+      <button id="bp-door-btn" type="button">باز/بسته در</button>
+    </div>
+    <div class="bp-row">
+      <span>سقف باز: <strong id="bp-roof-val">0%</strong></span>
+    </div>
+    <input id="bp-roof-slider" type="range" min="0" max="100" value="0" step="1" disabled />
+    <div class="bp-row">
+      <span>مسلسل: <strong id="bp-mg-ammo">30 / 30</strong></span>
+    </div>
+    <button id="bunker-mg-btn" type="button" disabled>شلیک مسلسل</button>
+    <div class="bp-row">
+      <span>سکه دمیج رویداد:</span>
+      <strong id="bp-fire-coins">0</strong>
+    </div>
+  </div>
 
   <div id="touch-controls">
     <div id="look-area"></div>
@@ -2629,6 +2743,11 @@
     ];
     const bunkerMeshes = new Map();
     const bunkerBottomMats = new Map();
+    const bunkerDoors = new Map();
+    const bunkerRoofs = new Map();
+    const BUNKER_ROOF_HEIGHT = 2.25;
+    const BUNKER_ROOF_THICKNESS = 0.14;
+    let firestormState = { phase: 'idle', countdownSec: 0, damageCoins: {} };
 
     function isPositionInsideBunker(x, z, bunker) {
       const rotY = bunker.rotY ?? yawFacingCenter(bunker.x, bunker.z);
@@ -2668,6 +2787,8 @@
       for (const group of bunkerMeshes.values()) scene.remove(group);
       bunkerMeshes.clear();
       bunkerBottomMats.clear();
+      bunkerDoors.clear();
+      bunkerRoofs.clear();
 
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb8c2ce, roughness: 0.72, metalness: 0.08 });
       const topRimMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78, metalness: 0.1 });
@@ -2724,6 +2845,26 @@
         const rightBottom = new THREE.Mesh(sideBottomGeo, bottomMat);
         rightBottom.position.set(BUNKER_HALF_SIZE, 0.16, 0);
         group.add(rightBottom);
+
+        // Controllable Door (back opening at lz = +BUNKER_HALF_SIZE)
+        const doorGeo = new THREE.BoxGeometry(BUNKER_HALF_SIZE * 2, BUNKER_WALL_HEIGHT, WALL_THICKNESS * 0.8);
+        const doorMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.45 });
+        const doorMesh = new THREE.Mesh(doorGeo, doorMat);
+        doorMesh.position.set(0, BUNKER_WALL_HEIGHT / 2, BUNKER_HALF_SIZE);
+        group.add(doorMesh);
+        bunkerDoors.set(b.id, doorMesh);
+
+        // Two sliding roof panels (slide outward from center based on roofOpenPercent)
+        const roofSpan = BUNKER_HALF_SIZE + WALL_THICKNESS * 0.5;
+        const roofPanelGeo = new THREE.BoxGeometry(roofSpan, BUNKER_ROOF_THICKNESS, roofSpan * 2);
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.35, transparent: true, opacity: 0.92 });
+        const roofLeft = new THREE.Mesh(roofPanelGeo, roofMat);
+        const roofRight = new THREE.Mesh(roofPanelGeo, roofMat);
+        roofLeft.position.set(-roofSpan * 0.5, BUNKER_ROOF_HEIGHT, 0);
+        roofRight.position.set(roofSpan * 0.5, BUNKER_ROOF_HEIGHT, 0);
+        group.add(roofLeft);
+        group.add(roofRight);
+        bunkerRoofs.set(b.id, { left: roofLeft, right: roofRight, span: roofSpan, currentOpen: (Number(b.roofOpenPercent) || 0) / 100 });
 
         scene.add(group);
         bunkerMeshes.set(b.id, group);
@@ -4236,6 +4377,112 @@
       me.z = z;
     });
 
+    
+    const firestormBanner = document.getElementById('firestorm-banner');
+    const bpOwnerLabel = document.getElementById('bp-owner-label');
+    const bpDoorStatus = document.getElementById('bp-door-status');
+    const bpDoorBtn = document.getElementById('bp-door-btn');
+    const bpRoofVal = document.getElementById('bp-roof-val');
+    const bpRoofSlider = document.getElementById('bp-roof-slider');
+    const bpMgAmmo = document.getElementById('bp-mg-ammo');
+    const bpMgBtn = document.getElementById('bunker-mg-btn');
+    const bpFireCoins = document.getElementById('bp-fire-coins');
+
+    function getMyBunker() {
+      return bunkers.find((b) => b.ownerId && b.ownerId === me.id) || null;
+    }
+
+    function updateFirestormAndBunkerUI() {
+      if (firestormBanner) {
+        if (firestormState.phase === 'warning') {
+          firestormBanner.className = 'warning';
+          firestormBanner.textContent = `⚠️ هشدار آتش‌سوزی سراسری! شروع تا ${firestormState.countdownSec} ثانیه دیگر — به پناهگاه بروید و در را ببندید!`;
+        } else if (firestormState.phase === 'active') {
+          firestormBanner.className = 'active';
+          firestormBanner.textContent = `🔥 آتش‌سوزی سراسری فعال است! زمان باقی‌مانده: ${firestormState.countdownSec} ثانیه`;
+        } else {
+          firestormBanner.className = '';
+          firestormBanner.textContent = '';
+        }
+      }
+
+      const myB = getMyBunker();
+      const insideOwn = Boolean(myB && me.alive && isPositionInsideBunker(me.x, me.z, myB));
+      if (bpOwnerLabel) bpOwnerLabel.textContent = myB ? myB.id.toUpperCase() : 'نداری';
+      if (bpDoorStatus) bpDoorStatus.textContent = myB ? (myB.doorOpen ? 'باز' : 'بسته') : '—';
+      if (bpDoorBtn) bpDoorBtn.disabled = !myB || !me.alive;
+
+      const roofPct = myB ? Math.round(Number(myB.roofOpenPercent) || 0) : 0;
+      if (bpRoofVal) bpRoofVal.textContent = `${roofPct}%`;
+      if (bpRoofSlider) {
+        bpRoofSlider.disabled = !insideOwn;
+        if (document.activeElement !== bpRoofSlider) {
+          bpRoofSlider.value = String(roofPct);
+        }
+      }
+
+      const mgAmmo = myB ? (Number(myB.mgAmmo) ?? 0) : 0;
+      const mgMax = myB ? (Number(myB.mgMaxAmmo) ?? 30) : 30;
+      if (bpMgAmmo) bpMgAmmo.textContent = `${mgAmmo} / ${mgMax}`;
+      if (bpMgBtn) {
+        bpMgBtn.disabled = !(firestormState.phase === 'active' && insideOwn && roofPct > 0 && mgAmmo > 0);
+      }
+
+      if (bpFireCoins) {
+        const earned = (firestormState.damageCoins && me.id && firestormState.damageCoins[me.id]) || 0;
+        bpFireCoins.textContent = String(earned);
+      }
+    }
+
+    if (bpDoorBtn) {
+      bpDoorBtn.addEventListener('click', () => {
+        socket.emit('toggleBunkerDoor');
+      });
+    }
+    if (bpRoofSlider) {
+      bpRoofSlider.addEventListener('input', () => {
+        const v = Number(bpRoofSlider.value) || 0;
+        if (bpRoofVal) bpRoofVal.textContent = `${v}%`;
+        socket.emit('setBunkerRoof', v);
+      });
+    }
+    if (bpMgBtn) {
+      bpMgBtn.addEventListener('click', () => {
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        socket.emit('fireBunkerMg', {
+          x: camera.position.x,
+          y: Math.max(BUNKER_ROOF_HEIGHT + 0.1, camera.position.y),
+          z: camera.position.z,
+          dx: dir.x,
+          dy: dir.y,
+          dz: dir.z
+        });
+      });
+    }
+
+    function updateBunkerAnimations(dt) {
+      for (const b of bunkers) {
+        const door = bunkerDoors.get(b.id);
+        if (door) {
+          const targetY = b.doorOpen ? -BUNKER_WALL_HEIGHT * 0.45 : BUNKER_WALL_HEIGHT * 0.5;
+          door.position.y += (targetY - door.position.y) * Math.min(1, dt * 8);
+        }
+        const roof = bunkerRoofs.get(b.id);
+        if (roof) {
+          const targetOpen = Math.max(0, Math.min(1, (Number(b.roofOpenPercent) || 0) / 100));
+          roof.currentOpen += (targetOpen - roof.currentOpen) * Math.min(1, dt * 6);
+          const offset = roof.span * 0.5 + roof.span * roof.currentOpen;
+          roof.left.position.x = -offset;
+          roof.right.position.x = offset;
+        }
+      }
+    }
+
+    socket.on('firestormUpdate', (fs) => {
+      if (fs) { firestormState = fs; updateFirestormAndBunkerUI(); }
+    });
+
     socket.on('initState', (data) => {
       me.id = data.id;
       weaponSaveStatusById.clear();
@@ -4264,7 +4511,9 @@
         updateEconomyHud();
       }
 
+      if (data.firestorm) firestormState = data.firestorm;
       buildBunkers(data.bunkers || bunkers);
+      updateFirestormAndBunkerUI();
       const selfData = data.players?.[me.id];
       if (selfData) {
         me.x = selfData.x;
@@ -4382,6 +4631,13 @@
     });
 
     socket.on('worldSync', (sync) => {
+      if (sync.firestorm) {
+        firestormState = sync.firestorm;
+      }
+      if (Array.isArray(sync.bunkers) && sync.bunkers.length > 0) {
+        bunkers = sync.bunkers;
+      }
+      updateFirestormAndBunkerUI();
       if (typeof sync.lightsOn === 'boolean' && sync.lightsOn !== lightsOn) {
         applyRoomLights(sync.lightsOn);
       }
@@ -4449,6 +4705,7 @@
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+      updateBunkerAnimations(dt);
 
       let moveSpeedRatio = 0;
 
