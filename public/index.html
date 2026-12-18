@@ -670,9 +670,69 @@
         padding: 6px 12px;
       }
     }
+
+    /* Fullscreen Fire Overlay for players killed by firestorm */
+    #fire-death-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      pointer-events: all;
+      background:
+        radial-gradient(circle at 20% 85%, #ff9900 0%, #ea580c 28%, transparent 60%),
+        radial-gradient(circle at 80% 90%, #facc15 0%, #dc2626 30%, transparent 62%),
+        radial-gradient(circle at 50% 60%, #f97316 0%, #b91c1c 45%, #450a0a 100%);
+      overflow: hidden;
+    }
+    #fire-death-overlay.active {
+      display: block;
+    }
+    .fire-death-flame {
+      position: absolute;
+      bottom: -20px;
+      width: 22vw;
+      min-width: 140px;
+      height: 115vh;
+      background: linear-gradient(to top, #fef08a 0%, #f97316 32%, #dc2626 68%, rgba(127, 29, 29, 0.92) 100%);
+      border-radius: 50% 50% 0 0;
+      filter: blur(8px);
+      opacity: 0.92;
+      animation: fireWallFlicker 0.65s ease-in-out infinite alternate;
+    }
+    .fire-death-flame:nth-child(1) { left: -4%; animation-duration: 0.55s; animation-delay: 0s; }
+    .fire-death-flame:nth-child(2) { left: 14%; animation-duration: 0.72s; animation-delay: -0.2s; }
+    .fire-death-flame:nth-child(3) { left: 32%; animation-duration: 0.6s; animation-delay: -0.1s; }
+    .fire-death-flame:nth-child(4) { left: 50%; animation-duration: 0.68s; animation-delay: -0.35s; }
+    .fire-death-flame:nth-child(5) { left: 68%; animation-duration: 0.58s; animation-delay: -0.15s; }
+    .fire-death-flame:nth-child(6) { left: 84%; animation-duration: 0.75s; animation-delay: -0.25s; }
+    @keyframes fireWallFlicker {
+      0% { transform: scaleY(0.92) scaleX(0.98) translateY(2%); }
+      100% { transform: scaleY(1.12) scaleX(1.06) translateY(-3%); }
+    }
+    #bunker-roof-hud {
+      display: none;
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 12px;
+      color: #fde68a;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #bunker-roof-hud.visible {
+      display: flex;
+    }
   </style>
 </head>
 <body>
+  <div id="fire-death-overlay" aria-hidden="true">
+    <div class="fire-death-flame"></div>
+    <div class="fire-death-flame"></div>
+    <div class="fire-death-flame"></div>
+    <div class="fire-death-flame"></div>
+    <div class="fire-death-flame"></div>
+    <div class="fire-death-flame"></div>
+  </div>
   <div id="damage-vignette"></div>
 
   <div id="name-modal">
@@ -726,6 +786,11 @@
       <div class="stat-row">
         <span>حذف‌ها</span>
         <strong id="kills-val">0</strong>
+      </div>
+
+      <div id="bunker-roof-hud">
+        <span>سقف پناهگاه</span>
+        <strong id="bunker-roof-val">100%</strong>
       </div>
 
       <div class="stat-row">
@@ -1453,6 +1518,9 @@
     const firestormBanner = document.getElementById('firestorm-banner');
     const firestormCountdownEl = document.getElementById('firestorm-countdown');
     const firestormCountdownNumEl = document.getElementById('firestorm-countdown-num');
+    const fireDeathOverlayEl = document.getElementById('fire-death-overlay');
+    const bunkerRoofHudEl = document.getElementById('bunker-roof-hud');
+    const bunkerRoofValEl = document.getElementById('bunker-roof-val');
 
     let activeReply = null;
     let shopZone = { x: -13.5, z: -13.5, radius: 3.6 };
@@ -1522,7 +1590,9 @@
       cameraRollDir: 1,
       hurtVignetteTime: 0,
       hurtVignetteDuration: 0.45,
-      deathCycleCount: 0
+      deathCycleCount: 0,
+      isBurning: false,
+      fireDeathLock: false
     };
     me.weaponSave = { active: true, deaths: 0, deathsRemaining: 3, lost: false };
     let lastPositionSeq = 0;
@@ -2890,8 +2960,8 @@
       const coneGeoInner = new THREE.ConeGeometry(0.24, 0.85, 5);
 
       const positions = [];
-      for (let gx = -14; gx <= 14; gx += 4) {
-        for (let gz = -14; gz <= 14; gz += 4) {
+      for (let gx = -14; gx <= 14; gx += 3) {
+        for (let gz = -14; gz <= 14; gz += 3) {
           if (Math.hypot(gx, gz) < 2.2) continue;
           const insideAnyBunker = bunkers.some((b) => Math.hypot(gx - b.x, gz - b.z) < 2.5);
           if (insideAnyBunker) continue;
@@ -2929,7 +2999,7 @@
       }
 
       // Rising ember / smoke particles
-      const count = 90;
+      const count = 160;
       fireParticlePositions = new Float32Array(count * 3);
       fireParticleSpeeds = new Float32Array(count);
       for (let i = 0; i < count; i++) {
@@ -3569,6 +3639,29 @@
       const namePlate = createNameHealthPlate(nameStr, hpVal);
       group.add(namePlate.mesh);
 
+      // Minecraft-style 3D burning flames attached to player body
+      const burnGroup = new THREE.Group();
+      burnGroup.visible = false;
+      const bFlameMatOuter = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85, depthWrite: false });
+      const bFlameMatInner = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9, depthWrite: false });
+      const bGeoOuter = new THREE.ConeGeometry(0.16, 0.65, 5);
+      const bGeoInner = new THREE.ConeGeometry(0.1, 0.42, 4);
+      const burnFlames = [];
+      for (const [bx, by, bz] of [
+        [-0.22, 0.55, 0.16], [0.22, 0.55, 0.16],
+        [-0.22, 0.55, -0.16], [0.22, 0.55, -0.16],
+        [0, 1.05, 0.18], [0, 1.05, -0.18]
+      ]) {
+        const outer = new THREE.Mesh(bGeoOuter, bFlameMatOuter);
+        outer.position.set(bx, by, bz);
+        const inner = new THREE.Mesh(bGeoInner, bFlameMatInner);
+        inner.position.set(bx, by - 0.08, bz);
+        burnGroup.add(outer);
+        burnGroup.add(inner);
+        burnFlames.push({ outer, inner, baseY: by, phase: Math.random() * Math.PI * 2 });
+      }
+      group.add(burnGroup);
+
       const flashableMats = [shirtMat, pantsMat, skinMat, sideHeadMat, topHeadMat];
 
       group.userData = {
@@ -3593,7 +3686,9 @@
         walkPhase: Math.random() * Math.PI * 2,
         crouchRatio: 0,
         swingProgress: 0,
-        reloadProgress: 0
+        reloadProgress: 0,
+        burnGroup,
+        burnFlames
       };
 
       scene.add(group);
@@ -3718,6 +3813,19 @@
         }
       }
       if (ud.heldGunMesh) ud.heldGunMesh.visible = Boolean(w?.kind === 'gun');
+      if (ud.burnGroup) {
+        const burning = Boolean(target.isBurning);
+        ud.burnGroup.visible = burning;
+        if (burning && Array.isArray(ud.burnFlames)) {
+          const tNow = performance.now() * 0.012;
+          for (const bf of ud.burnFlames) {
+            const s = 0.8 + Math.sin(tNow + bf.phase) * 0.3;
+            bf.outer.scale.set(1, s, 1);
+            bf.inner.scale.set(1, s * 0.9, 1);
+            bf.outer.position.y = bf.baseY + Math.sin(tNow * 1.4 + bf.phase) * 0.06;
+          }
+        }
+      }
     }
 
     function createProjectileVisual(weaponId) {
@@ -4578,6 +4686,12 @@
         }
       }
       if (firestormCountdownEl && firestormCountdownNumEl) {
+        if (bunkerRoofHudEl && bunkerRoofValEl) {
+          const myB = getMyBunker();
+          const showRoof = Boolean(myB && areBunkerStructuresActive());
+          bunkerRoofHudEl.classList.toggle('visible', showRoof);
+          if (showRoof) bunkerRoofValEl.textContent = `${Math.round(Number(myB.roofOpenPercent) || 0)}%`;
+        }
         if (firestormState.phase === 'warning' && firestormState.countdownSec > 0 && firestormState.countdownSec <= 5) {
           firestormCountdownEl.classList.add('visible');
           firestormCountdownNumEl.textContent = String(firestormState.countdownSec);
@@ -4744,6 +4858,9 @@
         sfx.resetMovementSounds();
         syncStaminaHud(me.stamina);
         me.alive = true;
+        me.isBurning = false;
+        me.fireDeathLock = false;
+        if (fireDeathOverlayEl) fireDeathOverlayEl.classList.remove('active');
         me.knockVx = 0;
         me.knockVz = 0;
         me.hurtVignetteTime = 0;
@@ -4767,6 +4884,21 @@
     socket.on('worldSync', (sync) => {
       if (sync.firestorm) {
         firestormState = sync.firestorm;
+      }
+      if (Array.isArray(sync.fireStates)) {
+        const myFs = sync.fireStates.find((fs) => fs && fs.id === me.id);
+        if (myFs) {
+          me.isBurning = Boolean(myFs.isBurning);
+          me.fireDeathLock = Boolean(myFs.fireDeathLock);
+          if (typeof myFs.hp === 'number' && myFs.hp < me.hp) {
+            me.hp = myFs.hp;
+            syncHpHud(me.hp);
+          }
+        }
+      }
+      if (fireDeathOverlayEl) {
+        const showFireWall = Boolean(me.fireDeathLock && firestormState.phase === 'active');
+        fireDeathOverlayEl.classList.toggle('active', showFireWall);
       }
       if (Array.isArray(sync.bunkers) && sync.bunkers.length > 0) {
         bunkers = sync.bunkers;
@@ -4819,6 +4951,7 @@
           reloading: Boolean(p.reloading),
           hurtFlash: Boolean(p.hurtFlash) || Boolean(prevTarget?.hurtFlash),
           pendingSwing: Boolean(p.threw) || Boolean(prevTarget?.pendingSwing),
+          isBurning: Boolean(p.isBurning),
           weaponSave: p.weaponSave || weaponSaveStatusById.get(p.id) || { active: false }
         });
       }
