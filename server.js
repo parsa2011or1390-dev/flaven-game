@@ -453,6 +453,7 @@ function getActiveWeaponCount(p) {
 }
 
 function syncPlayerEconomy(p) {
+  if (!p || p.isBot) return;
   const socket = io.sockets.sockets.get(p.id);
   if (!socket) return;
   socket.emit('economyUpdate', {
@@ -879,6 +880,7 @@ function detonateBomb(proj, now) {
 }
 
 io.on('connection', (socket) => {
+  socket.isAdmin = false;
   const spawn = randomSpawn();
   const color = COLORS[colorIdx++ % COLORS.length];
   const initW = createInitialWeaponsState();
@@ -920,6 +922,9 @@ io.on('connection', (socket) => {
   socket.emit('initState', {
     bgmState: getSharedBgmState(),
     id: socket.id,
+    isAdmin: Boolean(socket.isAdmin),
+    botState: getAdminBotSnapshot(),
+    botDifficulties: BOT_DIFFICULTIES,
     lightsOn,
     bunkers,
     shopZone: SHOP_ZONE,
@@ -944,7 +949,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('setName', (rawName) => {
+  socket.on('setName', (rawName, rawAdminPass) => {
     const clean = String(rawName || '').trim().slice(0, 16);
     if (clean) {
       const prev = player.name;
@@ -954,6 +959,44 @@ io.on('connection', (socket) => {
         text: `${prev} با نام «${clean}» وارد بازی شد.`
       });
     }
+    if (typeof rawAdminPass === 'string' && rawAdminPass.length > 0) {
+      verifyAndGrantAdmin(socket, rawAdminPass);
+    }
+  });
+
+  socket.on('adminAuth', (rawPass) => {
+    verifyAndGrantAdmin(socket, rawPass);
+  });
+
+  socket.on('adminAddBot', (payload) => {
+    if (!socket.isAdmin) {
+      socket.emit('adminActionResult', { ok: false, message: 'دسترسی غیرمجاز: شما ادمین نیستید.' });
+      return;
+    }
+    const level = Number(payload?.level) || 3;
+    const res = addSmartBot(level);
+    socket.emit('adminActionResult', res);
+  });
+
+  socket.on('adminRemoveBot', (payload) => {
+    if (!socket.isAdmin) {
+      socket.emit('adminActionResult', { ok: false, message: 'دسترسی غیرمجاز: شما ادمین نیستید.' });
+      return;
+    }
+    const botId = typeof payload === 'string' ? payload : payload?.botId;
+    const res = removeSmartBot(botId);
+    socket.emit('adminActionResult', res);
+  });
+
+  socket.on('adminSetBotDifficulty', (payload) => {
+    if (!socket.isAdmin) {
+      socket.emit('adminActionResult', { ok: false, message: 'دسترسی غیرمجاز: شما ادمین نیستید.' });
+      return;
+    }
+    const botId = payload?.botId;
+    const level = Number(payload?.level);
+    const res = setSmartBotDifficulty(botId, level);
+    socket.emit('adminActionResult', res);
   });
 
   socket.on('toggleLights', (nextState) => {
@@ -1377,6 +1420,8 @@ setInterval(() => {
     collectCoinDrop(p, randomCoinDrops, 1.25, 'randomCoinPicked');
   }
 
+  stepSmartBots(now, dt);
+
   for (const [id, proj] of projectiles.entries()) {
     let gunHitObstacle = false;
     let ballSettledOnGround = false;
@@ -1596,6 +1641,910 @@ function getSharedBgmState(nowMs = Date.now()) {
     trackIndex,
     trackOffsetSec
   };
+}
+
+
+// ============================================================================
+// ADMIN AUTHENTICATION & SMART BOT AI MODULE (Server-Authoritative)
+// ============================================================================
+const ADMIN_SECRET_PASS = 'adminpros';
+const MAX_BOTS = 16;
+
+const BOT_DIFFICULTIES = {
+  1: {
+    level: 1,
+    label: 'مبتدی',
+    aimSpreadRad: 0.25,
+    reactionMs: 850,
+    thinkIntervalMs: 360,
+    leadFactor: 0.0,
+    strafeChance: 0.12,
+    coverSeekHp: 0,
+    retreatHp: 0,
+    dodgeSkill: 0.05,
+    preferredRange: 8.5,
+    burstChance: 0.35,
+    fireRateScale: 1.55
+  },
+  2: {
+    level: 2,
+    label: 'ضعیف',
+    aimSpreadRad: 0.18,
+    reactionMs: 650,
+    thinkIntervalMs: 300,
+    leadFactor: 0.2,
+    strafeChance: 0.28,
+    coverSeekHp: 22,
+    retreatHp: 18,
+    dodgeSkill: 0.18,
+    preferredRange: 9.5,
+    burstChance: 0.5,
+    fireRateScale: 1.35
+  },
+  3: {
+    level: 3,
+    label: 'متوسط',
+    aimSpreadRad: 0.115,
+    reactionMs: 450,
+    thinkIntervalMs: 240,
+    leadFactor: 0.45,
+    strafeChance: 0.48,
+    coverSeekHp: 35,
+    retreatHp: 26,
+    dodgeSkill: 0.35,
+    preferredRange: 10.5,
+    burstChance: 0.68,
+    fireRateScale: 1.18
+  },
+  4: {
+    level: 4,
+    label: 'قوی',
+    aimSpreadRad: 0.072,
+    reactionMs: 320,
+    thinkIntervalMs: 190,
+    leadFactor: 0.7,
+    strafeChance: 0.66,
+    coverSeekHp: 48,
+    retreatHp: 34,
+    dodgeSkill: 0.54,
+    preferredRange: 11.2,
+    burstChance: 0.82,
+    fireRateScale: 1.08
+  },
+  5: {
+    level: 5,
+    label: 'حرفه‌ای',
+    aimSpreadRad: 0.044,
+    reactionMs: 220,
+    thinkIntervalMs: 150,
+    leadFactor: 0.85,
+    strafeChance: 0.8,
+    coverSeekHp: 58,
+    retreatHp: 40,
+    dodgeSkill: 0.72,
+    preferredRange: 11.8,
+    burstChance: 0.9,
+    fireRateScale: 1.02
+  },
+  6: {
+    level: 6,
+    label: 'بسیار حرفه‌ای',
+    aimSpreadRad: 0.026,
+    reactionMs: 155,
+    thinkIntervalMs: 120,
+    leadFactor: 0.93,
+    strafeChance: 0.9,
+    coverSeekHp: 66,
+    retreatHp: 45,
+    dodgeSkill: 0.85,
+    preferredRange: 12.2,
+    burstChance: 0.95,
+    fireRateScale: 1.0
+  },
+  7: {
+    level: 7,
+    label: 'متخصص',
+    aimSpreadRad: 0.014,
+    reactionMs: 110,
+    thinkIntervalMs: 100,
+    leadFactor: 0.98,
+    strafeChance: 0.96,
+    coverSeekHp: 72,
+    retreatHp: 48,
+    dodgeSkill: 0.94,
+    preferredRange: 12.5,
+    burstChance: 0.98,
+    fireRateScale: 1.0
+  }
+};
+
+const botRegistry = new Map();
+const playerVelocityTracker = new Map();
+let botIdSeq = 1;
+
+function verifyAndGrantAdmin(socket, rawPass) {
+  const pass = String(rawPass || '').trim();
+  if (!pass) return;
+  if (pass === ADMIN_SECRET_PASS) {
+    socket.isAdmin = true;
+    socket.emit('adminAuthResult', {
+      ok: true,
+      message: 'ورود ادمین تأیید شد. پنل مدیریت فعال است.',
+      botState: getAdminBotSnapshot(),
+      botDifficulties: BOT_DIFFICULTIES
+    });
+  } else {
+    socket.isAdmin = false;
+    socket.emit('adminAuthResult', {
+      ok: false,
+      message: 'رمز ادمین نادرست است. به‌عنوان بازیکن عادی وارد شدید.'
+    });
+  }
+}
+
+function getNextBotDisplayName() {
+  const usedNames = new Set(Array.from(players.values()).map((p) => p.name));
+  let idx = 1;
+  while (usedNames.has(`Bot ${idx}`)) {
+    idx++;
+  }
+  return `Bot ${idx}`;
+}
+
+function clampBotDifficulty(level) {
+  const num = Math.round(Number(level) || 3);
+  return Math.max(1, Math.min(7, num));
+}
+
+function getAdminBotSnapshot() {
+  const list = [];
+  for (const [botId, meta] of botRegistry.entries()) {
+    const p = players.get(botId);
+    if (!p) continue;
+    const diff = BOT_DIFFICULTIES[meta.difficulty] || BOT_DIFFICULTIES[3];
+    list.push({
+      id: botId,
+      name: p.name,
+      difficulty: diff.level,
+      difficultyLabel: diff.label,
+      hp: p.hp,
+      alive: p.alive,
+      weapon: p.activeWeapon
+    });
+  }
+  return {
+    count: list.length,
+    maxBots: MAX_BOTS,
+    bots: list
+  };
+}
+
+function broadcastBotListUpdate(note = '') {
+  io.emit('botListUpdate', {
+    botState: getAdminBotSnapshot(),
+    note
+  });
+}
+
+function equipBotLoadout(botPlayer, difficultyLevel) {
+  // Bots use the exact existing WEAPONS catalog & ammo/ball economy
+  const weaponChoices = difficultyLevel <= 2
+    ? ['std_ball', 'pistol']
+    : (difficultyLevel <= 4
+        ? ['pistol', 'm4', 'bow', 'heavy_ball']
+        : ['m4', 'pistol', 'shotgun', 'bow']);
+  const chosenId = weaponChoices[Math.floor(Math.random() * weaponChoices.length)];
+  const w = WEAPONS[chosenId] || WEAPONS.pistol;
+
+  botPlayer.ownedWeapons[w.id] = true;
+  botPlayer.activeWeapon = w.id;
+
+  if (w.kind === 'gun') {
+    botPlayer.ammoState[w.id] = {
+      mag: w.magSize,
+      reserve: w.maxReserve
+    };
+  } else if (w.kind === 'ball' || w.kind === 'bomb') {
+    botPlayer.ballCounts[w.id] = 8;
+  }
+}
+
+function addSmartBot(requestedLevel = 3) {
+  if (botRegistry.size >= MAX_BOTS) {
+    return {
+      ok: false,
+      message: `ظرفیت سرور تکمیل است (حداکثر ${MAX_BOTS} بات فعال).`
+    };
+  }
+
+  const difficulty = clampBotDifficulty(requestedLevel);
+  const spawn = randomSpawn();
+  const color = COLORS[colorIdx++ % COLORS.length];
+  const initW = createInitialWeaponsState();
+  const botId = `bot_${botIdSeq++}`;
+  const botName = getNextBotDisplayName();
+  const now = Date.now();
+
+  const botPlayer = {
+    id: botId,
+    isBot: true,
+    botDifficulty: difficulty,
+    name: botName,
+    color,
+    x: spawn.x,
+    z: spawn.z,
+    yaw: Math.random() * Math.PI * 2,
+    eyeHeight: 1.55,
+    crouchRatio: 0,
+    hp: 100,
+    stamina: MAX_STAMINA,
+    isExhausted: false,
+    isMoving: false,
+    isSprinting: false,
+    lastStaminaTick: now,
+    coins: 20,
+    activeWeapon: null,
+    ownedWeapons: initW.owned,
+    ammoState: initW.ammo,
+    ballCounts: initW.ballCounts,
+    reloadingUntil: 0,
+    reloadTargetWeapon: null,
+    lastShotAt: 0,
+    pendingThrow: false,
+    hitFlashUntil: 0,
+    alive: true,
+    respawnAt: 0,
+    lastSurvivalTick: now,
+    recentKills: new Map(),
+    weaponSave: createInitialWeaponSaveState()
+  };
+
+  equipBotLoadout(botPlayer, difficulty);
+  players.set(botId, botPlayer);
+
+  botRegistry.set(botId, {
+    id: botId,
+    difficulty,
+    nextThinkAt: now + Math.random() * 120,
+    targetId: null,
+    targetAcquiredAt: 0,
+    lastSeenPos: null,
+    lastSeenAt: 0,
+    strafeDir: Math.random() < 0.5 ? -1 : 1,
+    nextStrafeFlipAt: now + 900 + Math.random() * 1200,
+    moveGoalX: spawn.x,
+    moveGoalZ: spawn.z,
+    stuckTime: 0,
+    lastCheckX: spawn.x,
+    lastCheckZ: spawn.z,
+    desiredYaw: botPlayer.yaw,
+    desiredPitch: 0,
+    wantsFire: false,
+    wantsSprint: false,
+    wantsCrouch: false,
+    wasAlive: true
+  });
+
+  const diffLabel = BOT_DIFFICULTIES[difficulty].label;
+  io.emit('chatMessage', {
+    system: true,
+    text: `${botName} (سطح ${difficulty}: ${diffLabel}) وارد بازی شد.`
+  });
+  broadcastBotListUpdate(`${botName} اضافه شد.`);
+
+  return {
+    ok: true,
+    message: `${botName} با سطح سختی ${difficulty} (${diffLabel}) اضافه شد.`,
+    botState: getAdminBotSnapshot()
+  };
+}
+
+function removeSmartBot(botId) {
+  let targetId = botId;
+  if (!targetId && botRegistry.size > 0) {
+    const keys = Array.from(botRegistry.keys());
+    targetId = keys[keys.length - 1];
+  }
+  if (!targetId || !botRegistry.has(targetId)) {
+    return {
+      ok: false,
+      message: 'بات مورد نظر یافت نشد یا باتی در بازی نیست.'
+    };
+  }
+
+  const p = players.get(targetId);
+  const removedName = p ? p.name : targetId;
+  botRegistry.delete(targetId);
+  players.delete(targetId);
+  playerVelocityTracker.delete(targetId);
+
+  io.emit('playerLeft', targetId);
+  io.emit('chatMessage', {
+    system: true,
+    text: `${removedName} توسط ادمین از بازی حذف شد.`
+  });
+  broadcastBotListUpdate(`${removedName} حذف شد.`);
+
+  return {
+    ok: true,
+    message: `${removedName} با موفقیت حذف شد.`,
+    botState: getAdminBotSnapshot()
+  };
+}
+
+function setSmartBotDifficulty(botId, requestedLevel) {
+  if (!botId || !botRegistry.has(botId)) {
+    return { ok: false, message: 'بات انتخاب‌شده وجود ندارد.' };
+  }
+  const difficulty = clampBotDifficulty(requestedLevel);
+  const meta = botRegistry.get(botId);
+  meta.difficulty = difficulty;
+
+  const p = players.get(botId);
+  if (p) {
+    p.botDifficulty = difficulty;
+    if (p.alive) {
+      equipBotLoadout(p, difficulty);
+    }
+  }
+
+  const diffLabel = BOT_DIFFICULTIES[difficulty].label;
+  broadcastBotListUpdate(`قدرت ${p ? p.name : botId} تغییر کرد.`);
+  return {
+    ok: true,
+    message: `سطح سختی ${p ? p.name : botId} به «${difficulty} - ${diffLabel}» تغییر یافت.`,
+    botState: getAdminBotSnapshot()
+  };
+}
+
+// Segment vs circle intersection for line-of-sight checks
+function segmentIntersectsCircle(x1, z1, x2, z2, cx, cz, r) {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-6) return Math.hypot(x1 - cx, z1 - cz) <= r;
+  const t = Math.max(0, Math.min(1, ((cx - x1) * dx + (cz - z1) * dz) / lenSq));
+  const px = x1 + dx * t;
+  const pz = z1 + dz * t;
+  return Math.hypot(px - cx, pz - cz) <= r;
+}
+
+// Segment vs 2D OBB (in bunker local space) for line-of-sight checks
+function segmentIntersectsLocalBox(x1, z1, x2, z2, minX, maxX, minZ, maxZ) {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+
+  const checks = [
+    [-dx, x1 - minX],
+    [dx, maxX - x1],
+    [-dz, z1 - minZ],
+    [dz, maxZ - z1]
+  ];
+
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-7) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
+// Anti-wallhack line-of-sight check using existing map obstacles (tree trunk & bunker walls)
+function hasBotLineOfSight(ax, az, bx, bz, targetCrouching = false) {
+  // Central tree trunk blocks sight
+  if (segmentIntersectsCircle(ax, az, bx, bz, 0, 0, TREE_TRUNK_BASE_RADIUS + 0.08)) {
+    return false;
+  }
+
+  // Bunker U-shaped walls block sight (especially when crouching or body-level)
+  const half = BUNKER_HALF_SIZE;
+  const halfT = WALL_THICKNESS * 0.5;
+  for (const b of bunkers) {
+    const rotY = b.rotY ?? yawFacingCenter(b.x, b.z);
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+
+    const dx1 = ax - b.x;
+    const dz1 = az - b.z;
+    const lx1 = dx1 * c - dz1 * s;
+    const lz1 = dx1 * s + dz1 * c;
+
+    const dx2 = bx - b.x;
+    const dz2 = bz - b.z;
+    const lx2 = dx2 * c - dz2 * s;
+    const lz2 = dx2 * s + dz2 * c;
+
+    // Front wall, Left wall, Right wall of bunker
+    if (
+      segmentIntersectsLocalBox(lx1, lz1, lx2, lz2, -(half + halfT), half + halfT, -half - halfT, -half + halfT) ||
+      segmentIntersectsLocalBox(lx1, lz1, lx2, lz2, -half - halfT, -half + halfT, -half - halfT, half + halfT) ||
+      segmentIntersectsLocalBox(lx1, lz1, lx2, lz2, half - halfT, half + halfT, -half - halfT, half + halfT)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function findNearestTacticalCover(bot, threatX, threatZ) {
+  let bestSpot = null;
+  let bestScore = -Infinity;
+
+  // Evaluate positions behind each bunker opposite to the threat
+  for (const b of bunkers) {
+    const awayX = b.x - threatX;
+    const awayZ = b.z - threatZ;
+    const len = Math.hypot(awayX, awayZ) || 1;
+    const coverX = Math.max(-MOVE_LIMIT + 0.8, Math.min(MOVE_LIMIT - 0.8, b.x + (awayX / len) * 2.35));
+    const coverZ = Math.max(-MOVE_LIMIT + 0.8, Math.min(MOVE_LIMIT - 0.8, b.z + (awayZ / len) * 2.35));
+
+    if (!isValidRespawnSpot(coverX, coverZ, bot)) continue;
+    const distToCover = Math.hypot(coverX - bot.x, coverZ - bot.z);
+    const blocksSight = !hasBotLineOfSight(threatX, threatZ, coverX, coverZ, true);
+    const score = (blocksSight ? 18 : 0) - distToCover;
+    if (score > bestScore) {
+      bestScore = score;
+      bestSpot = { x: coverX, z: coverZ };
+    }
+  }
+
+  // Also consider behind central tree trunk
+  const tAwayX = -threatX;
+  const tAwayZ = -threatZ;
+  const tLen = Math.hypot(tAwayX, tAwayZ) || 1;
+  const treeCoverX = (tAwayX / tLen) * 1.65;
+  const treeCoverZ = (tAwayZ / tLen) * 1.65;
+  if (isValidRespawnSpot(treeCoverX, treeCoverZ, bot)) {
+    const dTree = Math.hypot(treeCoverX - bot.x, treeCoverZ - bot.z);
+    const score = 14 - dTree;
+    if (score > bestScore) {
+      bestScore = score;
+      bestSpot = { x: treeCoverX, z: treeCoverZ };
+    }
+  }
+
+  return bestSpot;
+}
+
+function resolveBotBunkerAndPlayerCollisions(bot, prevX, prevZ, nextX, nextZ) {
+  let x = nextX;
+  let z = nextZ;
+
+  // Slide along bunker walls using detectWallCollision
+  const hit = detectWallCollision(x, 0.5, z, PLAYER_RADIUS);
+  if (hit) {
+    x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x + hit.pushX));
+    z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z + hit.pushZ));
+  }
+
+  // Keep slight separation from other players/bots
+  const minSep = PLAYER_RADIUS * 2.05;
+  for (const other of players.values()) {
+    if (other.id === bot.id || !other.alive) continue;
+    const dx = x - other.x;
+    const dz = z - other.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.0001 && dist < minSep) {
+      const push = (minSep - dist) * 0.5;
+      x = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, x + (dx / dist) * push));
+      z = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, z + (dz / dist) * push));
+    }
+  }
+
+  return { x, z };
+}
+
+function executeBotAttack(bot, meta, diff, now) {
+  const w = WEAPONS[bot.activeWeapon];
+  if (!w) return;
+  if (bot.reloadingUntil > now) return;
+
+  const effectiveCooldown = w.cooldownMs * diff.fireRateScale;
+  if (now - bot.lastShotAt < effectiveCooldown) return;
+
+  // Check & replenish bot ammunition / balls legitimately through weapon rules
+  if (w.kind === 'ball' || w.kind === 'bomb') {
+    const count = bot.ballCounts[w.id] || 0;
+    if (count <= 0) {
+      equipBotLoadout(bot, diff.level);
+      return;
+    }
+    bot.ballCounts[w.id] = count - 1;
+  } else if (w.kind === 'gun') {
+    const st = bot.ammoState[w.id];
+    if (!st || st.mag <= 0) {
+      if (st && st.reserve <= 0) {
+        st.reserve = w.maxReserve;
+      }
+      startReloadIfPossible(bot, now);
+      return;
+    }
+    st.mag -= 1;
+    if (st.mag === 0 && st.reserve > 0) {
+      startReloadIfPossible(bot, now);
+    }
+  }
+
+  bot.lastShotAt = now;
+  bot.pendingThrow = true;
+
+  const chargeRatio = w.chargeable ? Math.min(1, 0.45 + (diff.level / 7) * 0.5) : 0;
+  const speed = w.chargeable && w.maxSpeed
+    ? w.speed + (w.maxSpeed - w.speed) * chargeRatio
+    : w.speed;
+
+  let effectiveDamage = w.damage;
+  if (w.id === 'bow' && w.maxDamage) {
+    effectiveDamage = Math.round(w.damage + (w.maxDamage - w.damage) * chargeRatio);
+  }
+
+  // Apply difficulty-based human-like angular inaccuracy
+  const spreadYaw = (Math.random() - 0.5) * 2 * diff.aimSpreadRad;
+  const spreadPitch = (Math.random() - 0.5) * 1.4 * diff.aimSpreadRad;
+  const shotYaw = bot.yaw + spreadYaw;
+  const shotPitch = Math.max(-0.55, Math.min(0.65, meta.desiredPitch + spreadPitch));
+
+  const dirX = -Math.sin(shotYaw) * Math.cos(shotPitch);
+  const dirY = Math.sin(shotPitch);
+  const dirZ = -Math.cos(shotYaw) * Math.cos(shotPitch);
+
+  const wallLimit = ROOM_HALF_SPAN - ROOM_WALL_THICK * 0.5 - (w.radius || 0.2) - 0.05;
+  const muzzleOffset = 0.52;
+  const startX = Math.max(-wallLimit, Math.min(wallLimit, bot.x + dirX * muzzleOffset));
+  const startZ = Math.max(-wallLimit, Math.min(wallLimit, bot.z + dirZ * muzzleOffset));
+  const startY = Math.max(w.radius || 0.2, Math.min(CEILING_HEIGHT - (w.radius || 0.2) - 0.05, bot.eyeHeight - 0.1));
+
+  const projId = `p_${projSeq++}`;
+  projectiles.set(projId, {
+    id: projId,
+    ownerId: bot.id,
+    weaponId: w.id,
+    kind: w.kind,
+    damage: effectiveDamage,
+    toleranceRadius: w.toleranceRadius || 0,
+    hitRadius: w.hitRadius || 0.44,
+    radius: w.radius || 0.2,
+    gravity: w.gravity,
+    restitution: w.restitution || 0.74,
+    rollingFriction: w.rollingFriction || 2.0,
+    fuseAt: w.kind === 'bomb' ? now + (w.fuseMs || 1400) : 0,
+    bounces: 0,
+    startX,
+    startY,
+    startZ,
+    x: startX,
+    y: startY,
+    z: startZ,
+    vx: dirX * speed,
+    vy: dirY * speed,
+    vz: dirZ * speed,
+    rotX: 0,
+    rotY: 0,
+    rotZ: 0,
+    omegaX: (Math.random() - 0.5) * 8,
+    omegaY: (Math.random() - 0.5) * 6,
+    omegaZ: (Math.random() - 0.5) * 8,
+    createdAt: now,
+    hitPlayers: new Set()
+  });
+
+  io.emit('playerThrow', { playerId: bot.id, weaponId: w.id });
+}
+
+function stepSmartBots(now, dt) {
+  // Update velocity estimates for all active entities so smart bots can lead shots fairly
+  for (const p of players.values()) {
+    if (!p.alive) {
+      playerVelocityTracker.delete(p.id);
+      continue;
+    }
+    const prev = playerVelocityTracker.get(p.id);
+    if (prev) {
+      const elapsed = Math.max(0.01, (now - prev.t) / 1000);
+      const rawVx = (p.x - prev.x) / elapsed;
+      const rawVz = (p.z - prev.z) / elapsed;
+      prev.vx = prev.vx * 0.55 + Math.max(-12, Math.min(12, rawVx)) * 0.45;
+      prev.vz = prev.vz * 0.55 + Math.max(-12, Math.min(12, rawVz)) * 0.45;
+      prev.x = p.x;
+      prev.z = p.z;
+      prev.t = now;
+    } else {
+      playerVelocityTracker.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0, t: now });
+    }
+  }
+
+  if (botRegistry.size === 0) return;
+
+  for (const [botId, meta] of botRegistry.entries()) {
+    const bot = players.get(botId);
+    if (!bot) {
+      botRegistry.delete(botId);
+      continue;
+    }
+
+    // Detect respawn transition to re-equip bot weapon cleanly
+    if (bot.alive && !meta.wasAlive) {
+      equipBotLoadout(bot, meta.difficulty);
+      meta.targetId = null;
+      meta.lastSeenPos = null;
+      meta.stuckTime = 0;
+    }
+    meta.wasAlive = bot.alive;
+
+    if (!bot.alive) {
+      bot.isMoving = false;
+      bot.isSprinting = false;
+      continue;
+    }
+
+    const diff = BOT_DIFFICULTIES[meta.difficulty] || BOT_DIFFICULTIES[3];
+
+    // 1. Tactical Decision Update (throttled per difficulty for CPU optimization)
+    if (now >= meta.nextThinkAt) {
+      meta.nextThinkAt = now + diff.thinkIntervalMs + Math.random() * 45;
+
+      // Scan visible enemies (Line-of-Sight enforced: no wallhacking)
+      let bestTarget = null;
+      let bestScore = -Infinity;
+      let bestDist = Infinity;
+
+      for (const candidate of players.values()) {
+        if (candidate.id === bot.id || !candidate.alive) continue;
+        const dist = Math.hypot(candidate.x - bot.x, candidate.z - bot.z);
+        if (dist > 34) continue;
+
+        const visible = hasBotLineOfSight(bot.x, bot.z, candidate.x, candidate.z, candidate.crouchRatio > 0.4);
+        if (!visible) continue;
+
+        // Higher-level bots prioritize low-HP targets and closer threats
+        let score = 40 - dist;
+        if (diff.level >= 4) {
+          score += (100 - candidate.hp) * 0.22;
+        }
+        if (candidate.id === meta.targetId) {
+          score += 6; // target stickiness
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestTarget = candidate;
+          bestDist = dist;
+        }
+      }
+
+      if (bestTarget) {
+        if (meta.targetId !== bestTarget.id) {
+          meta.targetId = bestTarget.id;
+          meta.targetAcquiredAt = now;
+        }
+        meta.lastSeenPos = { x: bestTarget.x, z: bestTarget.z };
+        meta.lastSeenAt = now;
+      } else if (meta.lastSeenPos && now - meta.lastSeenAt > 3200) {
+        meta.targetId = null;
+        meta.lastSeenPos = null;
+      }
+
+      // Flip strafe direction periodically so movement is non-repetitive
+      if (now >= meta.nextStrafeFlipAt) {
+        meta.strafeDir = Math.random() < 0.5 ? -1 : 1;
+        meta.nextStrafeFlipAt = now + 750 + Math.random() * 1350;
+      }
+
+      // Check incoming projectiles for skilled dodging
+      let dodgeVecX = 0;
+      let dodgeVecZ = 0;
+      if (diff.dodgeSkill > 0.15) {
+        for (const proj of projectiles.values()) {
+          if (proj.ownerId === bot.id) continue;
+          const dx = bot.x - proj.x;
+          const dz = bot.z - proj.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 7.5) {
+            const pSpeed = Math.hypot(proj.vx, proj.vz);
+            if (pSpeed > 1) {
+              const approach = (dx * proj.vx + dz * proj.vz) / (d * pSpeed);
+              if (approach > 0.72 && Math.random() < diff.dodgeSkill) {
+                // Perpendicular dodge vector
+                dodgeVecX += (-proj.vz / pSpeed) * meta.strafeDir * 4.5;
+                dodgeVecZ += (proj.vx / pSpeed) * meta.strafeDir * 4.5;
+              }
+            }
+          }
+        }
+      }
+
+      // Choose tactical movement goal
+      const lowHp = bot.hp <= diff.coverSeekHp || bot.reloadingUntil > now;
+      const needsHeal = bot.hp < 75 && appleDrops.size > 0;
+
+      if (bestTarget) {
+        const toTargetX = bestTarget.x - bot.x;
+        const toTargetZ = bestTarget.z - bot.z;
+        const dist = Math.max(0.1, bestDist);
+        const dirX = toTargetX / dist;
+        const dirZ = toTargetZ / dist;
+        const perpX = -dirZ * meta.strafeDir;
+        const perpZ = dirX * meta.strafeDir;
+
+        if (lowHp && diff.level >= 2) {
+          const cover = findNearestTacticalCover(bot, bestTarget.x, bestTarget.z);
+          if (cover) {
+            meta.moveGoalX = cover.x + dodgeVecX;
+            meta.moveGoalZ = cover.z + dodgeVecZ;
+            meta.wantsSprint = bot.stamina > 25;
+            meta.wantsCrouch = Math.hypot(bot.x - cover.x, bot.z - cover.z) < 1.3;
+          } else {
+            // Tactical retreat away from enemy while strafing
+            meta.moveGoalX = bot.x - dirX * 5 + perpX * 3.5 + dodgeVecX;
+            meta.moveGoalZ = bot.z - dirZ * 5 + perpZ * 3.5 + dodgeVecZ;
+            meta.wantsSprint = bot.stamina > 30;
+            meta.wantsCrouch = false;
+          }
+        } else {
+          // Maintain optimal weapon engagement distance + tactical strafing
+          const w = WEAPONS[bot.activeWeapon];
+          const optRange = w && w.id === 'shotgun' ? 6.0 : diff.preferredRange;
+          let radialPush = 0;
+          if (dist < optRange - 2.2) radialPush = -3.8;
+          else if (dist > optRange + 2.5) radialPush = 4.2;
+
+          const strafeAmt = (Math.random() < diff.strafeChance ? 4.4 : 1.2);
+          meta.moveGoalX = bot.x + dirX * radialPush + perpX * strafeAmt + dodgeVecX;
+          meta.moveGoalZ = bot.z + dirZ * radialPush + perpZ * strafeAmt + dodgeVecZ;
+          meta.wantsSprint = dist > optRange + 4 && bot.stamina > 35;
+          meta.wantsCrouch = diff.level >= 5 && dist > 11 && Math.random() < 0.25;
+        }
+      } else if (needsHeal) {
+        // Seek nearest apple if wounded and no immediate visible enemy
+        let nearestApple = null;
+        let minAppleDist = Infinity;
+        for (const apple of appleDrops.values()) {
+          const d = Math.hypot(apple.x - bot.x, apple.z - bot.z);
+          if (d < minAppleDist) {
+            minAppleDist = d;
+            nearestApple = apple;
+          }
+        }
+        if (nearestApple) {
+          meta.moveGoalX = nearestApple.x;
+          meta.moveGoalZ = nearestApple.z;
+          meta.wantsSprint = bot.stamina > 35;
+          meta.wantsCrouch = false;
+        }
+      } else if (meta.lastSeenPos && now - meta.lastSeenAt <= 3200) {
+        // Investigate last known enemy position
+        meta.moveGoalX = meta.lastSeenPos.x;
+        meta.moveGoalZ = meta.lastSeenPos.z;
+        meta.wantsSprint = diff.level >= 4 && bot.stamina > 40;
+        meta.wantsCrouch = false;
+      } else {
+        // Patrol / roam between tactical arena waypoints without getting stuck
+        const distToGoal = Math.hypot(meta.moveGoalX - bot.x, meta.moveGoalZ - bot.z);
+        if (distToGoal < 1.6 || meta.stuckTime > 0.7) {
+          const patrolPoints = [
+            { x: -10.5, z: -3.5 },
+            { x: 10.5, z: -3.5 },
+            { x: 10.5, z: 3.5 },
+            { x: -10.5, z: 3.5 },
+            { x: 0, z: -11.5 },
+            { x: 0, z: 11.5 },
+            { x: -4.5, z: -4.5 },
+            { x: 4.5, z: 4.5 }
+          ];
+          const pick = patrolPoints[Math.floor(Math.random() * patrolPoints.length)];
+          meta.moveGoalX = pick.x + (Math.random() - 0.5) * 3.0;
+          meta.moveGoalZ = pick.z + (Math.random() - 0.5) * 3.0;
+          meta.stuckTime = 0;
+        }
+        meta.wantsSprint = false;
+        meta.wantsCrouch = false;
+      }
+
+      meta.moveGoalX = Math.max(-MOVE_LIMIT + 0.6, Math.min(MOVE_LIMIT - 0.6, meta.moveGoalX));
+      meta.moveGoalZ = Math.max(-MOVE_LIMIT + 0.6, Math.min(MOVE_LIMIT - 0.6, meta.moveGoalZ));
+
+      // Aiming & Firing decision (respects reaction time)
+      if (bestTarget && now - meta.targetAcquiredAt >= diff.reactionMs) {
+        const w = WEAPONS[bot.activeWeapon] || WEAPONS.pistol;
+        const vel = playerVelocityTracker.get(bestTarget.id) || { vx: 0, vz: 0 };
+        const flightTime = bestDist / Math.max(10, w.speed || 25);
+        const leadX = bestTarget.x + vel.vx * flightTime * diff.leadFactor;
+        const leadZ = bestTarget.z + vel.vz * flightTime * diff.leadFactor;
+
+        const aimDx = leadX - bot.x;
+        const aimDz = leadZ - bot.z;
+        meta.desiredYaw = Math.atan2(-aimDx, -aimDz);
+
+        // Gravity compensation for pitch
+        const targetCenterY = 1.05 * (1 - (bestTarget.crouchRatio || 0) * 0.42);
+        const dy = (targetCenterY - bot.eyeHeight) + 0.5 * (w.gravity || 2.5) * flightTime * flightTime;
+        const horiz = Math.max(0.2, Math.hypot(aimDx, aimDz));
+        meta.desiredPitch = Math.atan2(dy, horiz);
+
+        const maxEffectiveDist = w.id === 'shotgun' ? 17 : (w.kind === 'ball' ? 18 : 30);
+        meta.wantsFire = bestDist <= maxEffectiveDist && Math.random() < diff.burstChance;
+      } else {
+        meta.wantsFire = false;
+        const gDx = meta.moveGoalX - bot.x;
+        const gDz = meta.moveGoalZ - bot.z;
+        if (Math.hypot(gDx, gDz) > 0.3) {
+          meta.desiredYaw = Math.atan2(-gDx, -gDz);
+        }
+        meta.desiredPitch = 0;
+      }
+    }
+
+    // 2. Smooth Turning & Posture Interpolation
+    let yawDiff = meta.desiredYaw - bot.yaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    const turnSpeed = 5.5 + diff.level * 1.4;
+    bot.yaw += Math.max(-turnSpeed * dt, Math.min(turnSpeed * dt, yawDiff));
+
+    const targetCrouch = meta.wantsCrouch ? 1 : 0;
+    bot.crouchRatio += (targetCrouch - bot.crouchRatio) * Math.min(1, dt * 10);
+    bot.eyeHeight = 1.55 + (0.62 - 1.55) * bot.crouchRatio;
+
+    // 3. Movement & Collision Resolution (consistent with player speed & physics)
+    const gDx = meta.moveGoalX - bot.x;
+    const gDz = meta.moveGoalZ - bot.z;
+    const gDist = Math.hypot(gDx, gDz);
+
+    if (gDist > 0.25) {
+      bot.isMoving = true;
+      bot.isSprinting = meta.wantsSprint && bot.stamina > 0 && !bot.isExhausted;
+      const sprintMult = bot.isSprinting ? (bot.stamina > 20 ? 1.55 : 1.25) : 1.0;
+      const crouchMult = 1 - bot.crouchRatio * 0.35;
+      const speed = 6.2 * crouchMult * sprintMult;
+
+      const stepX = (gDx / gDist) * speed * dt;
+      const stepZ = (gDz / gDist) * speed * dt;
+
+      const prevX = bot.x;
+      const prevZ = bot.z;
+      const rawNextX = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, prevX + stepX));
+      const rawNextZ = Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, prevZ + stepZ));
+
+      const resTree = resolveTreePlayerCollision(prevX, prevZ, rawNextX, rawNextZ);
+      const resAll = resolveBotBunkerAndPlayerCollisions(bot, prevX, prevZ, resTree.x, resTree.z);
+
+      bot.x = resAll.x;
+      bot.z = resAll.z;
+
+      // Anti-stuck detection
+      const movedDist = Math.hypot(bot.x - prevX, bot.z - prevZ);
+      if (movedDist < speed * dt * 0.28) {
+        meta.stuckTime += dt;
+        if (meta.stuckTime > 0.55) {
+          // Pick a clean perpendicular escape waypoint
+          meta.strafeDir *= -1;
+          meta.moveGoalX = Math.max(-MOVE_LIMIT + 1, Math.min(MOVE_LIMIT - 1, bot.x + (-gDz / gDist) * meta.strafeDir * 4.5));
+          meta.moveGoalZ = Math.max(-MOVE_LIMIT + 1, Math.min(MOVE_LIMIT - 1, bot.z + (gDx / gDist) * meta.strafeDir * 4.5));
+          meta.stuckTime = 0;
+        }
+      } else {
+        meta.stuckTime = Math.max(0, meta.stuckTime - dt * 0.5);
+      }
+    } else {
+      bot.isMoving = false;
+      bot.isSprinting = false;
+    }
+
+    // 4. Execute Attack if ready
+    if (meta.wantsFire) {
+      executeBotAttack(bot, meta, diff, now);
+    }
+  }
 }
 
 server.listen(PORT, () => {
