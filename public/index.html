@@ -596,6 +596,95 @@
     @media (hover: none) and (pointer: coarse) {
       #touch-controls { display: block; }
     }
+  
+    /* Admin & Login Controls */
+    .login-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .login-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #111827;
+      color: #fff;
+      font-size: 13px;
+      outline: none;
+    }
+    #name-card {
+      max-width: 420px;
+    }
+    #name-card #name-input {
+      margin-bottom: 0;
+    }
+    #admin-panel-btn {
+      background: #7c3aed;
+      display: none;
+    }
+    #admin-panel-btn:hover { background: #6d28d9; }
+    #admin-panel-btn.visible { display: inline-block; }
+
+    #admin-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 28;
+    }
+    #admin-modal.open { display: flex; }
+    #admin-card {
+      background: #1a2436;
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      border-radius: 14px;
+      padding: 16px;
+      width: 94%;
+      max-width: 540px;
+      max-height: 84vh;
+      overflow-y: auto;
+    }
+    .admin-toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding: 10px;
+      background: rgba(15, 23, 42, 0.72);
+      border-radius: 10px;
+    }
+    .admin-select {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-family: Tahoma, sans-serif;
+    }
+    .admin-bot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+    }
+    .admin-status {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      min-height: 18px;
+    }
+
   </style>
 </head>
 <body>
@@ -604,9 +693,40 @@
   <div id="name-modal">
     <form id="name-card">
       <h3>اسمت رو وارد کن</h3>
-      <input id="name-input" type="text" maxlength="16" placeholder="مثلاً: پارسا" autocomplete="off" />
+      <div class="login-row">
+        <input id="name-input" type="text" maxlength="16" placeholder="نام بازیکن (مثلاً: پارسا)" autocomplete="off" />
+        <input id="admin-pass-input" type="password" maxlength="32" placeholder="رمز ادمین (اختیاری)" autocomplete="off" />
+      </div>
       <button id="name-submit" type="submit">شروع بازی</button>
     </form>
+  </div>
+
+  <div id="admin-modal">
+    <div id="admin-card">
+      <div class="shop-header">
+        <h3>پنل مدیریت بات‌های هوشمند</h3>
+        <div class="shop-coins">بات‌ها: <span id="admin-bot-count">0 / 16</span></div>
+      </div>
+      <div class="admin-toolbar">
+        <label style="font-size:12px;">سطح سختی:</label>
+        <select id="admin-new-bot-level" class="admin-select">
+          <option value="1">۱ - مبتدی</option>
+          <option value="2">۲ - ضعیف</option>
+          <option value="3" selected>۳ - متوسط</option>
+          <option value="4">۴ - قوی</option>
+          <option value="5">۵ - حرفه‌ای</option>
+          <option value="6">۶ - بسیار حرفه‌ای</option>
+          <option value="7">۷ - متخصص</option>
+        </select>
+        <button id="admin-add-bot-btn" class="btn-buy" type="button">Add Bot</button>
+        <button id="admin-remove-bot-btn" class="btn-ammo" type="button">Remove Bot</button>
+      </div>
+      <div id="admin-status-msg" class="admin-status"></div>
+      <div id="admin-bot-list"></div>
+      <div style="text-align:left; margin-top:10px;">
+        <button id="admin-close-btn" class="btn-close" type="button">بستن</button>
+      </div>
+    </div>
   </div>
 
   <div id="shop-modal">
@@ -667,6 +787,7 @@
       </div>
     </div>
     <div id="controls-top" class="hud-box">
+      <button id="admin-panel-btn" type="button">پنل ادمین</button>
       <button id="shop-open-btn" type="button">بازار (B)</button>
       <button id="reload-btn" type="button">ریلود (R)</button>
       <button id="sens-btn" type="button">حساسیت: نرمال</button>
@@ -1832,9 +1953,21 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
+    const adminPassInput = document.getElementById('admin-pass-input');
+    const adminPanelBtn = document.getElementById('admin-panel-btn');
+    const adminModal = document.getElementById('admin-modal');
+    const adminBotCountEl = document.getElementById('admin-bot-count');
+    const adminNewBotLevelEl = document.getElementById('admin-new-bot-level');
+    const adminAddBotBtn = document.getElementById('admin-add-bot-btn');
+    const adminRemoveBotBtn = document.getElementById('admin-remove-bot-btn');
+    const adminStatusMsgEl = document.getElementById('admin-status-msg');
+    const adminBotListEl = document.getElementById('admin-bot-list');
+    const adminCloseBtn = document.getElementById('admin-close-btn');
+    let isServerVerifiedAdmin = false;
+
     function isTyping() {
       const active = document.activeElement;
-      return active === nameInput || active === chatInput;
+      return active === nameInput || active === chatInput || active === adminPassInput;
     }
 
     function setReplyTarget(target) {
@@ -4208,14 +4341,126 @@
       e.preventDefault();
       sfx.unlock();
       const chosen = nameInput.value.trim() || `بازیکن-${Math.floor(100 + Math.random() * 900)}`;
+      const adminPass = adminPassInput ? adminPassInput.value : '';
+      if (adminPassInput) adminPassInput.value = '';
       state.playerName = chosen;
       saveLocal();
       me.joined = true;
       nameModal.style.display = 'none';
       nameInput.blur();
-      socket.emit('setName', chosen);
+      if (adminPassInput) adminPassInput.blur();
+      socket.emit('setName', chosen, adminPass);
       safeRequestPointerLock();
     });
+
+    function renderAdminBotList(botState) {
+      if (!botState || !adminBotListEl) return;
+      if (adminBotCountEl) {
+        adminBotCountEl.textContent = `${botState.count} / ${botState.maxBots}`;
+      }
+      adminBotListEl.innerHTML = '';
+      if (!botState.bots || botState.bots.length === 0) {
+        adminBotListEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;text-align:center;padding:10px;">هیچ باتی در بازی فعال نیست.</div>';
+        return;
+      }
+      const labels = {
+        1: '۱ - مبتدی',
+        2: '۲ - ضعیف',
+        3: '۳ - متوسط',
+        4: '۴ - قوی',
+        5: '۵ - حرفه‌ای',
+        6: '۶ - بسیار حرفه‌ای',
+        7: '۷ - متخصص'
+      };
+      for (const bot of botState.bots) {
+        const row = document.createElement('div');
+        row.className = 'admin-bot-row';
+
+        const info = document.createElement('div');
+        info.innerHTML = `<strong>${bot.name}</strong> <span style="color:#94a3b8;margin-right:6px;">(جان: ${bot.hp} • سطح ${bot.difficulty}: ${bot.difficultyLabel})</span>`;
+
+        const controls = document.createElement('div');
+        controls.style.display = 'flex';
+        controls.style.gap = '6px';
+
+        const sel = document.createElement('select');
+        sel.className = 'admin-select';
+        for (let lvl = 1; lvl <= 7; lvl++) {
+          const opt = document.createElement('option');
+          opt.value = String(lvl);
+          opt.textContent = labels[lvl];
+          if (lvl === bot.difficulty) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          socket.emit('adminSetBotDifficulty', { botId: bot.id, level: Number(sel.value) });
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-close';
+        delBtn.textContent = 'حذف';
+        delBtn.addEventListener('click', () => {
+          socket.emit('adminRemoveBot', { botId: bot.id });
+        });
+
+        controls.appendChild(sel);
+        controls.appendChild(delBtn);
+        row.appendChild(info);
+        row.appendChild(controls);
+        adminBotListEl.appendChild(row);
+      }
+    }
+
+    socket.on('adminAuthResult', (res) => {
+      isServerVerifiedAdmin = Boolean(res?.ok);
+      if (adminPanelBtn) adminPanelBtn.classList.toggle('visible', isServerVerifiedAdmin);
+      if (res?.message) {
+        msgEl.textContent = res.message;
+        if (adminStatusMsgEl) adminStatusMsgEl.textContent = res.message;
+      }
+      if (isServerVerifiedAdmin && res.botState) {
+        renderAdminBotList(res.botState);
+      }
+    });
+
+    socket.on('adminActionResult', (res) => {
+      if (res?.message) {
+        if (adminStatusMsgEl) adminStatusMsgEl.textContent = res.message;
+        msgEl.textContent = res.message;
+      }
+      if (res?.botState) {
+        renderAdminBotList(res.botState);
+      }
+    });
+
+    socket.on('botListUpdate', ({ botState }) => {
+      if (botState) renderAdminBotList(botState);
+    });
+
+    if (adminPanelBtn) {
+      adminPanelBtn.addEventListener('click', () => {
+        if (!isServerVerifiedAdmin) return;
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        adminModal.classList.add('open');
+      });
+    }
+    if (adminCloseBtn) {
+      adminCloseBtn.addEventListener('click', () => adminModal.classList.remove('open'));
+    }
+    if (adminAddBotBtn) {
+      adminAddBotBtn.addEventListener('click', () => {
+        const level = Number(adminNewBotLevelEl?.value) || 3;
+        socket.emit('adminAddBot', { level });
+      });
+    }
+    if (adminRemoveBotBtn) {
+      adminRemoveBotBtn.addEventListener('click', () => {
+        socket.emit('adminRemoveBot', {});
+      });
+    }
 
     chatForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -4238,6 +4483,11 @@
 
     socket.on('initState', (data) => {
       me.id = data.id;
+      if (typeof data.isAdmin === 'boolean') {
+        isServerVerifiedAdmin = data.isAdmin;
+        if (adminPanelBtn) adminPanelBtn.classList.toggle('visible', isServerVerifiedAdmin);
+      }
+      if (data.botState) renderAdminBotList(data.botState);
       weaponSaveStatusById.clear();
       for (const entry of data.weaponSaveStates || []) {
         if (entry?.playerId && entry.status) weaponSaveStatusById.set(entry.playerId, entry.status);
