@@ -1661,27 +1661,214 @@ function getSharedBgmState(nowMs = Date.now()) {
 // ADMIN AUTHENTICATION & SMART BOT AI MODULE (Server-Authoritative)
 // ============================================================================
 const ADMIN_SECRET_PASS = 'adminpros';
-const MAX_BOTS = 16;
+const MAX_BOTS = 7;
+const MAX_TOTAL_ENTITIES = 8;
 
 const BOT_PERSONALITIES = [
-  { id: 'rusher', aggression: 1.32, caution: 0.68, flankerBias: 0.85, coverAffinity: 0.72, disengageBias: 0.55, lightControlBias: 0.35 },
-  { id: 'tactical', aggression: 0.96, caution: 1.25, flankerBias: 0.95, coverAffinity: 1.35, disengageBias: 1.15, lightControlBias: 0.85 },
-  { id: 'flanker', aggression: 1.12, caution: 0.92, flankerBias: 1.55, coverAffinity: 1.0, disengageBias: 0.95, lightControlBias: 0.95 },
-  { id: 'marksman', aggression: 0.84, caution: 1.35, flankerBias: 0.72, coverAffinity: 1.28, disengageBias: 1.25, lightControlBias: 0.6 }
+  { id: 'rusher', aggression: 1.32, caution: 0.68, flankerBias: 0.85, coverAffinity: 0.72, disengageBias: 0.55, lightControlBias: 0.35, pathReuseBias: 0.85 },
+  { id: 'tactical', aggression: 0.96, caution: 1.25, flankerBias: 0.95, coverAffinity: 1.35, disengageBias: 1.15, lightControlBias: 0.85, pathReuseBias: 1.05 },
+  { id: 'flanker', aggression: 1.12, caution: 0.92, flankerBias: 1.55, coverAffinity: 1.0, disengageBias: 0.95, lightControlBias: 0.95, pathReuseBias: 0.75 },
+  { id: 'marksman', aggression: 0.84, caution: 1.35, flankerBias: 0.72, coverAffinity: 1.28, disengageBias: 1.25, lightControlBias: 0.6, pathReuseBias: 1.15 }
 ];
 
 const BOT_DIFFICULTIES = {
-  1: { level: 1, label: 'بسیار مبتدی', aimSpreadRad: 0.28, reactionMs: 920, thinkIntervalMs: 390, fovRad: Math.PI * 0.66, sightRange: 22, hearingScale: 0.35, memoryMs: 1800, leadFactor: 0.0, strafeChance: 0.14, coverSeekHp: 0, retreatHp: 0, dodgeSkill: 0.04, preferredRange: 8.5, burstChance: 0.34, fireRateScale: 1.62, mistakeChance: 0.36, hesitationChance: 0.25, badBuyChance: 0.3, pickupAwareness: 0.35, shopSkill: 0.3, crouchSkill: 0.1, lightSkill: 0.05, tacticAdapt: 0.05, disengageSkill: 0.05, targetSwitchSkill: 0.1 },
-  2: { level: 2, label: 'ضعیف', aimSpreadRad: 0.21, reactionMs: 700, thinkIntervalMs: 320, fovRad: Math.PI * 0.76, sightRange: 25, hearingScale: 0.52, memoryMs: 2400, leadFactor: 0.18, strafeChance: 0.28, coverSeekHp: 22, retreatHp: 18, dodgeSkill: 0.16, preferredRange: 9.2, burstChance: 0.48, fireRateScale: 1.4, mistakeChance: 0.26, hesitationChance: 0.19, badBuyChance: 0.22, pickupAwareness: 0.5, shopSkill: 0.48, crouchSkill: 0.25, lightSkill: 0.15, tacticAdapt: 0.15, disengageSkill: 0.18, targetSwitchSkill: 0.25 },
-  3: { level: 3, label: 'معمولی', aimSpreadRad: 0.135, reactionMs: 490, thinkIntervalMs: 250, fovRad: Math.PI * 0.88, sightRange: 29, hearingScale: 0.68, memoryMs: 3100, leadFactor: 0.44, strafeChance: 0.48, coverSeekHp: 35, retreatHp: 26, dodgeSkill: 0.32, preferredRange: 10.2, burstChance: 0.65, fireRateScale: 1.2, mistakeChance: 0.18, hesitationChance: 0.13, badBuyChance: 0.14, pickupAwareness: 0.66, shopSkill: 0.65, crouchSkill: 0.45, lightSkill: 0.32, tacticAdapt: 0.3, disengageSkill: 0.36, targetSwitchSkill: 0.45 },
-  4: { level: 4, label: 'متوسط رو به خوب', aimSpreadRad: 0.082, reactionMs: 340, thinkIntervalMs: 205, fovRad: Math.PI * 0.98, sightRange: 31, hearingScale: 0.84, memoryMs: 3800, leadFactor: 0.68, strafeChance: 0.66, coverSeekHp: 46, retreatHp: 33, dodgeSkill: 0.5, preferredRange: 11.0, burstChance: 0.78, fireRateScale: 1.1, mistakeChance: 0.12, hesitationChance: 0.09, badBuyChance: 0.09, pickupAwareness: 0.78, shopSkill: 0.78, crouchSkill: 0.64, lightSkill: 0.5, tacticAdapt: 0.48, disengageSkill: 0.56, targetSwitchSkill: 0.64 },
-  5: { level: 5, label: 'حرفه‌ای', aimSpreadRad: 0.048, reactionMs: 230, thinkIntervalMs: 165, fovRad: Math.PI * 1.08, sightRange: 33, hearingScale: 0.96, memoryMs: 4400, leadFactor: 0.84, strafeChance: 0.8, coverSeekHp: 56, retreatHp: 39, dodgeSkill: 0.7, preferredRange: 11.8, burstChance: 0.88, fireRateScale: 1.03, mistakeChance: 0.075, hesitationChance: 0.055, badBuyChance: 0.055, pickupAwareness: 0.88, shopSkill: 0.89, crouchSkill: 0.8, lightSkill: 0.68, tacticAdapt: 0.68, disengageSkill: 0.74, targetSwitchSkill: 0.8 },
-  6: { level: 6, label: 'بسیار حرفه‌ای', aimSpreadRad: 0.028, reactionMs: 165, thinkIntervalMs: 135, fovRad: Math.PI * 1.16, sightRange: 35, hearingScale: 1.06, memoryMs: 5000, leadFactor: 0.93, strafeChance: 0.9, coverSeekHp: 64, retreatHp: 44, dodgeSkill: 0.84, preferredRange: 12.4, burstChance: 0.94, fireRateScale: 1.0, mistakeChance: 0.045, hesitationChance: 0.03, badBuyChance: 0.03, pickupAwareness: 0.94, shopSkill: 0.95, crouchSkill: 0.92, lightSkill: 0.84, tacticAdapt: 0.84, disengageSkill: 0.88, targetSwitchSkill: 0.92 },
-  7: { level: 7, label: 'فوق‌حرفه‌ای', aimSpreadRad: 0.016, reactionMs: 115, thinkIntervalMs: 110, fovRad: Math.PI * 1.24, sightRange: 36, hearingScale: 1.18, memoryMs: 5600, leadFactor: 0.99, strafeChance: 0.96, coverSeekHp: 70, retreatHp: 48, dodgeSkill: 0.93, preferredRange: 12.8, burstChance: 0.97, fireRateScale: 0.98, mistakeChance: 0.025, hesitationChance: 0.015, badBuyChance: 0.015, pickupAwareness: 0.98, shopSkill: 0.99, crouchSkill: 0.98, lightSkill: 0.95, tacticAdapt: 0.96, disengageSkill: 0.96, targetSwitchSkill: 0.98 }
+  1: { level: 1, label: 'مبتدی', aimSpreadRad: 0.29, reactionMs: 960, thinkIntervalMs: 420, fovRad: Math.PI * 0.64, sightRange: 21, hearingScale: 0.32, memoryMs: 1700, leadFactor: 0.0, strafeChance: 0.14, coverSeekHp: 0, retreatHp: 0, dodgeSkill: 0.04, preferredRange: 8.5, burstChance: 0.34, fireRateScale: 1.65, mistakeChance: 0.38, hesitationChance: 0.26, badBuyChance: 0.32, pickupAwareness: 0.34, shopSkill: 0.28, crouchSkill: 0.08, lightSkill: 0.05, tacticAdapt: 0.05, disengageSkill: 0.05, targetSwitchSkill: 0.12, pathQuality: 0.25, pathNodesMax: 90, humanErrorRate: 0.36, teamCoord: 0.1 },
+  2: { level: 2, label: 'ضعیف', aimSpreadRad: 0.22, reactionMs: 730, thinkIntervalMs: 350, fovRad: Math.PI * 0.74, sightRange: 24, hearingScale: 0.5, memoryMs: 2300, leadFactor: 0.16, strafeChance: 0.26, coverSeekHp: 20, retreatHp: 16, dodgeSkill: 0.14, preferredRange: 9.2, burstChance: 0.46, fireRateScale: 1.42, mistakeChance: 0.28, hesitationChance: 0.2, badBuyChance: 0.24, pickupAwareness: 0.48, shopSkill: 0.45, crouchSkill: 0.22, lightSkill: 0.14, tacticAdapt: 0.14, disengageSkill: 0.16, targetSwitchSkill: 0.24, pathQuality: 0.4, pathNodesMax: 120, humanErrorRate: 0.28, teamCoord: 0.22 },
+  3: { level: 3, label: 'معمولی', aimSpreadRad: 0.14, reactionMs: 510, thinkIntervalMs: 270, fovRad: Math.PI * 0.86, sightRange: 28, hearingScale: 0.68, memoryMs: 3100, leadFactor: 0.42, strafeChance: 0.46, coverSeekHp: 34, retreatHp: 26, dodgeSkill: 0.3, preferredRange: 10.2, burstChance: 0.64, fireRateScale: 1.22, mistakeChance: 0.19, hesitationChance: 0.14, badBuyChance: 0.15, pickupAwareness: 0.65, shopSkill: 0.64, crouchSkill: 0.44, lightSkill: 0.3, tacticAdapt: 0.28, disengageSkill: 0.36, targetSwitchSkill: 0.44, pathQuality: 0.58, pathNodesMax: 160, humanErrorRate: 0.2, teamCoord: 0.42 },
+  4: { level: 4, label: 'خوب', aimSpreadRad: 0.088, reactionMs: 350, thinkIntervalMs: 220, fovRad: Math.PI * 0.98, sightRange: 31, hearingScale: 0.84, memoryMs: 3800, leadFactor: 0.66, strafeChance: 0.66, coverSeekHp: 46, retreatHp: 33, dodgeSkill: 0.5, preferredRange: 11.0, burstChance: 0.78, fireRateScale: 1.1, mistakeChance: 0.13, hesitationChance: 0.09, badBuyChance: 0.09, pickupAwareness: 0.78, shopSkill: 0.78, crouchSkill: 0.64, lightSkill: 0.5, tacticAdapt: 0.48, disengageSkill: 0.56, targetSwitchSkill: 0.64, pathQuality: 0.74, pathNodesMax: 210, humanErrorRate: 0.14, teamCoord: 0.62 },
+  5: { level: 5, label: 'حرفه‌ای', aimSpreadRad: 0.056, reactionMs: 245, thinkIntervalMs: 185, fovRad: Math.PI * 1.08, sightRange: 33, hearingScale: 0.96, memoryMs: 4400, leadFactor: 0.8, strafeChance: 0.8, coverSeekHp: 56, retreatHp: 39, dodgeSkill: 0.68, preferredRange: 11.8, burstChance: 0.86, fireRateScale: 1.04, mistakeChance: 0.085, hesitationChance: 0.06, badBuyChance: 0.06, pickupAwareness: 0.88, shopSkill: 0.88, crouchSkill: 0.78, lightSkill: 0.68, tacticAdapt: 0.68, disengageSkill: 0.74, targetSwitchSkill: 0.8, pathQuality: 0.86, pathNodesMax: 260, humanErrorRate: 0.095, teamCoord: 0.78 },
+  6: { level: 6, label: 'بسیار حرفه‌ای', aimSpreadRad: 0.036, reactionMs: 185, thinkIntervalMs: 155, fovRad: Math.PI * 1.16, sightRange: 35, hearingScale: 1.06, memoryMs: 5000, leadFactor: 0.9, strafeChance: 0.88, coverSeekHp: 64, retreatHp: 44, dodgeSkill: 0.8, preferredRange: 12.4, burstChance: 0.92, fireRateScale: 1.01, mistakeChance: 0.055, hesitationChance: 0.04, badBuyChance: 0.035, pickupAwareness: 0.94, shopSkill: 0.94, crouchSkill: 0.9, lightSkill: 0.84, tacticAdapt: 0.84, disengageSkill: 0.86, targetSwitchSkill: 0.9, pathQuality: 0.94, pathNodesMax: 300, humanErrorRate: 0.065, teamCoord: 0.9 },
+  7: { level: 7, label: 'فوق‌حرفه‌ای', aimSpreadRad: 0.025, reactionMs: 145, thinkIntervalMs: 135, fovRad: Math.PI * 1.22, sightRange: 36, hearingScale: 1.14, memoryMs: 5500, leadFactor: 0.95, strafeChance: 0.93, coverSeekHp: 70, retreatHp: 48, dodgeSkill: 0.88, preferredRange: 12.8, burstChance: 0.95, fireRateScale: 0.99, mistakeChance: 0.04, hesitationChance: 0.025, badBuyChance: 0.02, pickupAwareness: 0.97, shopSkill: 0.98, crouchSkill: 0.95, lightSkill: 0.92, tacticAdapt: 0.94, disengageSkill: 0.93, targetSwitchSkill: 0.95, pathQuality: 1.0, pathNodesMax: 340, humanErrorRate: 0.045, teamCoord: 0.98 }
 };
+
+// Lightweight Navigation Grid (A* with caching for Render-friendly CPU budget)
+const NAV_CELL_SIZE = 1.5;
+const NAV_GRID_MIN = -16.5;
+const NAV_GRID_DIM = Math.floor((16.5 * 2) / NAV_CELL_SIZE) + 1; // 23x23
+let navWalkableGrid = null;
+const navPathCache = new Map();
+
+function isPointBlockedForNav(x, z) {
+  if (Math.abs(x) > ARENA_LIMIT - 0.65 || Math.abs(z) > ARENA_LIMIT - 0.65) return true;
+  if (Math.hypot(x, z) < TREE_TRUNK_BASE_RADIUS + PLAYER_RADIUS + 0.32) return true;
+  const bunkerClearance = BUNKER_HALF_SIZE + WALL_THICKNESS * 0.5 + PLAYER_RADIUS + 0.32;
+  for (const b of bunkers) {
+    const rotY = b.rotY ?? yawFacingCenter(b.x, b.z);
+    const dx = x - b.x;
+    const dz = z - b.z;
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    if (Math.abs(lx) < bunkerClearance && Math.abs(lz) < bunkerClearance) return true;
+  }
+  return false;
+}
+
+function ensureNavGrid() {
+  if (navWalkableGrid) return navWalkableGrid;
+  navWalkableGrid = new Uint8Array(NAV_GRID_DIM * NAV_GRID_DIM);
+  for (let gz = 0; gz < NAV_GRID_DIM; gz++) {
+    const z = NAV_GRID_MIN + gz * NAV_CELL_SIZE;
+    for (let gx = 0; gx < NAV_GRID_DIM; gx++) {
+      const x = NAV_GRID_MIN + gx * NAV_CELL_SIZE;
+      navWalkableGrid[gz * NAV_GRID_DIM + gx] = isPointBlockedForNav(x, z) ? 0 : 1;
+    }
+  }
+  return navWalkableGrid;
+}
+
+function worldToNavCell(x, z) {
+  const gx = Math.max(0, Math.min(NAV_GRID_DIM - 1, Math.round((x - NAV_GRID_MIN) / NAV_CELL_SIZE)));
+  const gz = Math.max(0, Math.min(NAV_GRID_DIM - 1, Math.round((z - NAV_GRID_MIN) / NAV_CELL_SIZE)));
+  return { gx, gz };
+}
+
+function navCellToWorld(gx, gz) {
+  return {
+    x: NAV_GRID_MIN + gx * NAV_CELL_SIZE,
+    z: NAV_GRID_MIN + gz * NAV_CELL_SIZE
+  };
+}
+
+function findNearestWalkableCell(gx, gz, grid) {
+  if (grid[gz * NAV_GRID_DIM + gx]) return { gx, gz };
+  for (let r = 1; r <= 3; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const nx = gx + dx, nz = gz + dz;
+        if (nx < 0 || nz < 0 || nx >= NAV_GRID_DIM || nz >= NAV_GRID_DIM) continue;
+        if (grid[nz * NAV_GRID_DIM + nx]) return { gx: nx, gz: nz };
+      }
+    }
+  }
+  return { gx, gz };
+}
+
+function findNavPathAStar(startX, startZ, goalX, goalZ, maxNodes = 220, now = Date.now()) {
+  const grid = ensureNavGrid();
+  const sRaw = worldToNavCell(startX, startZ);
+  const gRaw = worldToNavCell(goalX, goalZ);
+  const s = findNearestWalkableCell(sRaw.gx, sRaw.gz, grid);
+  const g = findNearestWalkableCell(gRaw.gx, gRaw.gz, grid);
+
+  if (s.gx === g.gx && s.gz === g.gz) {
+    return [{ x: goalX, z: goalZ }];
+  }
+
+  const cacheKey = `${s.gx},${s.gz}->${g.gx},${g.gz}`;
+  const cached = navPathCache.get(cacheKey);
+  if (cached && now - cached.at < 2500) {
+    return cached.points.map((p) => ({ x: p.x, z: p.z }));
+  }
+
+  const total = NAV_GRID_DIM * NAV_GRID_DIM;
+  const gScore = new Float32Array(total);
+  gScore.fill(1e9);
+  const fScore = new Float32Array(total);
+  fScore.fill(1e9);
+  const cameFrom = new Int32Array(total);
+  cameFrom.fill(-1);
+  const closed = new Uint8Array(total);
+  const open = [];
+
+  const startIdx = s.gz * NAV_GRID_DIM + s.gx;
+  const goalIdx = g.gz * NAV_GRID_DIM + g.gx;
+  gScore[startIdx] = 0;
+  fScore[startIdx] = Math.hypot(g.gx - s.gx, g.gz - s.gz);
+  open.push(startIdx);
+
+  const dirs = [
+    [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+    [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]
+  ];
+
+  let expanded = 0;
+  let bestIdx = startIdx;
+  let bestH = fScore[startIdx];
+
+  while (open.length > 0 && expanded < maxNodes) {
+    let bestPos = 0;
+    for (let i = 1; i < open.length; i++) {
+      if (fScore[open[i]] < fScore[open[bestPos]]) bestPos = i;
+    }
+    const current = open[bestPos];
+    open.splice(bestPos, 1);
+    if (closed[current]) continue;
+    closed[current] = 1;
+    expanded++;
+
+    if (current === goalIdx) {
+      bestIdx = goalIdx;
+      break;
+    }
+
+    const cx = current % NAV_GRID_DIM;
+    const cz = (current - cx) / NAV_GRID_DIM;
+    const hCur = Math.hypot(g.gx - cx, g.gz - cz);
+    if (hCur < bestH) {
+      bestH = hCur;
+      bestIdx = current;
+    }
+
+    for (let d = 0; d < dirs.length; d++) {
+      const nx = cx + dirs[d][0];
+      const nz = cz + dirs[d][1];
+      if (nx < 0 || nz < 0 || nx >= NAV_GRID_DIM || nz >= NAV_GRID_DIM) continue;
+      const nIdx = nz * NAV_GRID_DIM + nx;
+      if (closed[nIdx] || !grid[nIdx]) continue;
+      if (dirs[d][0] !== 0 && dirs[d][1] !== 0) {
+        if (!grid[cz * NAV_GRID_DIM + nx] || !grid[nz * NAV_GRID_DIM + cx]) continue;
+      }
+      const tentative = gScore[current] + dirs[d][2];
+      if (tentative < gScore[nIdx]) {
+        cameFrom[nIdx] = current;
+        gScore[nIdx] = tentative;
+        fScore[nIdx] = tentative + Math.hypot(g.gx - nx, g.gz - nz);
+        open.push(nIdx);
+      }
+    }
+  }
+
+  const cells = [];
+  let cur = bestIdx;
+  let guard = 0;
+  while (cur !== -1 && cur !== startIdx && guard < 200) {
+    const cx = cur % NAV_GRID_DIM;
+    const cz = (cur - cx) / NAV_GRID_DIM;
+    cells.push(navCellToWorld(cx, cz));
+    cur = cameFrom[cur];
+    guard++;
+  }
+  cells.reverse();
+  cells.push({ x: goalX, z: goalZ });
+
+  // Simple line-of-sight string pulling for natural movement
+  const smoothed = [];
+  let i = 0;
+  while (i < cells.length) {
+    let furthest = i;
+    for (let j = cells.length - 1; j > i; j--) {
+      if (hasBotLineOfSight(i === 0 ? startX : cells[i - 1].x, i === 0 ? startZ : cells[i - 1].z, cells[j].x, cells[j].z)) {
+        furthest = j;
+        break;
+      }
+    }
+    smoothed.push(cells[furthest]);
+    i = furthest + 1;
+  }
+
+  if (navPathCache.size > 128) {
+    const oldest = navPathCache.keys().next().value;
+    navPathCache.delete(oldest);
+  }
+  navPathCache.set(cacheKey, { at: now, points: smoothed });
+  return smoothed;
+}
 
 const botRegistry = new Map();
 const playerVelocityTracker = new Map();
+const enemyPatternTracker = new Map(); // observable behavior memory per target
 let botIdSeq = 1;
 let globalBotLightToggleAt = 0;
 
@@ -1767,6 +1954,49 @@ function getDamagePenaltyAt(meta, x, z, now, radius = 3.0) {
     }
   }
   return penalty;
+}
+
+function updateObservableEnemyPattern(target, now) {
+  if (!target || !target.alive) return null;
+  let rec = enemyPatternTracker.get(target.id);
+  const sector = cellKeyForPos(target.x, target.z);
+  const vel = playerVelocityTracker.get(target.id) || { vx: 0, vz: 0 };
+  const speed = Math.hypot(vel.vx, vel.vz);
+
+  if (!rec) {
+    rec = {
+      lastSector: sector,
+      sectorVisits: new Map([[sector, 1]]),
+      lastHp: target.hp,
+      retreatCount: 0,
+      aggressiveCount: 0,
+      lastSampleAt: now,
+      predictedEscapePos: null
+    };
+    enemyPatternTracker.set(target.id, rec);
+    return rec;
+  }
+
+  if (now - rec.lastSampleAt >= 450) {
+    rec.lastSampleAt = now;
+    if (sector !== rec.lastSector) {
+      rec.sectorVisits.set(sector, (rec.sectorVisits.get(sector) || 0) + 1);
+      rec.lastSector = sector;
+    }
+    if (target.hp < rec.lastHp - 18 && speed > 4.2) {
+      rec.retreatCount++;
+      const norm = speed || 1;
+      rec.predictedEscapePos = {
+        x: Math.max(-MOVE_LIMIT + 1, Math.min(MOVE_LIMIT - 1, target.x + (vel.vx / norm) * 5.2)),
+        z: Math.max(-MOVE_LIMIT + 1, Math.min(MOVE_LIMIT - 1, target.z + (vel.vz / norm) * 5.2)),
+        at: now
+      };
+    } else if (speed > 5.0 && target.hp > 60) {
+      rec.aggressiveCount++;
+    }
+    rec.lastHp = target.hp;
+  }
+  return rec;
 }
 
 function selectBestAvailableBotWeapon(bot, distToTarget = null) {
@@ -1876,7 +2106,9 @@ function executeLegitimateBotShopPurchase(bot, diff, personality) {
 }
 
 function addSmartBot(requestedLevel = 3) {
-  if (botRegistry.size >= MAX_BOTS) return { ok: false, message: `ظرفیت سرور تکمیل است (حداکثر ${MAX_BOTS} بات فعال).` };
+  if (botRegistry.size >= MAX_BOTS || players.size >= MAX_TOTAL_ENTITIES) {
+    return { ok: false, message: `ظرفیت مجاز تکمیل است (حداکثر ${MAX_BOTS} بات و ${MAX_TOTAL_ENTITIES} موجودیت کل).` };
+  }
   const difficulty = clampBotDifficulty(requestedLevel);
   const spawn = randomSpawn();
   const color = COLORS[colorIdx++ % COLORS.length];
@@ -1900,11 +2132,12 @@ function addSmartBot(requestedLevel = 3) {
     lastSeenPos: null, lastSeenVel: { vx: 0, vz: 0 }, lastSeenAt: 0, heardPos: null, heardAt: 0,
     strafeDir: Math.random() < 0.5 ? -1 : 1, nextStrafeFlipAt: now + 900 + Math.random() * 1100,
     moveGoalX: SHOP_ZONE.x + (Math.random() - 0.5) * 2.2, moveGoalZ: SHOP_ZONE.z + (Math.random() - 0.5) * 2.2,
+    pathWaypoints: [], pathGoalX: null, pathGoalZ: null, pathComputedAt: 0,
     velX: 0, velZ: 0, stuckTime: 0, pausedUntil: 0, buyingUntil: 0, nextShopAllowedAt: 0,
     pickingBallId: null, pickingUntil: 0, desiredYaw: botPlayer.yaw, desiredPitch: 0,
     wantsFire: false, burstRemaining: 0, wantsSprint: false, targetCrouch: 0, crouchHoldUntil: 0,
     nextLightToggleAt: now + 5000 + Math.random() * 7000, wasAlive: true, lastKnownHp: 100,
-    disengageUntil: 0, lastEngagementAt: 0,
+    disengageUntil: 0, lastEngagementAt: 0, lastTactic: 'roam', repeatedTacticCount: 0,
     trafficMap: new Map(), damageZones: [], tacticStats: { push: 0, flank: 0, cover: 0, retreat: 0 }
   });
   const diffLabel = BOT_DIFFICULTIES[difficulty].label;
@@ -2030,6 +2263,21 @@ function findNearestTacticalCover(bot, threatX, threatZ, meta, now) {
   return bestSpot;
 }
 
+function getNearbyTeammateCrowdPenalty(bot, x, z, diff) {
+  let pen = 0;
+  for (const [otherBotId, otherMeta] of botRegistry.entries()) {
+    if (otherBotId === bot.id) continue;
+    const mate = players.get(otherBotId);
+    if (!mate || !mate.alive) continue;
+    const dMate = Math.hypot(x - mate.x, z - mate.z);
+    if (dMate < 2.6) pen += (2.6 - dMate) * 5.5 * diff.teamCoord;
+    if (otherMeta.moveGoalX !== undefined && Math.hypot(x - otherMeta.moveGoalX, z - otherMeta.moveGoalZ) < 2.4) {
+      pen += 4.5 * diff.teamCoord;
+    }
+  }
+  return pen;
+}
+
 function selectTacticalDestination(bot, meta, diff, personality, target, dist, mode, now) {
   const candidates = [];
   const tx = target.x, tz = target.z;
@@ -2052,8 +2300,9 @@ function selectTacticalDestination(bot, meta, diff, personality, target, dist, m
     if (!isValidRespawnSpot(cx, cz, bot)) continue;
     const los = hasBotLineOfSight(tx, tz, cx, cz);
     const dmgPen = getDamagePenaltyAt(meta, cx, cz, now, 3.2);
+    const matePen = getNearbyTeammateCrowdPenalty(bot, cx, cz, diff);
     const distFromBot = Math.hypot(cx - bot.x, cz - bot.z);
-    let score = -distFromBot * 0.65 - dmgPen;
+    let score = -distFromBot * 0.65 - dmgPen - matePen;
     if (mode === 'disengage') score += los ? -24 : 18;
     else if (mode === 'peek') score += los ? 12 : -4;
     else score += los ? 7 : 1;
@@ -2064,7 +2313,8 @@ function selectTacticalDestination(bot, meta, diff, personality, target, dist, m
   if (cover) {
     const los = hasBotLineOfSight(tx, tz, cover.x, cover.z);
     const dmgPen = getDamagePenaltyAt(meta, cover.x, cover.z, now, 3.0);
-    let score = -Math.hypot(cover.x - bot.x, cover.z - bot.z) * 0.6 - dmgPen;
+    const matePen = getNearbyTeammateCrowdPenalty(bot, cover.x, cover.z, diff);
+    let score = -Math.hypot(cover.x - bot.x, cover.z - bot.z) * 0.6 - dmgPen - matePen;
     if (mode === 'cover_reload' || mode === 'disengage') score += los ? -26 : 24;
     else score += (los ? -3 : 6) * personality.coverAffinity;
     candidates.push({ x: cover.x, z: cover.z, score });
@@ -2074,11 +2324,19 @@ function selectTacticalDestination(bot, meta, diff, personality, target, dist, m
     return { x: meta.moveGoalX, z: meta.moveGoalZ };
   }
   candidates.sort((a, b) => b.score - a.score);
+  if (diff.level <= 2 && candidates.length > 1 && Math.random() < diff.humanErrorRate * 0.6) {
+    return { x: candidates[1].x, z: candidates[1].z };
+  }
   return { x: candidates[0].x, z: candidates[0].z };
 }
 
 function evaluateTargetCandidates(bot, meta, diff, personality, now) {
   let bestTarget = null, bestScore = -Infinity, bestDist = Infinity;
+  let teammatesEngagingCurrent = 0;
+  for (const [otherBotId, otherMeta] of botRegistry.entries()) {
+    if (otherBotId !== bot.id && otherMeta.targetId === meta.targetId) teammatesEngagingCurrent++;
+  }
+
   for (const candidate of players.values()) {
     if (candidate.id === bot.id || !candidate.alive) continue;
     const dist = Math.hypot(candidate.x - bot.x, candidate.z - bot.z);
@@ -2096,9 +2354,10 @@ function evaluateTargetCandidates(bot, meta, diff, personality, now) {
     const lowHpBonus = diff.level >= 3 ? (100 - candidate.hp) * (0.14 + diff.targetSwitchSkill * 0.18) : 0;
     const hpAdvantage = diff.level >= 4 && bot.hp > candidate.hp + 25 ? 4.5 : 0;
     const stickiness = isCurrent && now < meta.targetLockedUntil ? (9.5 * (1 - diff.targetSwitchSkill * 0.35)) : 0;
+    const overlapPen = (!isCurrent && teammatesEngagingCurrent >= 1 && diff.level >= 4) ? 5.0 * diff.teamCoord : 0;
     const noise = (Math.random() - 0.5) * (diff.mistakeChance * 14);
 
-    const score = rangeFit + threat + lowHpBonus + hpAdvantage + stickiness - dist * 0.45 + noise;
+    const score = rangeFit + threat + lowHpBonus + hpAdvantage + stickiness - overlapPen - dist * 0.45 + noise;
     if (score > bestScore) { bestScore = score; bestTarget = candidate; bestDist = dist; }
   }
   return { bestTarget, bestDist };
@@ -2181,7 +2440,7 @@ function executeBotAttack(bot, meta, diff, now) {
   if (meta.burstRemaining > 0) meta.burstRemaining -= 1;
 
   const crouchBonus = bot.crouchRatio * 0.22;
-  const effectiveSpread = Math.max(0.008, diff.aimSpreadRad * (1 - crouchBonus) * (bot.isMoving ? 1.25 : 0.85));
+  const effectiveSpread = Math.max(0.014, diff.aimSpreadRad * (1 - crouchBonus) * (bot.isMoving ? 1.25 : 0.85));
   const chargeRatio = w.chargeable ? Math.min(1, 0.45 + (diff.level / 7) * 0.5) : 0;
   const speed = w.chargeable && w.maxSpeed ? w.speed + (w.maxSpeed - w.speed) * chargeRatio : w.speed;
   const effectiveDamage = (w.id === 'bow' && w.maxDamage) ? Math.round(w.damage + (w.maxDamage - w.damage) * chargeRatio) : w.damage;
@@ -2206,6 +2465,24 @@ function executeBotAttack(bot, meta, diff, now) {
   notifyBotsOfSound(bot.id, startX, startZ, w.kind === 'gun' ? 24 : 13, now);
 }
 
+function updateBotNavigationPath(bot, meta, diff, now) {
+  const goalChanged = meta.pathGoalX === null
+    || Math.hypot(meta.moveGoalX - meta.pathGoalX, meta.moveGoalZ - meta.pathGoalZ) > 2.0;
+  const stale = now - meta.pathComputedAt > (1100 - diff.level * 70);
+  if (!goalChanged && !stale && meta.pathWaypoints.length > 0) return;
+
+  meta.pathGoalX = meta.moveGoalX;
+  meta.pathGoalZ = meta.moveGoalZ;
+  meta.pathComputedAt = now;
+
+  if (diff.pathQuality >= 0.45 && hasBotLineOfSight(bot.x, bot.z, meta.moveGoalX, meta.moveGoalZ)) {
+    meta.pathWaypoints = [{ x: meta.moveGoalX, z: meta.moveGoalZ }];
+    return;
+  }
+  const nodesBudget = diff.level <= 2 ? Math.round(diff.pathNodesMax * 0.65) : diff.pathNodesMax;
+  meta.pathWaypoints = findNavPathAStar(bot.x, bot.z, meta.moveGoalX, meta.moveGoalZ, nodesBudget, now);
+}
+
 function stepSmartBots(now, dt) {
   for (const p of players.values()) {
     if (!p.alive) { playerVelocityTracker.delete(p.id); continue; }
@@ -2218,6 +2495,7 @@ function stepSmartBots(now, dt) {
     } else {
       playerVelocityTracker.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0, t: now });
     }
+    updateObservableEnemyPattern(p, now);
   }
   if (botRegistry.size === 0) return;
 
@@ -2231,6 +2509,7 @@ function stepSmartBots(now, dt) {
       meta.targetId = null; meta.lastSeenPos = null; meta.heardPos = null; meta.stuckTime = 0;
       meta.buyingUntil = 0; meta.pickingUntil = 0; meta.pickingBallId = null; meta.lastKnownHp = bot.hp;
       meta.targetCrouch = 0; meta.crouchHoldUntil = 0; meta.burstRemaining = 0; meta.disengageUntil = 0;
+      meta.pathWaypoints = []; meta.pathGoalX = null;
       if (meta.activeTactic === 'push') meta.tacticStats.push -= 1;
       else if (meta.activeTactic === 'flank') meta.tacticStats.flank -= 1;
     }
@@ -2257,7 +2536,7 @@ function stepSmartBots(now, dt) {
       recordDamageZone(meta, bot.x, bot.z, now);
       meta.pausedUntil = 0; meta.buyingUntil = 0; meta.pickingUntil = 0; meta.pickingBallId = null;
       meta.nextThinkAt = Math.min(meta.nextThinkAt, now + Math.round(diff.reactionMs * 0.42));
-      if (diff.disengageSkill > 0.4 && (dmgTaken >= 35 || bot.hp < 32) && Math.random() < diff.disengageSkill * personality.disengageBias) {
+      if (diff.disengageSkill > 0.35 && (dmgTaken >= 35 || bot.hp < 32) && Math.random() < diff.disengageSkill * personality.disengageBias) {
         meta.disengageUntil = Math.max(meta.disengageUntil, now + 1800 + Math.random() * 1400);
       }
       if (diff.crouchSkill > 0.35 && now >= meta.crouchHoldUntil) {
@@ -2369,12 +2648,13 @@ function stepSmartBots(now, dt) {
         meta.pickingBallId = bestCollectible.id; meta.pickingUntil = now + Math.max(360, 700 - diff.level * 45);
       }
 
+      let nextTactic = 'roam';
       if (meta.buyingUntil > now || meta.pickingUntil > now) {
-        meta.activeTactic = 'shop';
+        nextTactic = 'shop';
         meta.moveGoalX = bot.x; meta.moveGoalZ = bot.z;
         meta.wantsSprint = false; meta.targetCrouch = 0;
       } else if (wantsToShop && isNearShop(bot) && !activeTargetAlive) {
-        meta.activeTactic = 'shop';
+        nextTactic = 'shop';
         meta.buyingUntil = now + Math.max(1350, 2800 - diff.level * 185);
         meta.moveGoalX = bot.x; meta.moveGoalZ = bot.z;
         meta.wantsSprint = false; meta.targetCrouch = 0;
@@ -2384,7 +2664,7 @@ function stepSmartBots(now, dt) {
         const shouldCoverReload = isReloading && diff.level >= 3 && activeDist < 22;
 
         if (shouldDisengage) {
-          meta.activeTactic = 'retreat';
+          nextTactic = 'retreat';
           meta.tacticStats.retreat += 1;
           const dest = selectTacticalDestination(bot, meta, diff, personality, activeTarget, activeDist, 'disengage', now);
           meta.moveGoalX = dest.x + dodgeVecX * 0.4;
@@ -2392,7 +2672,7 @@ function stepSmartBots(now, dt) {
           meta.wantsSprint = canEmergencySprint;
           meta.targetCrouch = !hasBotLineOfSight(activeTarget.x, activeTarget.z, bot.x, bot.z) ? 0.85 : 0.2;
         } else if (shouldCoverReload || (lowHp && diff.level >= 2)) {
-          meta.activeTactic = 'cover';
+          nextTactic = 'cover';
           meta.tacticStats.cover += 1;
           const dest = selectTacticalDestination(bot, meta, diff, personality, activeTarget, activeDist, 'cover_reload', now);
           meta.moveGoalX = dest.x + dodgeVecX * 0.35;
@@ -2400,9 +2680,10 @@ function stepSmartBots(now, dt) {
           meta.wantsSprint = canEmergencySprint && !isReloading;
           meta.targetCrouch = !hasBotLineOfSight(activeTarget.x, activeTarget.z, bot.x, bot.z) ? 0.9 : 0.45;
         } else {
-          const shouldFlank = diff.level >= 4 && activeDist > 7.5 && Math.random() < diff.tacticAdapt * personality.flankerBias * 0.42;
+          const repeatPenalty = meta.repeatedTacticCount >= 3 && diff.level >= 4 ? 0.5 : 1.0;
+          const shouldFlank = diff.level >= 4 && activeDist > 7.5 && Math.random() < diff.tacticAdapt * personality.flankerBias * 0.42 * repeatPenalty;
           const mode = shouldFlank ? 'flank' : (activeDist > 11 && diff.level >= 5 ? 'peek' : 'push');
-          meta.activeTactic = mode;
+          nextTactic = mode;
           if (mode === 'flank') meta.tacticStats.flank += 1;
           else meta.tacticStats.push += 1;
           const dest = selectTacticalDestination(bot, meta, diff, personality, activeTarget, activeDist, mode, now);
@@ -2417,44 +2698,51 @@ function stepSmartBots(now, dt) {
           }
         }
       } else if (bestCollectible && bestCollectibleScore > 2) {
-        meta.activeTactic = 'pickup';
+        nextTactic = 'pickup';
         meta.moveGoalX = bestCollectible.x; meta.moveGoalZ = bestCollectible.z;
         meta.wantsSprint = !lowStamina && bot.stamina > 44 && bestCollectible.dist > 5;
         meta.targetCrouch = 0;
       } else if (wantsToShop && Math.random() < diff.shopSkill) {
-        meta.activeTactic = 'shop';
+        nextTactic = 'shop';
         meta.moveGoalX = SHOP_ZONE.x + (Math.random() - 0.5) * 2.0; meta.moveGoalZ = SHOP_ZONE.z + (Math.random() - 0.5) * 2.0;
         meta.wantsSprint = !lowStamina && bot.stamina > 48;
         meta.targetCrouch = 0;
       } else if (meta.lastSeenPos && now - meta.lastSeenAt <= diff.memoryMs && !outOfAmmo) {
+        const pattern = enemyPatternTracker.get(meta.targetId);
         const isStaleChase = now - meta.lastSeenAt > diff.memoryMs * 0.68 && bot.hp < 55 && diff.disengageSkill > 0.5;
         if (isStaleChase) {
-          meta.activeTactic = 'disengage';
+          nextTactic = 'disengage';
           const cover = findNearestTacticalCover(bot, meta.lastSeenPos.x, meta.lastSeenPos.z, meta, now);
           meta.moveGoalX = cover ? cover.x : bot.x;
           meta.moveGoalZ = cover ? cover.z : bot.z;
           meta.wantsSprint = false;
           meta.targetCrouch = 0.65;
         } else {
-          meta.activeTactic = 'search';
+          nextTactic = 'search';
           const ageSec = Math.min(1.4, (now - meta.lastSeenAt) / 1000);
-          meta.moveGoalX = meta.lastSeenPos.x + meta.lastSeenVel.vx * ageSec * 0.45;
-          meta.moveGoalZ = meta.lastSeenPos.z + meta.lastSeenVel.vz * ageSec * 0.45;
+          let searchX = meta.lastSeenPos.x + meta.lastSeenVel.vx * ageSec * 0.45;
+          let searchZ = meta.lastSeenPos.z + meta.lastSeenVel.vz * ageSec * 0.45;
+          if (diff.level >= 5 && pattern && pattern.predictedEscapePos && now - pattern.predictedEscapePos.at < 3500) {
+            searchX = searchX * 0.45 + pattern.predictedEscapePos.x * 0.55;
+            searchZ = searchZ * 0.45 + pattern.predictedEscapePos.z * 0.55;
+          }
+          meta.moveGoalX = searchX;
+          meta.moveGoalZ = searchZ;
           meta.wantsSprint = !lowStamina && diff.level >= 4 && bot.stamina > 50;
           meta.targetCrouch = diff.level >= 5 && now >= meta.crouchHoldUntil ? 0.35 : meta.targetCrouch;
         }
       } else if (meta.heardPos && now - meta.heardAt <= 2600 && !outOfAmmo) {
-        meta.activeTactic = 'investigate';
+        nextTactic = 'investigate';
         meta.moveGoalX = meta.heardPos.x; meta.moveGoalZ = meta.heardPos.z;
         meta.wantsSprint = false;
         meta.targetCrouch = diff.level >= 4 ? 0.5 : 0;
       } else if (meta.pausedUntil > now) {
-        meta.activeTactic = 'rest';
+        nextTactic = 'rest';
         meta.moveGoalX = bot.x; meta.moveGoalZ = bot.z;
         meta.wantsSprint = false;
         meta.targetCrouch = bot.stamina < 55 && diff.crouchSkill > 0.3 ? 0.85 : 0;
       } else {
-        meta.activeTactic = 'roam';
+        nextTactic = 'roam';
         if (Math.hypot(meta.moveGoalX - bot.x, meta.moveGoalZ - bot.z) < 1.6 || meta.stuckTime > 0.7) {
           const patrolPoints = [
             { x: -10.5, z: -3.5 }, { x: 10.5, z: -3.5 }, { x: 10.5, z: 3.5 }, { x: -10.5, z: 3.5 },
@@ -2482,8 +2770,13 @@ function stepSmartBots(now, dt) {
         meta.targetCrouch = 0;
       }
 
+      if (nextTactic === meta.lastTactic) meta.repeatedTacticCount++;
+      else { meta.lastTactic = nextTactic; meta.repeatedTacticCount = 1; }
+      meta.activeTactic = nextTactic;
+
       meta.moveGoalX = Math.max(-MOVE_LIMIT + 0.6, Math.min(MOVE_LIMIT - 0.6, meta.moveGoalX));
       meta.moveGoalZ = Math.max(-MOVE_LIMIT + 0.6, Math.min(MOVE_LIMIT - 0.6, meta.moveGoalZ));
+      updateBotNavigationPath(bot, meta, diff, now);
 
       if (activeTargetAlive && !outOfAmmo && !isReloading && meta.activeTactic !== 'retreat' && meta.buyingUntil <= now && meta.pickingUntil <= now && now - meta.targetAcquiredAt >= diff.reactionMs) {
         const w = WEAPONS[bot.activeWeapon] || WEAPONS.pistol;
@@ -2502,7 +2795,8 @@ function stepSmartBots(now, dt) {
       } else {
         meta.wantsFire = false;
         meta.burstRemaining = 0;
-        const gDx = meta.moveGoalX - bot.x, gDz = meta.moveGoalZ - bot.z;
+        const wp = meta.pathWaypoints[0] || { x: meta.moveGoalX, z: meta.moveGoalZ };
+        const gDx = wp.x - bot.x, gDz = wp.z - bot.z;
         if (Math.hypot(gDx, gDz) > 0.3) meta.desiredYaw = Math.atan2(-gDx, -gDz);
         meta.desiredPitch = 0;
       }
@@ -2518,8 +2812,14 @@ function stepSmartBots(now, dt) {
     bot.crouchRatio += (clampedCrouch - bot.crouchRatio) * Math.min(1, dt * 10);
     bot.eyeHeight = 1.55 + (0.62 - 1.55) * bot.crouchRatio;
 
-    const gDx = meta.moveGoalX - bot.x, gDz = meta.moveGoalZ - bot.z, gDist = Math.hypot(gDx, gDz);
-    if (gDist > 0.25 && meta.buyingUntil <= now && meta.pickingUntil <= now) {
+    while (meta.pathWaypoints.length > 1 && Math.hypot(meta.pathWaypoints[0].x - bot.x, meta.pathWaypoints[0].z - bot.z) < 0.85) {
+      meta.pathWaypoints.shift();
+    }
+    const steerPoint = meta.pathWaypoints[0] || { x: meta.moveGoalX, z: meta.moveGoalZ };
+    const gDx = steerPoint.x - bot.x, gDz = steerPoint.z - bot.z, gDist = Math.hypot(gDx, gDz);
+    const goalDist = Math.hypot(meta.moveGoalX - bot.x, meta.moveGoalZ - bot.z);
+
+    if (goalDist > 0.35 && gDist > 0.15 && meta.buyingUntil <= now && meta.pickingUntil <= now) {
       bot.isMoving = true;
       bot.isSprinting = meta.wantsSprint && bot.stamina > 0 && !bot.isExhausted;
       const speed = 6.2 * (1 - bot.crouchRatio * 0.35) * (bot.isSprinting ? (bot.stamina > 20 ? 1.55 : 1.25) : 1.0) * (bot.isExhausted ? 0.78 : (bot.stamina < 20 ? 0.9 : 1.0));
@@ -2544,6 +2844,8 @@ function stepSmartBots(now, dt) {
         if (meta.stuckTime > 0.5) {
           meta.strafeDir *= -1;
           meta.targetCrouch = 0;
+          meta.pathWaypoints = [];
+          meta.pathGoalX = null;
           meta.moveGoalX = Math.max(-MOVE_LIMIT + 1, Math.min(MOVE_LIMIT - 1, bot.x + (-gDz / gDist) * meta.strafeDir * 4.8));
           meta.moveGoalZ = Math.max(-MOVE_LIMIT + 1, Math.min(MOVE_LIMIT - 1, bot.z + (gDx / gDist) * meta.strafeDir * 4.8));
           meta.stuckTime = 0;
